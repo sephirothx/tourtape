@@ -9,6 +9,7 @@ Decided with Stefano on 2026-12-26. A spec issue will expand this. The terms are
 - Its name is `{Artist} – {Tour} ({Year})`, and it belongs to the user's own Plex account.
 - The typical set is worked out over the whole tour, not over recent shows only.
 - Medleys are split into their songs.
+- Solos and jams, such as "Drum Solo", are left out of both the playlist and the missing songs, unless the library has a track with that exact title by that artist.
 
 ## Matching
 
