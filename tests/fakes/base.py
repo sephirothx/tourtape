@@ -37,6 +37,8 @@ NO_ANSWER = Response(0)
 class FakeService:
     """Subclasses answer requests in `handle`. Tests change `outage` to break the service."""
 
+    host = "127.0.0.1"  # Where all fakes listen. A container needs another address.
+
     def __init__(self):
         self.outage: str | None = None  # None, "down" or "hanging"
         self.drips: str | None = None  # "headers" or "body", to send that byte by byte.
@@ -44,10 +46,10 @@ class FakeService:
         self.gate = threading.Event()  # Cleared by a test to hold every answer back.
         self.gate.set()
         self._released = threading.Event()
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
+        self._server = ThreadingHTTPServer((self.host, 0), self._handler())
         self._server.daemon_threads = True
         self.port = self._server.server_address[1]
-        self.url = f"http://127.0.0.1:{self.port}"
+        self.url = f"http://{self.host}:{self.port}"
         threading.Thread(target=self._server.serve_forever, args=(0.02,), daemon=True).start()
 
     def handle(self, request: Request) -> Response:

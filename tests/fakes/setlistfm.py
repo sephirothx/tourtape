@@ -76,6 +76,7 @@ class FakeSetlistFm(FakeService):
         self.shows: list[Show] = []
         self.search_misses: set[str] = set()  # Tour names that the search doesn't find.
         self.search_lags = False  # The search then finds shows, but not yet those with songs.
+        self.requests_a_second = 2
         self.requests_left: int | None = None  # A number, for the daily limit.
         self.refuses_next = 0  # That many requests get "too many", whatever the limits say.
         self.error: Response | None = None  # The answer to everything, if set.
@@ -135,7 +136,7 @@ class FakeSetlistFm(FakeService):
             return self.error
         if request.headers.get("x-api-key") not in self.keys:
             return FORBIDDEN
-        if len(just_before) >= 2 or self.requests_left == 0:
+        if len(just_before) >= self.requests_a_second or self.requests_left == 0:
             return TOO_MANY
         if self.refuses_next:
             self.refuses_next -= 1

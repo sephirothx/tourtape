@@ -1,0 +1,171 @@
+"""What only the finished image can show. Everything else is tested without it."""
+
+import re
+import subprocess
+import time
+
+import pytest
+
+from tests.harness import ROOT
+from tests.image.container import docker
+from tests.steps import (
+    CONNECTIONS,
+    artist_names,
+    built_page,
+    check_now,
+    connect_plex,
+    enter_key,
+    finish_setup,
+    sign_in_with_password,
+    track,
+)
+
+# The same tests as for the app alone, here in a container of the image.
+from tests.test_running import test_data_of_an_early_version_still_works  # noqa: F401
+from tests.test_setup import (  # noqa: F401
+    test_a_new_user_goes_from_the_first_visit_to_the_first_playlist,
+)
+
+PASSWORD = "a made-up password"
+
+
+@pytest.fixture
+def newer_image(image):
+    """As the next version could be: other code, and a migration more."""
+    name = f"{image}-newer"
+    recipe = f"""
+        FROM {image}
+        USER 0
+        RUN echo 'CREATE TABLE newer (id TEXT) STRICT;' > tourtape/migrations/999-newer.sql
+        USER 99:100
+    """
+    subprocess.run(["docker", "build", "-q", "-t", name, "-"], input=recipe, text=True, check=True)
+    yield name
+    docker("rmi", name)
+
+
+def test_a_newer_image_keeps_settings_tracked_artists_and_playlists(
+    browser, tourtape, new_container, newer_image, plex_tv, plex, setlistfm, band
+):
+    connect_plex(browser, plex_tv)
+    enter_key(browser)
+    finish_setup(browser, "password", PASSWORD)
+    track(browser, band)
+    built_page(browser, band)
+    [playlist] = plex.playlists
+    tourtape.remove()
+
+    updated = new_container(image=newer_image)
+    updated.start()
+    browser.app = updated
+
+    page = browser.open("/artists")  # Still signed in.
+    assert (page.path, artist_names(page)) == ("/artists", ["Sample Band"])
+    assert page.one("[role=switch]")["aria-checked"] == "true"
+    assert "it is saved" in browser.open(CONNECTIONS).text
+    browser.http.cookies.clear()
+    assert browser.open("/artists").path == "/sign-in"
+    assert sign_in_with_password(browser, PASSWORD).path == "/artists"
+    plex.add_track(band, "Two")
+    setlistfm.add_show(band, "2026-06-02", ["One", "Two"])
+    assert "Failed" not in check_now(browser).one(".check").text
+    assert plex.playlists == [playlist]
+    assert playlist.songs == ["One", "Two"]
+
+
+def test_it_runs_without_root_and_writes_only_to_its_folder(
+    new_container, new_browser, plex_tv, plex, band
+):
+    # Without the protection of the template, which would stop it from writing elsewhere.
+    container = new_container(hardened=False)
+    container.start()
+    browser = new_browser()
+    browser.app = container
+    connect_plex(browser, plex_tv)
+    enter_key(browser)
+    track(browser, band)
+    built_page(browser, band)
+    browser.open(browser.open("/artists").one(".card img")["src"])
+
+    status = container.run("cat", "/proc/1/status")
+    assert re.search(r"^Uid:\s+99\s+99\s+99\s+99$", status, re.M)
+    assert re.search(r"^Gid:\s+100\s+100\s+100\s+100$", status, re.M)
+    assert docker("diff", container.id) == ""
+    names = {name.split("/")[0] for name, _ in map(str.split, container.files()[1:])}
+    assert {"tourtape.db", "pictures"} <= names
+    assert {owner for _, owner in map(str.split, container.files()[1:])} == {"99:100"}
+
+
+def test_any_user_can_run_it(new_container):
+    container = new_container("--user", "4321:1234", owner="4321:1234")
+    container.start()
+    assert "tourtape.db 4321:1234" in container.files()
+
+
+def test_a_folder_of_another_user_is_explained(new_container):
+    container = new_container(owner="0:0")
+    docker("start", container.id)
+    assert docker("wait", container.id) == "1"
+    assert "can't write to /data" in container.log
+    assert "user 99 and group 100" in container.log
+    assert "Traceback" not in container.log
+
+
+def test_it_stops_when_asked(tourtape, browser):
+    browser.open("/")
+    started = time.monotonic()
+    tourtape.stop()
+    assert time.monotonic() - started < 8  # After 10 seconds, Docker would end it by force.
+    assert tourtape.inspect("{{.State.ExitCode}}") == "0"
+    assert "Finished server process" in tourtape.log
+
+
+def test_sign_in_is_reset_in_the_console(tourtape, browser, plex_tv, plex, band):
+    connect_plex(browser, plex_tv)
+    finish_setup(browser, "password", PASSWORD)
+
+    told = tourtape.run("python", "-m", "tourtape", "reset-sign-in")
+
+    code = re.search(r"code: (\S+)", told)[1]
+    page = browser.open("/")
+    assert page.path == "/sign-in"
+    assert sign_in_with_password(browser, code).path != "/sign-in"
+    assert artist_names(browser.open("/artists")) == ["Sample Band"]
+
+
+def test_the_time_is_that_of_the_server(new_container, new_browser, plex_tv, plex):
+    container = new_container("-e", "TZ=Pacific/Kiritimati")  # Unraid passes its own.
+    container.start()
+    browser = new_browser()
+    browser.app = container
+    connect_plex(browser, plex_tv)
+    assert "Pacific/Kiritimati" in browser.open("/settings/schedule").text
+    there = container.run("date", "+%Y-%m-%d %H:%M %Z")
+    assert there.endswith("+14")
+    assert there[:10] in container.log
+
+
+def test_only_what_the_app_needs_is_in_the_image(tourtape):
+    app = tourtape.run("ls", "/app").split()
+    assert app == ["LICENCES.txt", "tourtape"]
+    installed = tourtape.run("python", "-m", "pip", "list", "--format=freeze").lower()
+    needed = re.findall(r"^[\w-]+==\S+", (ROOT / "requirements.txt").read_text(), re.M)
+    extra = {line.replace("_", "-") for line in installed.splitlines()} - set(needed)
+    assert [line.partition("==")[0] for line in extra] == ["pip"]
+
+
+def test_every_library_in_the_image_has_its_licence(tourtape):
+    licences = tourtape.run("cat", "/app/LICENCES.txt").lower()
+    installed = tourtape.run("python", "-m", "pip", "list", "--format=freeze").lower()
+    for line in installed.splitlines():
+        assert f"\n{line.replace('_', '-').replace('==', ' ')}\n" in licences
+    packages = tourtape.run("dpkg-query", "-W", "-f", "${Package}\n").split()
+    documented = tourtape.run("sh", "-c", "ls /usr/share/doc/*/copyright")
+    assert packages
+    assert [p for p in packages if f"/usr/share/doc/{p}/copyright" not in documented] == []
+
+
+def test_it_trusts_the_usual_certificates(tourtape):
+    """The other tests bring their own authority, so they wouldn't notice."""
+    count = "import ssl; print(ssl.create_default_context().cert_store_stats()['x509_ca'])"
+    assert int(tourtape.run("env", "-u", "SSL_CERT_FILE", "python", "-c", count)) > 50

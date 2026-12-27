@@ -1,5 +1,6 @@
 import importlib
 import pkgutil
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +15,14 @@ pytest_plugins = FAKES
 
 def pytest_addoption(parser):
     parser.addoption("--part", help="Run only this part of the tests, such as 1/3.")
+    parser.addoption("--image", help="The container image that tests/image is about.")
+
+
+def pytest_ignore_collect(collection_path, config):
+    """The tests of the image need Docker, so they run only when they are asked for."""
+    if collection_path == Path(__file__).parent / "image" and not config.getoption("image"):
+        return True
+    return None
 
 
 def pytest_collection_modifyitems(config, items):
