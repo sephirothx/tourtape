@@ -7,6 +7,7 @@ import pytest
 from tests.fakes.base import Response
 from tests.steps import (
     activity,
+    albums,
     artists_page,
     built_page,
     check_now,
@@ -129,6 +130,27 @@ def test_after_a_check_a_playlist_does_not_need_the_list_of_artists_again(
 
     assert built_page(browser, other).all(".problem") == []
     assert "Other Band – Sample Tour (2026)" in plex.playlist_names
+
+
+def test_the_daily_check_chooses_every_track_again(
+    browser, track_all, plex, setlistfm, band, clock
+):
+    """So a playlist that an earlier version of Tourtape made gets the choices of this one."""
+    plex.add_track(band, "One", album="On Stage", subformats=("Live",))
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    track_all(band)
+    [playlist] = plex.playlists
+    assert playlist.songs == ["One"]
+    plex.add_track(band, "One (2011 Remaster)", album="Studio")
+    plex.add_track(band, "Two - 2011 Remaster", album="Studio")
+
+    clock.advance(days=1)
+    [check] = activity(checks(browser, 1))
+
+    assert "Daily check" in check
+    assert plex.playlists == [playlist]
+    assert playlist.songs == ["One (2011 Remaster)", "Two - 2011 Remaster"]
+    assert albums(built_page(browser, band)) == {"One": "Studio", "Two": "Studio"}
 
 
 def test_a_solo_that_arrived_joins_in_the_same_check(browser, track_all, plex, setlistfm, band):

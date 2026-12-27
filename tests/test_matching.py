@@ -65,6 +65,10 @@ def test_titles_match_despite_differences_in_spelling(play_titles):
         ("Self-Made", "Self‐Made"),  # noqa: RUF001
         ("Well–Known", "Well-Known"),
         ("Good-bye", "Goodbye"),
+        # "&" and "and"
+        ("Salt & Pepper", "Salt and Pepper"),
+        ("Bread And Butter", "Bread&Butter (Live)"),
+        ("Moon (and Stars)", "Moon (& Stars)"),
         # Bracketed parts
         ("Satisfied", "(I Can't Be) Satisfied"),
         ("Night (And Day)", "Night"),
@@ -82,6 +86,23 @@ def test_titles_match_despite_differences_in_spelling(play_titles):
         ("Voyage, Pt. 3", "Voyage, Part 3 (Live)"),
         ("Journey, Pt. 2", "Journey (Live at Sample Hall, 1989, Part 2)"),
         ("Odyssey (Part 4)", "Odyssey feat. Sample Guest, Pt. 4"),
+        ("Trilogy Part II", "Trilogy, Pt. 2"),
+        ("Legend, Part 3", "Legend (Part Three)"),
+        ("Opus Pt. IX: The End", "Opus, Part 9 - The End"),
+        ("Fable, Pts. 1 & 2", "Fable (Parts I and II)"),
+        ("Myth - Part 2", "Myth Pt. II (2011 Remaster)"),
+        ("The Part I'll Play", "The Part Ill Play"),
+        # Versions after a dash
+        ("Lantern", "Lantern - 2011 Remaster"),
+        ("Meadow", "Meadow – Remastered 2009"),
+        ("Orchard", "Orchard - Live"),
+        ("Valley", "Valley - Live at Sample Hall, Sampletown, 1989"),
+        ("Desert", "Desert - Live in Sampletown - 2011 Remaster"),
+        ("Island", "Island - Single Version / Mono"),
+        ("Canyon", "Canyon - Acoustic"),
+        ("Glacier", "Glacier feat. Sample Guest - Radio Edit"),
+        ("Prairie", "Prairie - Live feat. Sample Guest"),
+        ("Tundra, Part 2", "Tundra, Pt. II - 2011 Remaster (Bonus Track)"),
     ]
 
     assert play_titles(pairs) == {title: f"On {held}" for title, held in pairs}
@@ -128,6 +149,22 @@ def test_a_song_with_only_a_similar_title_is_missing(play_titles):
         ("Ending", "Ending (Reprise)"),
         ("Color (Blue)", "Color (Red)"),
         ("Happy", "(Un)Happy"),
+        ("Spire, Part II", "Spire, Pt. 3"),
+        ("Temple, Part 3", "Temple, Part I-II"),
+        ("Cellar, Part 12", "Cellar, Part 1&2"),
+        ("Attic", "Attic (1 and 2)"),
+        ("Garage II", "Garage Part 2"),
+        ("Porch", "Porch - Reprise"),
+        ("Fence", "Fence - Part 2"),
+        ("Field", "Field - Live, Part 2"),
+        ("Barn", "Barn - The Long Way Home"),
+        ("Creek", "Creek - Live and Let Go"),
+        ("Pond", "Pond - Live in the Moment"),
+        ("Marsh", "Marsh - Long Live"),
+        ("Ridge", "Ridge - My Version of You"),
+        ("Cliff", "Cliff -Live"),
+        ("Dune", "Dune - 1999"),
+        ("Reef", "Reef - Live - Part 2"),
         ("Six", "Six Ft. Under"),
         ("No Mean", "No Mean Feat of Arms"),
         ("1+1", "11"),
@@ -155,19 +192,55 @@ def test_a_title_that_could_be_several_songs_is_missing(play_titles):
     assert play_titles(pairs) == {title: None for title, _ in pairs}
 
 
-def test_the_closest_title_wins(play, plex, band):
-    # The exact title wins even if a studio album has a loose one.
-    plex.add_track(band, "Hello, World", album="Studio", year=1990)
-    plex.add_track(band, "Hello World", album="On Stage", year=2010, subformats=("Live",))
-    # After that, one that differs only in capitals, and then one with the same brackets.
+def test_the_kind_of_album_decides_between_spellings_of_a_title(play, plex, band):
+    titles = {  # What is played and on the live album, and the same on the studio album.
+        "Song": "Song (2011 Remaster)",
+        "Tune": "Tune - 2011 Remaster",
+        "Hello World": "HELLO, WORLD",
+        "Don't Go": "Don’t Go",  # noqa: RUF001
+        "Sun & Moon": "Sun and Moon",
+        "Epic, Part II": "Epic, Pt. 2",
+    }
+    for title, on_studio_album in titles.items():
+        plex.add_track(band, title, album="On Stage", year=1980, subformats=("Live",))
+        plex.add_track(band, on_studio_album, album="Studio", year=1990)
+
+    assert albums(play(*titles)) == dict.fromkeys(titles, "Studio")
+
+
+def test_a_title_that_can_be_another_song_does_not_replace_a_clear_one(play, plex, band):
+    # A word can be another one without its apostrophe.
     plex.add_track(band, "He'll", album="Heaven", year=1990)
-    plex.add_track(band, "Hell", album="Below", year=2010)
+    plex.add_track(band, "Hell", album="Below", year=2010, subformats=("Live",))
+    # One of these is another song, but it isn't clear which.
+    plex.add_track(band, "Nowhere", album="First", year=1990)
+    plex.add_track(band, "Now Here", album="Second", year=1991)
+    plex.add_track(band, "Now-Here", album="Below", year=2010)
+    # Here none is written exactly like that, but only one can be meant.
+    plex.add_track(band, "We're Home", album="Below", year=2010)
+    plex.add_track(band, "Were Home", album="First", year=1990)
+    # With one clear title, only the unclear ones don't count.
+    plex.add_track(band, "SO", album="Below", year=2010)
+    plex.add_track(band, "So (Remastered)", album="Studio", year=2000)
+    plex.add_track(band, "Só", album="First", year=1990)
+    plex.add_track(band, "Sò", album="First", year=1990)
+    # What brackets hold can make it another song.
     plex.add_track(band, "Garden (Of Stone)", album="Stone", year=1990)
-    plex.add_track(band, "GARDEN", album="Green", year=2010)
+    plex.add_track(band, "GARDEN", album="Below", year=2010)
 
-    page = play("Hello World", "HELL", "Garden")
+    page = play("HELL", "Now-Here", "We’re Home!", "So", "Garden")  # noqa: RUF001
 
-    assert albums(page) == {"Hello World": "On Stage", "HELL": "Below", "Garden": "Green"}
+    assert albums(page) == {
+        "HELL": "Below",
+        "Now-Here": "Below",
+        "We’re Home!": "Below",  # noqa: RUF001
+        "So": "Studio",
+        "Garden": "Below",
+    }
+
+
+def test_capitals_alone_leave_no_doubt(play_titles):
+    assert play_titles([("Rio", ["RIO", "Río", "Rìo"])]) == {"Rio": "On RIO"}
 
 
 # Versions
@@ -228,12 +301,20 @@ def test_a_live_or_demo_version_on_a_studio_album_is_a_last_resort(play, plex, b
     plex.add_track(band, "Two (Live in Sampletown)", album="Deluxe")
     plex.add_track(band, "Three (Acoustic Version)", album="Deluxe")
     plex.add_track(band, "THREE", album="Debut", year=2010)
+    # The same goes for one with the exact title.
+    plex.add_track(band, "Four (Acoustic)", album="Deluxe", year=1990)
+    plex.add_track(band, "Four", album="Debut", year=2010)
 
-    page = play("One", "Two", "Three")
+    page = play("One", "Two", "Three", "Four (Acoustic)")
 
-    assert albums(page) == {"One": "Best of", "Two": "Deluxe", "Three": "Debut"}
+    assert albums(page) == {
+        "One": "Best of",
+        "Two": "Deluxe",
+        "Three": "Debut",
+        "Four (Acoustic)": "Debut",
+    }
     titles = [t.title for _, t in plex.playlists[0].items]
-    assert titles == ["One (Remastered 2009)", "Two (Live in Sampletown)", "THREE"]
+    assert titles == ["One (Remastered 2009)", "Two (Live in Sampletown)", "THREE", "Four"]
 
 
 @pytest.mark.parametrize(
@@ -248,18 +329,20 @@ def test_a_live_or_demo_version_on_a_studio_album_is_a_last_resort(play, plex, b
         "Live: Sampletown 1989",
     ],
 )
-def test_live_counts_whatever_else_the_brackets_hold(play, plex, band, version):
-    plex.add_track(band, f"One ({version})", album="Early Deluxe", year=1990)
+@pytest.mark.parametrize("title", ["One ({})", "One - {}"])
+def test_live_counts_whatever_else_the_version_says(play, plex, band, title, version):
+    plex.add_track(band, title.format(version), album="Early Deluxe", year=1990)
     plex.add_track(band, "One (Remastered)", album="Studio", year=1995)
 
     assert albums(play("One")) == {"One": "Studio"}
 
 
 def test_a_studio_album_comes_before_live_whatever_the_accents(play, plex, band):
-    plex.add_track(band, "Joga", album="Studio", year=1997)
-    plex.add_track(band, "Jóga (Live)", album="On Stage", year=1990, subformats=("Live",))
+    for plain, live in (("Joga", "Jóga (Live)"), ("Cafe", "Café")):
+        plex.add_track(band, plain, album="Studio", year=1997)
+        plex.add_track(band, live, album="On Stage", year=1990, subformats=("Live",))
 
-    assert albums(play("Jóga")) == {"Jóga": "Studio"}
+    assert albums(play("Jóga", "Café")) == {"Jóga": "Studio", "Café": "Studio"}
 
 
 def test_the_same_accents_come_before_an_earlier_album_of_the_same_kind(play, plex, band):

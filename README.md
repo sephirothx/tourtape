@@ -66,8 +66,8 @@ Each tracked artist's latest tour gets one playlist in your Plex account, named 
 - **Tourtape owns it.** A rebuild replaces its contents, so copy it before you edit it. You can rename it.
 - Tourtape never changes a playlist that it didn't create, not even one with the same name.
 - If you delete it in Plex, it comes back at the next rebuild. Stop tracking the artist to prevent that; the playlist then stays as it is.
-- **Songs are found by title.** Capitals, accents, punctuation, bracketed parts, "feat." and "Pt." for "Part" make no difference, but "&" isn't "and", "Part II" isn't "Part 2", and "Song - 2011 Remaster" without brackets isn't "Song". A title that could be several songs counts as missing.
-- **Several versions:** the closest title wins, then a studio album before an EP or single, a compilation and a live album, then the same accents, then the earliest release.
+- **Songs are found by title.** Capitals, accents, punctuation, bracketed parts, "feat.", "&" for "and", and "Pt. 2" or "Part II" for "Part 2" make no difference. Neither does a version at the end, as in "Song - 2011 Remaster", but any other text after a dash does. A title that could be several songs counts as missing.
+- **Several versions:** a studio album wins over an EP or single, then comes a compilation, then a live album. Within the same kind, the same accents win, then the earliest release. Capitals, punctuation and "(2011 Remaster)" don't count here, but a track marked live or demo counts as that, whatever album it is on.
 - **A cover** uses the original artist's recording if you have none by the artist who played it.
 - **Open in Plexamp** uses a link that Plex doesn't document. It is meant for a phone with Plexamp and starts playing. Open in Plex works anywhere.
 

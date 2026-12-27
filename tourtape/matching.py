@@ -48,81 +48,68 @@ def _titled(tracks: list[Track]) -> list[tuple[Title, Track]]:
 
 
 def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | None]:
-    """For each title of a song, the track on the best album: the kind and the date of the album
-    decide before the spelling. Which tracks count as the song at all is the same as in `match`.
-    A title that leaves out a bracketed part counts only if there is no other."""
+    """The same choice for titles of songs, but the date of the album comes before the accents."""
     titled = _titled(tracks)
-    return {song: _earliest(Title(song), titled) for song in songs}
+    return {song: _best(Title(song), titled, date_first=True) for song in songs}
 
 
-def _earliest(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
-    found = _found(wanted, tracks)
-    if not _best(wanted, tracks):
-        return None
-    if (closest := max(found)) <= Likeness.LOOSE:
-        return min(found[closest], key=_preference)[1]  # Only the album decides between these.
-    same = found.get(Likeness.EXACT, []) + found.get(Likeness.CAPITALS, [])
-    loose = [
-        candidate
-        for candidate in found.get(Likeness.LOOSE, [])
-        if not candidate[0].clashes_with(wanted)
-    ]
-    if not _clash(loose):
-        same += loose
-    return min(
-        same,
-        key=lambda candidate: (
-            *_preference(candidate)[:3],  # The kind of album and its date.
-            -(wanted.likeness(candidate[0]) or 0),
-            _preference(candidate),
-        ),
-    )[1]
+def _best(
+    wanted: Title, tracks: list[tuple[Title, Track]], *, date_first: bool = False
+) -> Track | None:
+    """The kind of album decides between the tracks that can be this song."""
+
+    def preference(candidate: tuple[Title, Track]) -> tuple:
+        title, track = candidate
+        kind = max(track.album_kind, title.version)
+        other_accents = not wanted.has_accents_of(title)
+        date = track.released is None, track.released or ""
+        return (
+            kind,
+            *((date, other_accents) if date_first else (other_accents, date)),
+            -(wanted.likeness(title) or 0),
+            title.is_version,
+            track.id,  # So that the choice is the same each time.
+        )
+
+    return min(_candidates(wanted, tracks), key=preference, default=(None, None))[1]
 
 
-def _found(
-    wanted: Title, tracks: list[tuple[Title, Track]]
-) -> dict[Likeness, list[tuple[Title, Track]]]:
+def _candidates(wanted: Title, tracks: list[tuple[Title, Track]]) -> list[tuple[Title, Track]]:
+    """The tracks that can be this song. None if they can be different songs and no title tells
+    which one is meant."""
     found: dict[Likeness, list[tuple[Title, Track]]] = {}
     for title, track in tracks:
         if likeness := wanted.likeness(title):
             found.setdefault(likeness, []).append((title, track))
-    return found
-
-
-def _best(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
-    found = _found(wanted, tracks)
     if not found:
-        return None
-    closest = max(found)
-    if closest <= Likeness.LOOSE and _clash(found[closest]):
-        return None
+        return []
+    clear = found.get(Likeness.EXACT, []) + found.get(Likeness.SAME, [])
+    if not clear:
+        closest = found[max(found)]
+        closest = [one for one in closest if not one[0].clashes_with(wanted)] or closest
+        titles = _different(closest)
+        clash = any(one.clashes_with(other) for one, other in combinations(titles, 2))
+        return [] if clash else closest
+    # Next to a clear title, only those count that can't be another song.
+    loose = found.get(Likeness.LOOSE, [])
+    others = [wanted, *_different(loose)]
+    return clear + [
+        (title, track)
+        for title, track in loose
+        if not any(title.clashes_with(other) for other in others if other.text != title.text)
+    ]
 
-    def preference(candidate: tuple[Title, Track]) -> tuple:
-        kind, *rest = _preference(candidate)
-        return kind, not wanted.has_accents_of(candidate[0]), *rest
 
-    return min(found[closest], key=preference)[1]
-
-
-def _clash(candidates: list[tuple[Title, Track]]) -> bool:
-    """Whether they can be different songs, although they all resemble the same title."""
-    titles = list({title.text: title for title, _ in candidates}.values())
-    return any(one.clashes_with(other) for one, other in combinations(titles, 2))
-
-
-def _preference(candidate: tuple[Title, Track]) -> tuple:
-    title, track = candidate
-    kind = max(track.album_kind, title.version)
-    # The ID comes last, so that the choice is the same each time.
-    return kind, track.released is None, track.released or "", title.is_version, track.id
+def _different(candidates: list[tuple[Title, Track]]) -> list[Title]:
+    return list({title.text: title for title, _ in candidates}.values())
 
 
 class Likeness(IntEnum):
     """How much two titles are alike, if they can be the same song at all."""
 
     BRACKETS = 1  # The same if a bracketed part is left out, which only one of them has.
-    LOOSE = 2  # The same but for accents, punctuation, guests and what version it is.
-    CAPITALS = 3  # The same but for capitals.
+    LOOSE = 2  # The same but for accents, punctuation and ways to write "and" and parts.
+    SAME = 3  # The same but for capitals, guests and what version it is.
     EXACT = 4
 
 
@@ -130,7 +117,7 @@ class Likeness(IntEnum):
 # the pieces are "live" and "part 2".
 
 NUMBER = r"(?:\d+|[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)\b"
-NUMBERS = re.compile(rf"{NUMBER}(?: {NUMBER})*$")
+NUMBERS = re.compile(rf"{NUMBER}(?: (?:and )?{NUMBER})*$")
 # A piece like this makes it another song.
 ANOTHER_SONG = re.compile(
     rf"(?:no|number|vol|volume|act) {NUMBER}"
@@ -151,12 +138,39 @@ VERSION = re.compile(
     r"|sessions?|recording|bootleg|unplugged|in concert)\b"
 )
 
+# The same for what follows a dash, as in "Song - 2011 Remaster". It has to be a version as a whole,
+# because a subtitle can follow a dash too: "Song - My Version of You", "Song - Live and Learn".
+YEAR = r"(?: \d+)*"
+KIND = r"(?:\d+(?:st|nd|rd|th)?|digital|digitally|original|album|single|radio|studio|extended|full"
+KIND += r"|full length|short|long|early|alternate|alternative|bonus|deluxe|new|live|acoustic|demo"
+KIND += r"|instrumental|unplugged|mono|stereo|remastered)"
+WHOLE_VERSION = re.compile(
+    rf"(?:{KIND} )*(?:remaster|remastered|remix|demo|acoustic|instrumental|unplugged|karaoke"
+    rf"|a cappella|mono|stereo|bootleg|outtake|rehearsal|explicit|bonus track){YEAR}"
+    rf"|(?:{KIND} )+(?:version|edit|mix|recording|session|bootleg){YEAR}"
+    rf"|(?:(?:\d+|recorded|remastered|acoustic) )*live{YEAR}"
+    r"|(?:live )?in concert|(?:(?:alternate|alternative) )?take \d+|(?:alternate|alternative) take"
+)
+# "Live in the Moment" or "Live on Love" is more likely a subtitle.
+LIVE_SOMEWHERE = re.compile(
+    r"live (?:(?:at|from) (?!last\b).+|in (?!the |a |my |your |me\b).+|on .*\d.*)"
+)
+
 PIECES = re.compile(r"[,;:/]|\s[-\u2010-\u2015]\s")
 BRACKETED = re.compile(r"[(\[{【]((?:[^()\[\]{}【】]|[(\[{【][^()\[\]{}【】]*[)\]}】])*)[)\]}】]")
 GUESTS = re.compile(r"(?<=\S)\s+(?:feat\.|featuring\s)([^()\[\]{}【】]*)")
+DASH = re.compile(r"\s+[-\u2010-\u2015]\s+")
 PART = re.compile(r"\bpt(s?)(?:\b\.?|(?=\d))")
-BETWEEN_DIGITS = re.compile("(?<=[0-9])[-.,:'/\u2010-\u2015]+(?=[0-9])")
+BETWEEN_DIGITS = re.compile("(?<=[0-9])[-.,:'/&\u2010-\u2015]+(?=[0-9])")
 INSIDE_WORDS = "'’‘ʼʻ."  # noqa: RUF001
+# The numbers of parts, which people write as "Part 2", "Part II" or "Part Two".
+ROMAN = "i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx"
+IN_WORDS = "one two three four five six seven eight nine ten eleven twelve"
+DIGITS = {word: str(n) for words in (ROMAN, IN_WORDS) for n, word in enumerate(words.split(), 1)}
+PART_NUMBER = rf"(?:\d+|{'|'.join(DIGITS)})(?![{INSIDE_WORDS}]?\w)"
+PART_NUMBERS = re.compile(rf"\bparts?(?:\W+(?:and\W+)?{PART_NUMBER})+")
+# These are other words without their apostrophe, such as "hell" and "were".
+CONTRACTIONS = re.compile(r"\b(?:(?:he|she|we|i)['\u2019](?:ll|d)|we['\u2019]re)\b")
 
 
 class Title:
@@ -169,7 +183,8 @@ class Title:
         self.version = AlbumKind.STUDIO_ALBUM
         self.is_version = False
         plain = without_capitals(self.text.replace("\N{ACUTE ACCENT}", "'"))
-        plain = GUESTS.sub(_what_makes_another_song, PART.sub(r"part\1 ", plain))
+        plain = PART_NUMBERS.sub(_in_digits, PART.sub(r"part\1 ", plain))
+        plain = GUESTS.sub(_what_makes_another_song, _with_versions_in_brackets(plain))
         # Bracketed parts that may be left out: with them, without them, and they alone.
         full, short, extras, end = "", "", set(), 0
         outside_all = BRACKETED.sub("", plain).strip()
@@ -185,6 +200,8 @@ class Title:
                     extras.add(without_accents(_words(inside)))
                 end = found.end()
         full, short = full + plain[end:], short + plain[end:]
+        self._same = " ".join(full.split())
+        self._contractions = CONTRACTIONS.findall(full)
         self._full = _forms(full)
         self._full_plain = _forms(without_accents(full))
         self._short = _forms(short)
@@ -211,8 +228,8 @@ class Title:
     def likeness(self, other: Title) -> Likeness | None:
         if self.text == other.text:
             return Likeness.EXACT
-        if self._small == other._small:
-            return Likeness.CAPITALS
+        if self._small == other._small or self._same == other._same != "":
+            return Likeness.SAME
         if self._full_plain & other._full_plain:
             return Likeness.LOOSE
         if self._short_plain & other._short_plain:
@@ -228,10 +245,43 @@ class Title:
 
     def clashes_with(self, other: Title) -> bool:
         """Whether two titles that resemble a third one are different songs, such as
-        "Song (Blue)" and "Song (Red)", or "Só" and "Sò". "So" can be either of those two."""
+        "Song (Blue)" and "Song (Red)", "Hell" and "He'll", or "Só" and "Sò". "So" can be either
+        of the last two."""
         if (self.likeness(other) or 0) < Likeness.LOOSE:
             return True
+        if len(self._contractions) != len(other._contractions):
+            return True
         return self._has_accents and other._has_accents and not self._full & other._full
+
+
+def _in_digits(part: re.Match) -> str:
+    return re.sub(r"\w+", lambda word: DIGITS.get(word[0], word[0]), part[0])
+
+
+def _with_versions_in_brackets(text: str) -> str:
+    """ "Song - Live" as "Song (Live)". Other text after a dash stays as it is."""
+    changed, end = "", 0
+    for brackets in [*BRACKETED.finditer(text), None]:
+        outside = text[end : brackets.start() if brackets else None]
+        for dash in DASH.finditer(outside):
+            if _is_version(outside[dash.end() :]):
+                outside = f"{outside[: dash.start()]} ({outside[dash.end() :]}) "
+                break
+        changed += outside + (brackets[0] if brackets else "")
+        end = brackets.end() if brackets else end
+    return changed
+
+
+def _is_version(text: str) -> bool:
+    """Whether this is nothing but what version of a song it is."""
+    text = without_accents(GUESTS.sub(_what_makes_another_song, text))
+    if _what_makes_another_song(text).strip():
+        return False
+    return all(
+        LIVE_SOMEWHERE.fullmatch(_words(part))
+        or all(WHOLE_VERSION.fullmatch(_words(piece)) for piece in PIECES.split(part))
+        for part in DASH.split(text)
+    )
 
 
 def _what_makes_another_song(text: str | re.Match) -> str:
@@ -244,11 +294,16 @@ def _what_makes_another_song(text: str | re.Match) -> str:
 def _forms(text: str) -> set[str]:
     """The text without punctuation. A sign can stand between two words or inside one, and people
     differ on that ("Good-bye", "Goodbye", "Good bye"), so there are several ways to do it."""
-    text = BETWEEN_DIGITS.sub(" ", text)  # "6.6" is never "66".
-    usual = "".join("" if c in INSIDE_WORDS else c for c in text)
-    joined = "".join("" if _is_sign(c) else c for c in text)
-    # A title made only of signs has no form, so that it isn't like every other such title.
-    return {form for form in (_words(usual), _words(text), _words(joined)) if form}
+    if not _words(text):
+        return set()  # Only signs. Otherwise it would be like every other such title.
+    forms = set()
+    # "&" is a sign that people leave out, or a way to write "and".
+    for way in {text, text.replace("&", " and ")}:
+        way = BETWEEN_DIGITS.sub(" ", way)  # "6.6" is never "66".
+        usual = "".join("" if c in INSIDE_WORDS else c for c in way)
+        joined = "".join("" if _is_sign(c) else c for c in way)
+        forms |= {_words(usual), _words(way), _words(joined)}
+    return forms
 
 
 def _words(text: str) -> str:
