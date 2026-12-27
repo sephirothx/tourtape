@@ -20,6 +20,7 @@ from starlette.templating import Jinja2Templates
 
 from tourtape import cookies, look
 from tourtape.access import SESSION_TIME
+from tourtape.missing import tally
 from tourtape.security import SESSION_COOKIE
 from tourtape.services import Services
 
@@ -48,13 +49,16 @@ def services(request: Request) -> Services:
 
 
 def _shared_context(request: Request) -> dict[str, Any]:
+    signed_in = request.state.session is not None
     with services(request).database.read() as conn:
         chosen = look.chosen(conn)
+        missing_tally = tally(conn) if signed_in else None
     return {
         "look": chosen,
         "sidebar": request.app.state.sidebar,
         "media_server_name": services(request).media_server.name,
-        "signed_in": request.state.session is not None,
+        "signed_in": signed_in,
+        "missing_tally": missing_tally,  # None if signed out: nobody else may see it.
     }
 
 
