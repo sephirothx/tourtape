@@ -12,7 +12,8 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from tourtape import settings
-from tourtape.access import Refused
+from tourtape.access import CONNECTION_DRAFT as DRAFT
+from tourtape.access import Refused, TooManyAttempts
 from tourtape.media_server import (
     Account,
     Connection,
@@ -28,7 +29,6 @@ from tourtape.security import SETUP as START
 SERVER = f"{START}/server"
 LIBRARY = f"{START}/library"
 
-DRAFT = "media_server_draft"
 sign_in = MediaServerSignIn(START)
 
 
@@ -53,6 +53,8 @@ def show_sign_in(request: Request) -> Response:
 def start_sign_in(request: Request) -> Response:
     try:
         return sign_in.start(request)
+    except TooManyAttempts as error:
+        return _sign_in_page(request, None, str(error), 429)
     except MediaServerError as error:
         return _sign_in_page(request, None, str(error), 502)
 
@@ -131,9 +133,13 @@ def choose_server(request: Request, form: FormData) -> Response:
         connection = services(request).media_server.connect(account, server_id, address or None)
     except MediaServerError as error:
         return _servers_page(request, account, error, server_id, address)
-    with services(request).database.write() as conn:
-        draft = {"account": asdict(account), "connection": asdict(connection)}
-        settings.put(conn, DRAFT, draft)
+    try:
+        with services(request).database.write() as conn:
+            services(request).access.confirm(conn, request.state.session)
+            draft = {"account": asdict(account), "connection": asdict(connection)}
+            settings.put(conn, DRAFT, draft)
+    except Refused:
+        return RedirectResponse(START, 303)
     return RedirectResponse(LIBRARY, 303)
 
 
@@ -184,14 +190,18 @@ def choose_library(request: Request, form: FormData) -> Response:
     library = next((library for library in libraries if library.id == wanted), None)
     if not library:
         return _libraries_page(request, connection, "Choose a music library first.")
-    before = services(request).library.chosen()
-    services(request).library.choose(connection, library)
     access = services(request).access
-    if before and before.connection.account.id != connection.account.id:
-        # From now on another account is accepted, so sessions of the old one end.
-        access.end_other_sessions(request.state.session)
-    with services(request).database.write() as conn:
-        settings.remove(conn, DRAFT)
+    try:
+        with services(request).database.write() as conn:
+            access.confirm(conn, request.state.session)
+            before = services(request).library.choose(conn, connection, library)
+            if before and before.connection.account.id != connection.account.id:
+                # From now on another account is accepted, so sessions of the old one end.
+                access.end_other_sessions(conn, request.state.session)
+            settings.remove(conn, DRAFT)
+    except Refused:
+        return RedirectResponse(START, 303)
+    services(request).library.read_in_background()
     return RedirectResponse("/artists" if access.ways_in().method else METHOD, 303)
 
 
@@ -205,10 +215,13 @@ def _libraries_page(
             libraries = services(request).media_server.music_libraries(connection)
         except MediaServerError as error:
             problem = error
+    chosen = services(request).library.chosen()
     return render(
         request,
         "setup/library.html",
         status,
+        another_account=chosen and chosen.connection.account.id != connection.account.id,
+        account_can_sign_in=services(request).access.ways_in().media_server,
         libraries=libraries,
         connection=connection,
         problem=problem and str(problem),

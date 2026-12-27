@@ -4,6 +4,9 @@ import os
 import re
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -402,6 +405,122 @@ def test_connecting_again_with_the_same_account_signs_nobody_out(
     connect_plex(browser, plex_tv)
 
     assert other_browser.open("/artists").path == "/artists"
+
+
+@contextmanager
+def held_back(tourtape, plex, action):
+    """Runs an action that waits for Plex's answer during the block, and ends after it."""
+    asked = len(plex.requests)
+    plex.gate.clear()
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(action)
+        try:
+            deadline = time.monotonic() + 8
+            while len(plex.requests) == asked:
+                assert time.monotonic() < deadline, "Plex was not asked"
+                time.sleep(0.01)
+            yield
+        finally:
+            plex.gate.set()
+        waiting.result()
+
+
+@pytest.mark.parametrize("step", ["server", "library"])
+@pytest.mark.parametrize("ending", ["reset", "new password"])
+def test_a_slow_change_of_the_account_fails_when_its_session_has_ended(
+    browser, new_browser, tourtape, plex_tv, plex, step, ending
+):
+    plex_tv.accounts["a-guests-token"] = GUEST
+    tourtape.timeout_seconds = 30
+    tourtape.restart()
+    connect_plex(browser, plex_tv)
+    choose_method(browser, "either", PASSWORD)
+    guest = new_browser()
+    sign_in_with_password(guest, PASSWORD)
+    plex_tv.approve(start_sign_in(guest)["code"], "a-guests-token")
+    guest.open(SETUP)
+    if step == "library":
+        guest.post(f"{SETUP}/server", server="sample-machine-1")
+
+    def change():
+        guest.post(f"{SETUP}/{step}", server="sample-machine-1", library="1")
+
+    owner = browser
+    with held_back(tourtape, plex, change):
+        if ending == "reset":
+            code = re.search(r"[0-9A-F]{4}(-[0-9A-F]{4})+", run_reset(tourtape.data_dir))[0]
+            owner = new_browser()
+            owner.post(SIGN_IN, code=code)
+        else:
+            choose_method(owner, "either", "another password")
+
+    assert guest.open("/artists").path == SIGN_IN
+    assert owner.open("/artists").path == "/artists"
+    # Nothing is left of the guest's attempt either, which the owner could finish by mistake.
+    assert "Sample Guest" not in owner.open(f"{SETUP}/server").text
+    assert "isn't the account" in sign_in_with_plex(new_browser(), plex_tv, "a-guests-token").text
+    assert sign_in_with_plex(new_browser(), plex_tv).status == 200
+
+
+@pytest.mark.parametrize("step", ["server", "library"])
+def test_a_slow_step_fails_when_setup_was_taken_over(
+    browser, other_browser, tourtape, plex_tv, plex, step
+):
+    plex_tv.accounts["a-guests-token"] = GUEST
+    tourtape.timeout_seconds = 30
+    tourtape.restart()
+    plex_tv.approve(start_sign_in(other_browser)["code"], "a-guests-token")
+    other_browser.open(SETUP)
+    if step == "library":
+        other_browser.post(f"{SETUP}/server", server="sample-machine-1")
+
+    def go_on():
+        other_browser.post(f"{SETUP}/{step}", server="sample-machine-1", library="1")
+
+    with held_back(tourtape, plex, go_on):
+        servers = sign_in_to_plex(browser, plex_tv)
+
+    assert "Sample User" in browser.open(servers.path).text
+    libraries = browser.submit(servers, "Connect", server="sample-machine-1")
+    browser.submit(libraries, "Use this library", library="1")
+    assert browser.open("/artists").path == "/artists"
+    assert other_browser.open("/artists").path == SIGN_IN
+    assert "isn't the account" in sign_in_with_plex(other_browser, plex_tv, "a-guests-token").text
+
+
+def test_the_last_step_says_that_another_account_will_be_accepted(browser, plex_tv, plex):
+    plex_tv.accounts["a-guests-token"] = GUEST
+    connect_plex(browser, plex_tv)
+    warning = "only Sample Guest can sign in to Tourtape with Plex"
+
+    same = browser.submit(sign_in_to_plex(browser, plex_tv), "Connect", server="sample-machine-1")
+    assert "can sign in to Tourtape" not in same.text
+
+    plex_tv.approve(start_sign_in(browser)["code"], "a-guests-token")
+    other = browser.submit(browser.open(SETUP), "Connect", server="sample-machine-1")
+    assert warning in other.text
+
+
+def test_one_device_cannot_crowd_out_the_plex_sign_ins_of_others(
+    browser, new_browser, plex_tv, plex, clock
+):
+    connect_plex(browser, plex_tv)
+    owner, stranger = new_browser(), new_browser()
+    stranger.http.headers["X-Forwarded-For"] = "192.0.2.20"
+    opened_with = start_sign_in(owner, SIGN_IN, "Sign in with Plex")
+    asked = len(plex_tv.requests)
+
+    answers = []
+    for _ in range(250):
+        clock.advance(seconds=0.01)
+        answers.append(stranger.post("/sign-in/media-server").status)
+
+    assert answers[-1] == 429
+    assert len(plex_tv.requests) - asked == 20
+    plex_tv.approve(opened_with["code"])
+    assert owner.open(opened_with["forwardUrl"]).title == "Choose how to sign in"
+    clock.advance(minutes=31)
+    assert stranger.post("/sign-in/media-server").response.is_redirect
 
 
 # Wrong passwords

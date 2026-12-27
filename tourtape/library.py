@@ -93,15 +93,17 @@ class Library:
         with self._database.read() as conn:
             return _chosen(conn)
 
-    def choose(self, connection: Connection, library: MusicLibrary) -> None:
+    def choose(
+        self, conn: sqlite3.Connection, connection: Connection, library: MusicLibrary
+    ) -> Chosen | None:
+        """Returns what was chosen before. Call read_in_background once this is committed."""
         chosen = Chosen(connection, library)
-        with self._database.write() as conn:
-            before = _chosen(conn)
-            if before and before.place != chosen.place:
-                conn.execute("DELETE FROM library_artists")
-                settings.remove(conn, "library_read_at")
-            _save(conn, chosen)
-        self.read_in_background()
+        before = _chosen(conn)
+        if before and before.place != chosen.place:
+            conn.execute("DELETE FROM library_artists")
+            settings.remove(conn, "library_read_at")
+        _save(conn, chosen)
+        return before
 
     def artists(self) -> list[Artist]:
         """Every artist once, even if the library has two entries with the same MusicBrainz ID."""

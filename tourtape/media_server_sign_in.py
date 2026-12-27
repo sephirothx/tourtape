@@ -10,12 +10,13 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
 from tourtape import cookies
-from tourtape.media_server import Account
+from tourtape.access import TooManyAttempts, place_of
+from tourtape.media_server import Account, MediaServerError
 from tourtape.services import Services
 
 COOKIE = "tourtape_sign_in"  # Ties the sign-in to the browser that started it.
 TIME = timedelta(minutes=30)
-MOST_AT_ONCE = 200  # Anyone can start one.
+MOST_FROM_ONE_PLACE = 20  # Anyone can start one, and each asks the media server.
 
 
 @dataclass(frozen=True)
@@ -37,18 +38,38 @@ class MediaServerSignIn:
         services: Services = request.app.state.services
         # What the browser calls this address, which a proxy may have hidden from Tourtape.
         own_address = request.headers["origin"]
-        sign_in = services.media_server.start_sign_in(own_address + self.page)
+        place = place_of(request.client.host if request.client else "")
         key = secrets.token_urlsafe()
         now = services.clock.now()
         with services.database.write() as conn:
             conn.execute(
-                "DELETE FROM media_server_sign_ins WHERE started_at <= ? OR key_hash NOT IN"
-                " (SELECT key_hash FROM media_server_sign_ins ORDER BY started_at DESC LIMIT ?)",
-                [(now - TIME).isoformat(), MOST_AT_ONCE],
+                "DELETE FROM media_server_sign_ins WHERE started_at <= ?",
+                [(now - TIME).isoformat()],
             )
+            [unfinished] = conn.execute(
+                "SELECT count(*) FROM media_server_sign_ins WHERE place = ?", [place]
+            ).fetchone()
+            if unfinished >= MOST_FROM_ONE_PLACE:
+                raise TooManyAttempts(
+                    "Too many sign-ins were started here and not finished. "
+                    "Try again in half an hour."
+                )
+            # Counted before asking, so that many at once can't get around the limit.
             conn.execute(
-                "INSERT INTO media_server_sign_ins VALUES (?, ?, ?, ?, ?)",
-                [_hash(key), self.page, sign_in.id, sign_in.url, now.isoformat()],
+                "INSERT INTO media_server_sign_ins (key_hash, page, place, started_at)"
+                " VALUES (?, ?, ?, ?)",
+                [_hash(key), self.page, place, now.isoformat()],
+            )
+        try:
+            sign_in = services.media_server.start_sign_in(own_address + self.page)
+        except MediaServerError:
+            with services.database.write() as conn:
+                conn.execute("DELETE FROM media_server_sign_ins WHERE key_hash = ?", [_hash(key)])
+            raise
+        with services.database.write() as conn:
+            conn.execute(
+                "UPDATE media_server_sign_ins SET sign_in_id = ?, url = ? WHERE key_hash = ?",
+                [sign_in.id, sign_in.url, _hash(key)],
             )
         response = RedirectResponse(sign_in.url, 303)
         https = cookies.came_over_https(request)

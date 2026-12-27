@@ -84,6 +84,8 @@ def start_media_server(request: Request) -> Response:
         return RedirectResponse(SIGN_IN, 303)
     try:
         return media_server_sign_in.start(request)
+    except TooManyAttempts as error:
+        return _media_server_problem(request, str(error), 429)
     except MediaServerError as error:
         return _media_server_problem(request, str(error), 502)
 

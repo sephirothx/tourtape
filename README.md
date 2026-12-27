@@ -71,6 +71,7 @@ Over plain http, others on the same network could read your password and session
 - It must pass on the `Host` header as the browser sent it, including the port if there is one. Otherwise every change is refused.
 - Cookies are marked `Secure` whenever the browser uses https. This needs no setting.
 - If the proxy runs on another computer or in another container, set `FORWARDED_ALLOW_IPS` to its address. Otherwise all devices share one count of wrong passwords. Never set it to `*`.
+- It must set `X-Forwarded-For` to the visitor's address, or append that address to it. If it passes on what the visitor sent, a visitor can avoid the wait after wrong passwords by making up addresses.
 
 ## Work on it
 

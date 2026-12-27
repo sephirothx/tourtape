@@ -38,6 +38,7 @@ FORGET_ATTEMPTS_AFTER = timedelta(days=1)
 
 SIGN_IN = "sign_in"  # The method and the password's hash.
 RESET_CODE = "sign_in_reset_code"
+CONNECTION_DRAFT = "media_server_draft"  # Goes when the session that made it may have ended.
 
 
 class Method(StrEnum):
@@ -106,9 +107,14 @@ class Access:
         with self._database.write() as conn:
             conn.execute("DELETE FROM sessions WHERE key_hash = ?", [session.id])
 
-    def end_other_sessions(self, session: Session) -> None:
-        with self._database.write() as conn:
-            conn.execute("DELETE FROM sessions WHERE key_hash != ?", [session.id])
+    def confirm(self, conn: sqlite3.Connection, session: Session) -> None:
+        """Makes sure that a session still exists. Call this in the transaction that saves
+        something, if the request waited for an outside service since it was let in."""
+        if not conn.execute("SELECT 1 FROM sessions WHERE key_hash = ?", [session.id]).fetchone():
+            raise Refused("Your session has ended. Please sign in again.")
+
+    def end_other_sessions(self, conn: sqlite3.Connection, session: Session) -> None:
+        conn.execute("DELETE FROM sessions WHERE key_hash != ?", [session.id])
 
     def _start_session(self, conn: sqlite3.Connection, account_id: str | None = None) -> str:
         """Returns the key that the browser has to keep."""
@@ -240,6 +246,7 @@ class Access:
             conn.execute("DELETE FROM sessions WHERE key_hash != ?", [_hash(key)])
             settings.put(conn, SIGN_IN, chosen)
             settings.remove(conn, RESET_CODE)
+            settings.remove(conn, CONNECTION_DRAFT)
         return key
 
 
@@ -252,6 +259,7 @@ def reset(database: Database) -> str | None:
             return None
         settings.remove(conn, SIGN_IN)
         settings.put(conn, RESET_CODE, _hash(code))
+        settings.remove(conn, CONNECTION_DRAFT)
         conn.execute("DELETE FROM sessions")
         conn.execute("DELETE FROM media_server_sign_ins")
     return "-".join(code[start : start + 4] for start in range(0, len(code), 4))
@@ -271,7 +279,7 @@ class Attempts:
             for place, (count, last) in self._wrong.items()
             if now - last < FORGET_ATTEMPTS_AFTER
         }
-        count, last = self._wrong.get(_place(address), (0, now))
+        count, last = self._wrong.get(place_of(address), (0, now))
         if count < FREE_ATTEMPTS:
             return
         wait = min(FIRST_WAIT * 2 ** min(count - FREE_ATTEMPTS, 10), LONGEST_WAIT)
@@ -281,14 +289,14 @@ class Attempts:
             raise TooManyAttempts(f"Too many wrong passwords. Try again in {time}.")
 
     def failed(self, address: str) -> None:
-        count, _ = self._wrong.get(_place(address), (0, None))
-        self._wrong[_place(address)] = (count + 1, self._clock.now())
+        count, _ = self._wrong.get(place_of(address), (0, None))
+        self._wrong[place_of(address)] = (count + 1, self._clock.now())
 
     def succeeded(self, address: str) -> None:
-        self._wrong.pop(_place(address), None)
+        self._wrong.pop(place_of(address), None)
 
 
-def _place(address: str) -> str:
+def place_of(address: str) -> str:
     """One device can have countless IPv6 addresses, but they share their first half."""
     try:
         ip = ip_address(address)

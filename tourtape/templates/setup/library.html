@@ -5,6 +5,11 @@
   <h1>Choose your music library</h1>
   <p><span class="chip good">Connected</span> {{ connection.server_name }} at {{ connection.address }}. <a href="/setup/media-server/server">Change the server</a></p>
   {% include "setup/problem.html" %}
+  {% if another_account %}
+  <div class="problem">
+    <p>This is another {{ media_server_name }} account than before. {% if account_can_sign_in %}After this step, only {{ connection.account.name }} can sign in to Tourtape with {{ media_server_name }}. {% endif %}Every other browser is signed out.</p>
+  </div>
+  {% endif %}
   {% if libraries %}
   <form method="post" action="/setup/media-server/library">
     <fieldset>
