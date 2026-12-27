@@ -66,7 +66,7 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
             for name in names:
                 assert address in found(browser, name.get_text(strip=True)), name
 
-    assert len(seen) == 12
+    assert len(seen) == 16
 
 
 @pytest.mark.parametrize(
@@ -86,6 +86,11 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
         ("change password", "sign-in"),
         ("grid", "artists-view"),
         ("song table", "tour-view"),
+        ("rarities", "other-songs"),
+        ("typical set", "other-songs"),
+        ("original artist", "covers"),
+        ("remaster", "version"),
+        ("rename playlist", "playlist-name"),
     ],
 )
 def test_a_setting_is_found_by_other_words(browser, search, setting):

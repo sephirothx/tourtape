@@ -102,6 +102,49 @@ SETTINGS = [
         "apikey token secret connection arr",
     ),
     Setting(
+        "other-songs",
+        "playlists",
+        "Songs outside the typical set",
+        "The typical set is what an average show of the tour would have.",
+        "other songs rarities extras rare all every played most length tour playlist",
+        (
+            Option("include", "Include", "Added after it, most-played first."),
+            Option(
+                "leave_out", "Leave out", "They stay on the tour page, but don't count as missing."
+            ),
+        ),
+    ),
+    Setting(
+        "covers",
+        "playlists",
+        "Covers",
+        "If you only own the original.",
+        "cover original artist recording version missing songs",
+        (
+            Option("original", "Use the original", "The original artist's recording is played."),
+            Option("missing", "Count as missing", "Only the artist's own recording will do."),
+        ),
+    ),
+    Setting(
+        "version",
+        "playlists",
+        "Version",
+        "When you own several.",
+        "album recording track release date oldest first newest live compilation remaster match",
+        (
+            Option("earliest", "Earliest studio album", "The first release."),
+            Option("latest", "Latest release", "The newest one. Studio albums still come first."),
+        ),
+    ),
+    Setting(
+        "playlist-name",
+        "playlists",
+        "Playlist name",
+        "Used for new tours. {Artist}, {Tour} and {Year} are filled in. Existing playlists keep "
+        "their names, and you can rename them in {server}.",
+        "title rename naming format pattern template placeholder",
+    ),
+    Setting(
         "artists-view",
         "playlists",
         "Show artists as",

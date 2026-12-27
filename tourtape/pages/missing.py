@@ -7,7 +7,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import missing
+from tourtape import missing, playlist_choices
 from tourtape.access import Refused
 from tourtape.albums import NotSent, Offer, State
 from tourtape.missing import MissingSong
@@ -39,6 +39,7 @@ def _list(request: Request) -> dict[str, Any]:
     with services(request).database.read() as conn:
         songs = missing.songs(conn)
         waiting = missing.waiting(conn)
+        choices = playlist_choices.chosen(conn)
         lidarr = services(request).albums.show(conn, songs)
     # Why it takes long: usually the same for all, so that of the first ones is enough.
     unread = next((artist.mbid for artist in waiting if artist.for_shows), None)
@@ -53,6 +54,7 @@ def _list(request: Request) -> dict[str, Any]:
         "playlist_trouble": playlists.show(unmatched).trouble if unmatched else None,
         "key_missing": services(request).setlistfm.key() is None,
         "tracked": bool(statuses),
+        "other_songs_left_out": choices["other-songs"] == "leave_out",
         "any_tour": any(status.tour for status in statuses.values()),
     }
     return with_version(shown)

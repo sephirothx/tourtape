@@ -28,6 +28,7 @@
 {% if other %}
 <section class="block">
   <h2>Other songs</h2>
+  {% include "left_out.html" %}
   {{ song_table(other, typical|length + 1) }}
 </section>
 {% endif %}

@@ -17,6 +17,16 @@ Decided with Stefano on 2026-12-26. A spec issue will expand this. The terms are
 - The artist's own recording comes first. For a cover, the original artist's recording is used if there is none.
 - With several versions, the earliest studio album wins. Live albums and compilations are a last resort.
 
+## Choices in Settings, Playlists
+
+Decided by Stefano on 2026-12-27 in [#31](https://github.com/sephirothx/tourtape/issues/31). The defaults are the rules above.
+
+- **Songs outside the typical set:** Include (default) or Leave out. Left out, they stay on the tour page and don't count as missing.
+- **Covers:** Use the original (default) or Count as missing.
+- **Version:** Earliest studio album (default) or Latest release. Only the order of the dates changes: the title and the kind of album still come first. It doesn't change which album Lidarr is asked for.
+- **Playlist name:** `{Artist} – {Tour} ({Year})` until the user changes it. Existing playlists keep their names.
+- Changing one of the first three rebuilds the current tour playlists at once.
+
 ## Missing songs and Lidarr
 
 - Every missing song is listed.

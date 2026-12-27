@@ -33,7 +33,7 @@ _Avoid_: Current tour, active tour
 ## Playlists
 
 **Tour playlist**:
-The one playlist kept for a tour: its typical set, followed by its other songs.
+The one playlist kept for a tour: its typical set, followed by its other songs unless the user leaves those out.
 _Avoid_: Setlist playlist, concert playlist
 
 **Typical set**:
@@ -57,7 +57,7 @@ The track in the library chosen for a song in a setlist.
 A song the artist played that another artist originally recorded.
 
 **Missing song**:
-A song played on a tour that has no match.
+A song that belongs in the tour playlist but has no match.
 _Avoid_: Unmatched track, wanted track
 
 ## Connections

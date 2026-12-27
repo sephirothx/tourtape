@@ -1,21 +1,37 @@
 {% extends "settings/frame.html" %}
 {% from "look_choice.html" import look_choice %}
-{% from "setting.html" import setting %}
+{% from "setting.html" import choices, setting %}
 {% block tab %}
-{% for id, name, chosen in [("artists-view", "artists", look.artists), ("tour-view", "tour", look.tour)] %}
-{% call setting(settings[id]) %}
-{{ look_choice(name, settings[id].label, settings[id].options, chosen, "/settings/playlists") }}
-{% endcall %}
-{% endfor %}
+{% if saved %}<p role="status"><span class="chip good">Saved</span></p>{% endif %}
+{% include "setup/problem.html" %}
+<form method="post" action="/settings/playlists">
+  {% for id, value in chosen.items() %}
+  {% call setting(settings[id]) %}
+  {{ choices(settings[id], id, value) }}
+  {% endcall %}
+  {% endfor %}
+  {% call setting(settings["playlist-name"], "playlist-name") %}
+  <input type="text" id="playlist-name" name="playlist-name" value="{{ name }}" maxlength="200" required autocomplete="off" spellcheck="false" aria-describedby="playlist-name-hint">
+  {% endcall %}
+  <button class="main">Save</button>
+</form>
 <section class="block facts">
-  <h2>How tour playlists are made</h2>
-  <p>This is the same for every playlist, so there is nothing to choose.</p>
+  <h2>The same for every playlist</h2>
   <ul>
-    <li><strong>Songs:</strong> the typical set in concert order, then the other songs of the tour, most-played first.</li>
+    <li><strong>Order:</strong> the typical set in concert order, then any other songs.</li>
     <li><strong>Left out:</strong> recorded intros, and solos and jams, unless your library has a track with that exact title. Medleys are split into their songs.</li>
-    <li><strong>Covers:</strong> the recording of the artist on tour, or else that of the original artist.</li>
-    <li><strong>Several versions:</strong> the closest title, then the earliest studio album. Capitals, apostrophes and “(Remastered)” make no difference to that. Live albums and compilations are a last resort.</li>
-    <li><strong>Name:</strong> Artist – Tour (Year). You can rename a playlist in {{ media_server_name }}.</li>
+    <li><strong>Several versions:</strong> the closest title comes first. Capitals, apostrophes and “(Remastered)” make no difference to that. Live albums and compilations are a last resort.</li>
+    <li><strong>Covers:</strong> a recording by the artist on tour always comes first.</li>
   </ul>
+</section>
+<section class="block">
+  <h2>On the pages</h2>
+  <div>
+  {% for id, name, chosen in [("artists-view", "artists", look.artists), ("tour-view", "tour", look.tour)] %}
+  {% call setting(settings[id]) %}
+  {{ look_choice(name, settings[id].label, settings[id].options, chosen, "/settings/playlists") }}
+  {% endcall %}
+  {% endfor %}
+  </div>
 </section>
 {% endblock %}
