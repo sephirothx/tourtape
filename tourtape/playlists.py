@@ -176,7 +176,8 @@ class Playlists:
             matches = match(
                 songs,
                 self._library.tracks(chosen, mbid),
-                lambda original_artist: self._library.tracks(chosen, original_artist),
+                # Not a second time for artists who cover themselves.
+                lambda original: self._library.tracks(chosen, original) if original != mbid else [],
             )
             with self._database.write() as conn:
                 _save_matches(conn, tour["id"], matches)

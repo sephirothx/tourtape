@@ -80,6 +80,8 @@ def test_titles_match_despite_differences_in_spelling(play_titles):
         ("Epic Part II", "Epic, Pt.II"),
         ("Saga (Part Two)", "Saga Pt Two"),
         ("Voyage, Pt. 3", "Voyage, Part 3 (Live)"),
+        ("Journey, Pt. 2", "Journey (Live at Sample Hall, 1989, Part 2)"),
+        ("Odyssey (Part 4)", "Odyssey feat. Sample Guest, Pt. 4"),
     ]
 
     assert play_titles(pairs) == {title: f"On {held}" for title, held in pairs}
@@ -113,6 +115,13 @@ def test_a_song_with_only_a_similar_title_is_missing(play_titles):
         ("Word", "Words"),
         ("Tower (Part 1)", "Tower (Part 2)"),
         ("Tower, Pt. 3", "Tower"),
+        ("Castle", "Castle feat. Sample Guest, Pt. 2"),
+        ("Bridge", "Bridge (Live, Part 2)"),
+        ("Gate", "Gate (Part A)"),
+        ("Wall", "Wall (Part Eleven)"),
+        ("Roof", "Roof (2nd Part)"),
+        ("Stairs", "Stairs (First Movement)"),
+        ("Window (Part 1)", "Window (Part 1, 2 & 3)"),
         ("Shine", "Shine (Part 1)"),
         ("River II", "River"),
         ("Mountain", "Mountain (II)"),
@@ -150,15 +159,15 @@ def test_the_closest_title_wins(play, plex, band):
     # The exact title wins even if a studio album has a loose one.
     plex.add_track(band, "Hello, World", album="Studio", year=1990)
     plex.add_track(band, "Hello World", album="On Stage", year=2010, subformats=("Live",))
-    # After that, one with the same accents and the same brackets.
-    plex.add_track(band, "Si!", album="If", year=1990)
-    plex.add_track(band, "Sí!", album="Yes", year=2010)
+    # After that, one that differs only in capitals, and then one with the same brackets.
+    plex.add_track(band, "He'll", album="Heaven", year=1990)
+    plex.add_track(band, "Hell", album="Below", year=2010)
     plex.add_track(band, "Garden (Of Stone)", album="Stone", year=1990)
     plex.add_track(band, "GARDEN", album="Green", year=2010)
 
-    page = play("Hello World", "Sí", "Garden")
+    page = play("Hello World", "HELL", "Garden")
 
-    assert albums(page) == {"Hello World": "On Stage", "Sí": "Yes", "Garden": "Green"}
+    assert albums(page) == {"Hello World": "On Stage", "HELL": "Below", "Garden": "Green"}
 
 
 # Versions
@@ -225,6 +234,32 @@ def test_a_live_or_demo_version_on_a_studio_album_is_a_last_resort(play, plex, b
     assert albums(page) == {"One": "Best of", "Two": "Deluxe", "Three": "Debut"}
     titles = [t.title for _, t in plex.playlists[0].items]
     assert titles == ["One (Remastered 2009)", "Two (Live in Sampletown)", "THREE"]
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "Live / Remastered",
+        "Bonus Track - Live at Sample Hall",
+        "Remastered Live",
+        "Live Edit",
+        "Unplugged Version",
+        "In Concert",
+        "Live: Sampletown 1989",
+    ],
+)
+def test_live_counts_whatever_else_the_brackets_hold(play, plex, band, version):
+    plex.add_track(band, f"One ({version})", album="Early Deluxe", year=1990)
+    plex.add_track(band, "One (Remastered)", album="Studio", year=1995)
+
+    assert albums(play("One")) == {"One": "Studio"}
+
+
+def test_a_studio_album_comes_before_live_whatever_the_accents(play, plex, band):
+    plex.add_track(band, "Joga", album="Studio", year=1997)
+    plex.add_track(band, "Jóga (Live)", album="On Stage", year=1990, subformats=("Live",))
+
+    assert albums(play("Jóga")) == {"Jóga": "Studio"}
 
 
 def test_an_artist_with_many_albums(play, plex, band):

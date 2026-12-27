@@ -8,6 +8,7 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import IntEnum
+from itertools import combinations
 
 from tourtape.media_server import AlbumKind, Track
 from tourtape.spelling import without_accents, without_capitals
@@ -55,14 +56,11 @@ def _best(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
         return None
     closest = max(found)
     candidates = found[closest]
-    if closest < Likeness.EXACT:
-        # They all resemble the title, but do they resemble each other? If not, they are
-        # different songs, such as "Song (Blue)" and "Song (Red)" for "Song".
-        needed = min(closest + 1, Likeness.SPELLING)
+    if closest <= Likeness.LOOSE:
+        # They all resemble the title, but they can still be different songs.
         titles = list({title.text: title for title, _ in candidates}.values())
-        for number, title in enumerate(titles):
-            if any((title.likeness(other) or 0) < needed for other in titles[:number]):
-                return None
+        if any(one.clashes_with(other) for one, other in combinations(titles, 2)):
+            return None
     return min(candidates, key=_preference)[1]
 
 
@@ -77,35 +75,39 @@ class Likeness(IntEnum):
     """How much two titles are alike, if they can be the same song at all."""
 
     BRACKETS = 1  # The same if a bracketed part is left out, which only one of them has.
-    ACCENTS = 2  # The same without accents.
-    SPELLING = 3  # The same but for capitals, punctuation, guests and what version it is.
+    LOOSE = 2  # The same but for accents, punctuation, guests and what version it is.
+    CAPITALS = 3  # The same but for capitals.
     EXACT = 4
 
 
-COUNTED = r"(?:parts?|no|number|vol|volume|chapter|act|movement)"
+# These rules are for the words of a bracketed part, or for a piece of it: in "(Live, Part 2)"
+# the pieces are "live" and "part 2".
+
 NUMBER = r"(?:\d+|[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)\b"
-# Bracketed parts that make it another song, such as "(Part 2)", "(II)" and "(Reprise)".
+NUMBERS = re.compile(rf"{NUMBER}(?: {NUMBER})*$")
+# A piece like this makes it another song.
 ANOTHER_SONG = re.compile(
-    rf"{NUMBER}(?: {NUMBER})*$|{COUNTED} {NUMBER}"
-    r"|.*\b(?:reprise|intro|outro|interlude|prelude|coda|continued)\b"
+    rf"(?:no|number|vol|volume|act) {NUMBER}"
+    r"|.*\b(?:parts?|chapter|movement|reprise|intro|outro|interlude|prelude|coda|continued)\b"
 )
-# Bracketed parts that only tell which version of the song it is, or who the guests are.
-LIVE = re.compile(
-    r"(?:(?:\d+|recorded|acoustic) )*live"
-    r"(?: (?:at|in|from|on|version|sessions?|recording|acoustic|\d+)\b.*)?$"
-)
+# One of these words makes it a version that belongs on another kind of album.
+LIVE = re.compile(r"\b(?:live|unplugged|concert)\b")
 UNUSUAL = re.compile(
-    r"(?!(?:(?:\d+|original|album|single|digital|mono|stereo) )+mix$)"
-    r".*\b(?:demo|remix|mix|instrumental|acoustic|karaoke|a cappella|rehearsal|outtake"
+    r"\b(?:demo|remix|instrumental|acoustic|karaoke|a cappella|rehearsal|outtake"
     r"|alternate|alternative|take \d+)\b"
+    r"|^(?!(?:(?:\d+|original|album|single|digital|mono|stereo|live) )+mix$).*\bmix$"
 )
-USUAL = re.compile(
+# A part like this only tells which version of the song it is, or who the guests are.
+VERSION = re.compile(
     r"(?:feat|ft|featuring)\b"
-    r"|.*\b(?:remaster|remastered|version|edit|mix|mono|stereo|bonus|deluxe|explicit)\b"
+    r"|(?:(?:\d+|recorded) )*live(?: (?:at|in|from|on|\d+)\b.*)?$"
+    r"|.*\b(?:remaster|remastered|version|edit|mix|mono|stereo|bonus|deluxe|explicit"
+    r"|sessions?|recording|bootleg|unplugged|in concert)\b"
 )
 
+PIECES = re.compile(r"[,;:/]|\s[-\u2010-\u2015]\s")
 BRACKETED = re.compile(r"[(\[{【]((?:[^()\[\]{}【】]|[(\[{【][^()\[\]{}【】]*[)\]}】])*)[)\]}】]")
-GUESTS = re.compile(r"(?<=\S)\s+(?:feat\.|featuring\s)[^()\[\]{}【】]*")
+GUESTS = re.compile(r"(?<=\S)\s+(?:feat\.|featuring\s)([^()\[\]{}【】]*)")
 PART = re.compile(r"\bpt(s?)(?:\b\.?|(?=\d))")
 BETWEEN_DIGITS = re.compile("(?<=[0-9])[-.,:'/\u2010-\u2015]+(?=[0-9])")
 INSIDE_WORDS = "'’‘ʼʻ."  # noqa: RUF001
@@ -116,11 +118,12 @@ class Title:
 
     def __init__(self, text: str):
         self.text = unicodedata.normalize("NFC", text.strip())
+        self._small = without_capitals(self.text)
         # Of a version that belongs on another kind of album, such as "Song (Live)", that kind.
         self.version = AlbumKind.STUDIO_ALBUM
         self.is_version = False
         plain = without_capitals(self.text.replace("\N{ACUTE ACCENT}", "'"))
-        plain = GUESTS.sub(" ", PART.sub(r"part\1 ", plain))
+        plain = GUESTS.sub(_what_makes_another_song, PART.sub(r"part\1 ", plain))
         # Bracketed parts that may be left out: with them, without them, and they alone.
         full, short, extras, end = "", "", set(), 0
         outside_all = BRACKETED.sub("", plain).strip()
@@ -135,25 +138,25 @@ class Title:
                 if may_go:
                     extras.add(without_accents(_words(inside)))
                 end = found.end()
-        self._full = _forms(full + plain[end:])
-        self._full_plain = _forms(without_accents(full + plain[end:]))
-        self._short_plain = _forms(without_accents(short + plain[end:]))
+        full, short = full + plain[end:], short + plain[end:]
+        self._full = _forms(full)
+        self._full_plain = _forms(without_accents(full))
+        self._short_plain = _forms(without_accents(short))
+        self._has_accents = without_accents(full) != full
         self._extras = extras
 
     def _judge(self, inside: str, before: str, after: str) -> tuple[str, bool]:
         """What to keep of a bracketed part, and whether that may be left out as well."""
         words = without_accents(_words(inside))
-        if ANOTHER_SONG.match(words):
+        if LIVE.search(words):
+            self.version = max(self.version, AlbumKind.LIVE)
+        if UNUSUAL.search(words):
+            self.version = max(self.version, AlbumKind.OTHER)
+        if VERSION.match(words) or UNUSUAL.search(words):
+            self.is_version = True
+            return _what_makes_another_song(inside), False
+        if NUMBERS.match(words) or _what_makes_another_song(inside).strip():
             return f" {inside} ", False
-        for pattern, version in (
-            (LIVE, AlbumKind.LIVE),
-            (UNUSUAL, AlbumKind.OTHER),
-            (USUAL, AlbumKind.STUDIO_ALBUM),
-        ):
-            if pattern.match(words):
-                self.version = max(self.version, version)
-                self.is_version = True
-                return " ", False
         if _is_letter(before[-1:]) or _is_letter(after[:1]):
             return inside, False  # A part of a word, as in "(Un)Happy".
         return f" {inside} ", True
@@ -161,16 +164,30 @@ class Title:
     def likeness(self, other: Title) -> Likeness | None:
         if self.text == other.text:
             return Likeness.EXACT
-        if self._full & other._full:
-            return Likeness.SPELLING
+        if self._small == other._small:
+            return Likeness.CAPITALS
         if self._full_plain & other._full_plain:
-            return Likeness.ACCENTS
+            return Likeness.LOOSE
         if self._short_plain & other._short_plain:
             if self._extras == other._extras:
-                return Likeness.ACCENTS  # They only have the brackets in different places.
+                return Likeness.LOOSE  # They only have the brackets in different places.
             if not self._extras or not other._extras:
                 return Likeness.BRACKETS
         return None
+
+    def clashes_with(self, other: Title) -> bool:
+        """Whether two titles that resemble a third one are different songs, such as
+        "Song (Blue)" and "Song (Red)", or "Só" and "Sò". "So" can be either of those two."""
+        if (self.likeness(other) or 0) < Likeness.LOOSE:
+            return True
+        return self._has_accents and other._has_accents and not self._full & other._full
+
+
+def _what_makes_another_song(text: str | re.Match) -> str:
+    """The pieces of a bracketed part, or of the names of guests, that always count."""
+    pieces = PIECES.split(text if isinstance(text, str) else text[1])
+    kept = [piece for piece in pieces if ANOTHER_SONG.match(without_accents(_words(piece)))]
+    return "".join(f" {piece} " for piece in kept) or " "
 
 
 def _forms(text: str) -> set[str]:
