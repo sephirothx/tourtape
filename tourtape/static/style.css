@@ -108,6 +108,7 @@ button, .button {
 button.main, .button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 form { display: grid; gap: 20px; justify-items: start; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
 fieldset { display: grid; gap: 8px; width: 100%; min-width: 0; }
 legend { padding: 0 0 6px; font-weight: 600; }
 .choice { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow-wrap: anywhere; cursor: pointer; }
@@ -185,6 +186,11 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .mark.missing { color: var(--warning); font-size: 14px; font-weight: 600; }
 .table .share { font-size: 14px; }
 .bar { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--line); fill: var(--good); }
+
+.offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; margin-top: 4px; }
+.offer > div { flex: 1 1 160px; }
+.request-problem { color: var(--warning); font-size: 14px; }
+.missing-song:target { background: var(--card); }
 
 /* A row with songs, shown while the box in the row above it is checked */
 

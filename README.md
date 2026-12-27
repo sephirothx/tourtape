@@ -2,7 +2,7 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists. Each one's latest tour then gets a tour playlist in Plex, which a daily check keeps up to date. You can show artists as cards or a table, a tour as a setlist sheet or a song table, and everything in a dark or light theme. The Missing page lists the songs that you don't have.
+**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists. Each one's latest tour then gets a tour playlist in Plex, which a daily check keeps up to date. You can show artists as cards or a table, a tour as a setlist sheet or a song table, and everything in a dark or light theme. The Missing page lists the songs that you don't have, and can ask Lidarr for their albums.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
@@ -36,7 +36,7 @@ Then start it, and open the address that it prints:
 
 Tourtape is meant for a home network and Tailscale, not for the public internet.
 
-All data is in the one data folder: `tourtape.db` (settings, artists, tours, the Plex token and the setlist.fm key, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
+All data is in the one data folder: `tourtape.db` (settings, artists, tours, the Plex token, the setlist.fm key and the Lidarr key, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
 
 ## The daily check
 
@@ -47,7 +47,7 @@ Once a day, at 04:00 until you choose another time under Activity, Tourtape look
 - If Tourtape was stopped or the computer slept at that time, one check runs as soon as it is back.
 - If setlist.fm or Plex can't be reached, or the daily limit of setlist.fm is reached, the playlists stay as they are. Artists who had no turn go first next time.
 
-**Activity** shows what the last 30 checks did. **Logs** shows the newest 500 entries since the start; keys and tokens are removed from them.
+**Activity** shows what the last 30 checks did, and the last 100 album requests. **Logs** shows the newest 500 entries since the start; keys and tokens are removed from them.
 
 ## Tour playlists
 
@@ -60,6 +60,17 @@ Each tracked artist's latest tour gets one playlist in your Plex account, named 
 - **Several versions:** the closest title wins, then a studio album before an EP or single, a compilation and a live album, then the earliest release.
 - **A cover** uses the original artist's recording if you have none by the artist who played it.
 - **Open in Plexamp** uses a link that Plex doesn't document. It is meant for a phone with Plexamp and starts playing. Open in Plex works anywhere.
+
+## Lidarr
+
+Optional. Connect it under Lidarr in the sidebar, and choose Ask or Off.
+
+- **Ask:** a missing song gets an Add album button if Lidarr knows an album that has it. With several, the earliest studio album is offered. Nothing is sent until you confirm. Lidarr then monitors the whole album and searches for it.
+- **No button:** covers, artists that Lidarr doesn't have, and albums that it doesn't know. Its standard metadata profile knows only studio albums.
+- **Off:** Tourtape sends Lidarr nothing, unless you test the connection yourself.
+- What Lidarr knows is asked in the background, and again with each check.
+- **An artist that isn't monitored in Lidarr** stays so. Lidarr then searches once, but doesn't get the album by itself later.
+- **Address:** include the URL base if Lidarr has one. A self-signed https certificate doesn't work. A changed address needs the key again, because the saved key is only sent to the address it was entered for.
 
 ## Sign in
 
@@ -124,6 +135,9 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Solos and jams:** `tourtape/solos.py` recognises them by their title. They count as songs only while the library has a track with that exact title, which each rebuild looks up. If that changed, the rebuild has the artist's shows read again.
 - **Tour playlist:** `tourtape/playlists.py` keeps it, and `tourtape/matching.py` alone chooses the track for a song. To rebuild, call `ask` in a transaction and `go_on` after it. Neither asks setlist.fm.
 - **Missing songs:** `tourtape/missing.py` alone says which songs are missing: a rebuild looked for them and found nothing. The number in the sidebar asks for itself again after every part of a page that is replaced, so new pages don't have to care.
+overlaps. First come rebuilds that were asked for, then the artists of a check, then artists who
+wait for their first reading, and last what Lidarr has to be asked (see albums.py). What there is
+to do is in the database, so a restart goes on with it.
 - **Media server:** what Plex can do for the rest of the app is listed in `tourtape/media_server/__init__.py`. Every request to the server goes through `Plex._request`, which checks the server before it sends the token.
 - **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`. Use `let_time_pass` for a page that waits for setlist.fm.
 - **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`. After `connect_plex` the browser is signed in, for 90 days on the test's clock; use `sign_in_with_plex` for another browser.

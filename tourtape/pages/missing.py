@@ -3,12 +3,16 @@
 from hashlib import sha256
 from typing import Any
 
+from starlette.datastructures import FormData
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from tourtape import missing
-from tourtape.pages import SidebarEntry, render, services
+from tourtape.access import Refused
+from tourtape.albums import NotSent, Offer, State
+from tourtape.missing import MissingSong
+from tourtape.pages import SidebarEntry, not_found, render, services, takes_form
 
 sidebar = SidebarEntry("Missing", "/missing", icon="missing", position=30)
 
@@ -30,6 +34,7 @@ def _list(request: Request) -> dict[str, Any]:
     with services(request).database.read() as conn:
         songs = missing.songs(conn)
         waiting = missing.waiting(conn)
+        lidarr = services(request).albums.show(conn, songs)
     # Why it takes long: usually the same for all, so that of the first ones is enough.
     unread = next((artist.mbid for artist in waiting if artist.for_shows), None)
     unmatched = next((artist.mbid for artist in waiting if not artist.for_shows), None)
@@ -37,6 +42,8 @@ def _list(request: Request) -> dict[str, Any]:
     shown = {
         "songs": songs,
         "waiting": waiting,
+        "lidarr": lidarr,
+        "sending": any(o.state == State.SENDING for o in (lidarr.offers or {}).values()),
         "trouble": tracking.trouble(unread) if unread else None,
         "playlist_trouble": playlists.show(unmatched).trouble if unmatched else None,
         "key_missing": services(request).setlistfm.key() is None,
@@ -55,8 +62,64 @@ def show_count(request: Request) -> Response:
     return render(request, "missing_count.html")
 
 
+# Asking Lidarr for an album
+
+
+def confirm_album(request: Request) -> Response:
+    """Names the album and says what will happen. Nothing is sent to Lidarr yet."""
+    song, offer = _offer(request)
+    if not song:
+        return not_found(request, "This song isn't missing any more.")
+    if not offer or not offer.can_ask:
+        return _back_to(song)  # Which says how things stand.
+    return render(request, "add_album.html", song=song, offer=offer, problem=None)
+
+
+@takes_form
+def request_album(request: Request, form: FormData) -> Response:
+    song, offer = _offer(request)
+    if not song:
+        return not_found(request, "This song isn't missing any more.")
+    problem = None
+    if not offer:
+        problem = "Tourtape can't ask Lidarr for this album any more, so nothing was sent."
+    elif form.get("album") != offer.album_mbid:
+        problem = "Lidarr offers another album for this song now, so nothing was sent."
+    else:
+        access, session = services(request).access, request.state.session
+        try:
+            services(request).albums.request(
+                song, offer, lambda conn: access.confirm(conn, session)
+            )
+        except Refused:
+            return RedirectResponse("/missing", 303)  # Which leads to the sign-in page.
+        except NotSent as error:
+            problem = str(error)
+            _, offer = _offer(request)  # It can be different now.
+    if not problem:
+        return _back_to(song)
+    if offer and not offer.can_ask:
+        offer = None
+    return render(request, "add_album.html", 409, song=song, offer=offer, problem=problem)
+
+
+def _offer(request: Request) -> tuple[MissingSong | None, Offer | None]:
+    with services(request).database.read() as conn:
+        song = next(
+            (song for song in missing.songs(conn) if song.id == request.path_params["id"]), None
+        )
+        lidarr = services(request).albums.show(conn, [song] if song else [])
+    return song, (lidarr.offers or {}).get(song.id) if song else None
+
+
+def _back_to(song: MissingSong) -> Response:
+    return RedirectResponse(f"/missing#{song.id}", 303)
+
+
 routes = [
     Route("/missing", show),
     Route("/missing/list", show_part),
     Route("/missing/count", show_count),
+    Route("/missing/{id}/album", confirm_album),
+    Route("/missing/{id}/album", request_album, methods=["POST"]),
 ]

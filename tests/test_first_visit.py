@@ -19,6 +19,7 @@ def test_the_sidebar_offers_only_pages_that_exist(browser, plex_tv, plex):
         "Missing",
         "Activity",
         "Sign-in",
+        "Lidarr",
         "Theme",
         "Logs",
     ]
@@ -28,6 +29,7 @@ def test_the_sidebar_offers_only_pages_that_exist(browser, plex_tv, plex):
         "/missing",
         "/activity",
         "/settings/sign-in",
+        "/settings/lidarr",
         "/settings/look",
         "/logs",
     ]

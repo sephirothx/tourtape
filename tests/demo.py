@@ -1,7 +1,8 @@
 """Runs the app against the fakes, to look at it in a browser: python -m tests.demo
 
 Opening the sign-in page of the fake Plex counts as signing in there. Go back afterwards.
-The setlist.fm key is "made-up-key".
+The setlist.fm key is "made-up-key". Lidarr's address is printed, and its key is
+"made-up-lidarr-key".
 """
 
 import tempfile
@@ -9,7 +10,7 @@ import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from tests.fakes import plex, setlistfm
+from tests.fakes import lidarr, plex, setlistfm
 from tests.fakes.base import Request, Response
 from tests.harness import Clock, Tourtape
 
@@ -52,6 +53,14 @@ def add_shows(fake: setlistfm.FakeSetlistFm, touring, resting, unnamed) -> None:
     fake.add_show(resting, date(today.year - 2, 5, 1).isoformat(), SONGS, tour=LONG_TOUR)
 
 
+def add_albums(fake: lidarr.FakeLidarr, touring, unmonitored) -> None:
+    artist = fake.add_artist(touring)
+    fake.add_album(artist, "Sample Album", [SONGS[1], "One More"])
+    fake.add_album(artist, "A Night Out", ["A Rare One"], secondary=("Live",), monitored=True)
+    other = fake.add_artist(unmonitored, monitored=False)
+    fake.add_album(other, f"Everything From {LONG_TOUR}", ["Nightjar", "Paper Boats"])
+
+
 def main() -> None:
     plex_tv, server = DemoPlexTv(), plex.FakePlexServer()
     artists = [server.add_artist(name) for name in ARTISTS]
@@ -69,10 +78,12 @@ def main() -> None:
         clock = Clock(Path(folder) / "clock")
         shows = setlistfm.FakeSetlistFm(clock)
         add_shows(shows, *artists)
+        albums = lidarr.FakeLidarr()
+        add_albums(albums, artists[0], artists[1])
         urls = dict.fromkeys(plex.SERVICES, plex_tv.url) | {"setlistfm": shows.url}
         app = Tourtape(Path(folder), clock, urls)
         app.start()
-        print(f"Tourtape is at {app.url} (Ctrl+C stops it)", flush=True)
+        print(f"Tourtape is at {app.url} (Ctrl+C stops it), Lidarr at {albums.url}", flush=True)
         try:
             while True:
                 clock.set(datetime.now(UTC))

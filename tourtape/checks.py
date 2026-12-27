@@ -1,9 +1,9 @@
 """The checks: once a day at the chosen time, or when the user starts one.
 
 One thread does all work with tours and tour playlists, one thing after the other, so nothing
-overlaps. First come rebuilds that were asked for, then the artists of a check, and then artists
-who wait for their first reading. What there is to do is in the database, so a restart goes on
-with it.
+overlaps. First come rebuilds that were asked for, then the artists of a check, then artists who
+wait for their first reading, and last what Lidarr has to be asked (see albums.py). What there is
+to do is in the database, so a restart goes on with it.
 """
 
 import logging
@@ -15,6 +15,7 @@ from datetime import datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
 from tourtape import results, settings
+from tourtape.albums import Albums
 from tourtape.database import Database
 from tourtape.playlists import Playlists
 from tourtape.redaction import redact
@@ -66,6 +67,7 @@ class Checks:
         database: Database,
         tracking: Tracking,
         playlists: Playlists,
+        albums: Albums,
         clock: Clock,
         time_zone: tzinfo,
         wake: threading.Event,
@@ -73,6 +75,7 @@ class Checks:
         self._database = database
         self._tracking = tracking
         self._playlists = playlists
+        self._albums = albums
         self._clock = clock
         self.time_zone = time_zone
         self._wake = wake  # Set when there may be something new to do.
@@ -118,10 +121,12 @@ class Checks:
         # What failed a moment ago gets another chance.
         self._tracking.go_on()
         self._playlists.go_on()
+        self._albums.go_on()
         with self._database.write() as conn:
             if results.running(conn):
                 return
             self._catch_up(conn)
+            self._albums.ask_again(conn)
             if conn.execute("SELECT 1 FROM tracked_artists").fetchone():
                 conn.execute(
                     "INSERT INTO checks (started_at, by_user) VALUES (?, ?)",
@@ -196,8 +201,8 @@ class Checks:
             self._end(check)
         elif self._is_due():
             self.start(by_user=False)
-        else:
-            return min(rebuild_at, read_at, next_check)
+        elif albums_at := self._albums.do_next():
+            return min(rebuild_at, read_at, next_check, albums_at)
         return None
 
     def _read(self, artist: Artist, check: int | None) -> None:

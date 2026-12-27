@@ -37,7 +37,6 @@
 .song-table .source { width: 36%; }
 
 .tour-playlist { display: grid; gap: 10px; }
-.tour-playlist .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 @media (max-width: 760px) {
   .tour-header { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: start; }
