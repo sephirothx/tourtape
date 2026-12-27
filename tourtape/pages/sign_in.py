@@ -10,7 +10,7 @@ from tourtape.access import SHORTEST_PASSWORD, Method, Refused, TooManyAttempts
 from tourtape.media_server import MediaServerError, SignInExpired
 from tourtape.media_server_sign_in import MediaServerSignIn, Started
 from tourtape.pages import SidebarEntry, keep_session, render, services, takes_form
-from tourtape.security import SESSION_COOKIE, SIGN_IN
+from tourtape.security import SESSION_COOKIE, SETUP, SIGN_IN
 
 MEDIA_SERVER = f"{SIGN_IN}/media-server"
 METHOD = "/settings/sign-in"
@@ -179,6 +179,8 @@ def _method_page(
     saved: bool = False,
 ) -> Response:
     access = services(request).access
+    if access.setup_is_open():
+        return RedirectResponse(SETUP, 303)
     current = access.ways_in().method
     untested = {
         method for method in Method if access.needs_media_server_test(request.state.session, method)

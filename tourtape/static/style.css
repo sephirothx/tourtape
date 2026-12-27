@@ -70,6 +70,7 @@ a { color: var(--accent); }
 
 body.alone { display: block; }
 .alone main { margin: 0 auto; max-width: 720px; }
+.alone .brand { margin-bottom: 20px; }
 
 /* Content */
 

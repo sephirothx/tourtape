@@ -223,6 +223,8 @@ class Access:
                 raise Refused("The two passwords are not the same.")
             chosen["password"] = self._hasher.hash(_normal(password))
         with self._database.write() as conn:
+            if _setup_is_open(conn):
+                raise Refused("Connect your media server first.")
             if self._needs_test(conn, session, method):
                 raise Refused("First test signing in with your media server account.")
             # What was shown to work stays known in the new session.

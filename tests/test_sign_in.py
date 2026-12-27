@@ -79,6 +79,17 @@ def test_the_first_sign_in_to_plex_claims_the_rest_of_setup(browser, other_brows
         assert "Sample User" not in page.text
 
 
+def test_a_method_cannot_be_chosen_before_a_library_is_connected(browser, plex_tv, plex):
+    """Setup is still open then, so the next visitor could otherwise inherit the password."""
+    sign_in_to_plex(browser, plex_tv)
+
+    assert browser.open("/settings/sign-in").path == SETUP
+    browser.post("/settings/sign-in", method="password", password=PASSWORD, again=PASSWORD)
+
+    assert connect_plex(browser, plex_tv).path == "/artists"
+    assert "Until you choose" in browser.open("/settings/sign-in").text
+
+
 def test_an_unfinished_setup_can_be_taken_over(browser, other_browser, plex_tv, plex):
     sign_in_to_plex(browser, plex_tv)
     plex.add_artist("Sample Band")
