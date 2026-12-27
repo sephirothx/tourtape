@@ -108,7 +108,7 @@ def test_the_table_shows_the_songs_of_a_tour(browser, tour, band):
         "Goodbye",
         "Rarity",
     ]
-    assert "Also played on this tour" in opened.get_text()
+    assert "Other songs" in opened.get_text()
     assert opened.select("a[href^='https://www.setlist.fm/']")
 
 

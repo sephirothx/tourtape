@@ -185,6 +185,7 @@ def _servers_page(
         servers=servers,
         server_id=server_id or (servers[0].id if len(servers) == 1 else ""),
         address=address,
+        address_example=services(request).media_server.address_example,
         account=account,
         problem=problem and str(problem),
         sign_in_needed=isinstance(problem, SignInNeeded),

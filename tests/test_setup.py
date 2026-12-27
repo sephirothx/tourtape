@@ -237,6 +237,21 @@ def test_next_goes_on_while_lidarr_is_down_however_the_address_was_typed(
     assert page.path == SIGN_IN_STEP
 
 
+def test_next_goes_back_to_the_lidarr_in_use_while_it_is_down(browser, plex_tv, plex, lidarr):
+    connect_plex(browser, plex_tv)
+    next_step(browser)
+    connect_lidarr(browser, lidarr, place=LIDARR_SETUP)
+    page = connect_lidarr(browser, lidarr, "127.0.0.1:1", place=LIDARR_SETUP)
+    assert "can't reach" in page.one(".problem").get_text()
+    lidarr.outage = "down"
+
+    assert next_step(browser, page, address=lidarr.address).path == SIGN_IN_STEP
+
+    page = browser.open(LIDARR_SETUP)
+    assert page.one("[name=address]")["value"] == lidarr.address
+    assert "Discard" not in page.text
+
+
 @pytest.mark.parametrize("key", [" refused-key ", "two words"])
 def test_next_goes_on_after_any_key_that_failed(browser, plex_tv, plex, setlistfm, key):
     connect_plex(browser, plex_tv)

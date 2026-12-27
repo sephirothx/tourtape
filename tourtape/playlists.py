@@ -361,7 +361,7 @@ class Playlists:
 
     def _reached_lately(self) -> Chosen | None:
         """Looking for the server can take seconds, so not for each artist of a check."""
-        if not self._reached:
+        if not self._reached or self._library.is_asked():
             return None
         reached, at = self._reached
         now = self._library.chosen()

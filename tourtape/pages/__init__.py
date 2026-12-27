@@ -8,6 +8,7 @@ import pkgutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import wraps
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +80,19 @@ _templates = Jinja2Templates(
 
 def render(request: Request, template: str, status_code: int = 200, **context: Any) -> Response:
     return _templates.TemplateResponse(request, template, context, status_code=status_code)
+
+
+def with_version(shown: dict[str, Any]) -> dict[str, Any]:
+    """What a page shows, with a version that changes whenever any of it does."""
+    return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
+
+
+def render_part(request: Request, template: str, context: dict[str, Any]) -> Response:
+    """The changing part of a page, which asks for it again and again. `context` comes from
+    `with_version`."""
+    if request.query_params.get("seen") == context["version"]:
+        return Response(status_code=204)  # Nothing new, so the page is left as it is.
+    return render(request, template, **context)
 
 
 def in_setup(request: Request) -> bool:

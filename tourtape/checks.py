@@ -17,6 +17,7 @@ from enum import StrEnum
 from tourtape import results, settings
 from tourtape.albums import Albums
 from tourtape.database import Database
+from tourtape.library import Library
 from tourtape.playlists import Playlists
 from tourtape.redaction import redact
 from tourtape.runtime import Clock
@@ -50,6 +51,7 @@ class Result:
 
 @dataclass(frozen=True)
 class Check:
+    id: int
     started_at: datetime
     by_user: bool
     running: bool
@@ -65,6 +67,7 @@ class Checks:
     def __init__(
         self,
         database: Database,
+        library: Library,
         tracking: Tracking,
         playlists: Playlists,
         albums: Albums,
@@ -73,6 +76,7 @@ class Checks:
         wake: threading.Event,
     ):
         self._database = database
+        self._library = library
         self._tracking = tracking
         self._playlists = playlists
         self._albums = albums
@@ -128,6 +132,7 @@ class Checks:
             self._catch_up(conn)
             self._albums.ask_again(conn)
             if conn.execute("SELECT 1 FROM tracked_artists").fetchone():
+                self._library.ask(conn)
                 conn.execute(
                     "INSERT INTO checks (started_at, by_user) VALUES (?, ?)",
                     [self._clock.now().isoformat(), by_user],
@@ -156,6 +161,7 @@ class Checks:
                 )
             return [
                 Check(
+                    id=row["id"],
                     started_at=datetime.fromisoformat(row["started_at"]),
                     by_user=bool(row["by_user"]),
                     running=row["ended_at"] is None,

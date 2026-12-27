@@ -62,7 +62,9 @@ def create_app(runtime: Runtime) -> Starlette:
         tracking=tracking,
         lidarr=lidarr,
         albums=albums,
-        checks=Checks(database, tracking, playlists, albums, runtime.clock, time_zone, wake),
+        checks=Checks(
+            database, library, tracking, playlists, albums, runtime.clock, time_zone, wake
+        ),
         logs=kept_logs,
         access=access,
     )

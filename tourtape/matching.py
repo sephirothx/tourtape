@@ -49,17 +49,18 @@ def _titled(tracks: list[Track]) -> list[tuple[Title, Track]]:
 
 def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | None]:
     """For each title of a song, the track on the best album: the kind and the date of the album
-    decide before the spelling. Which tracks count as the song at all is the same as in `match`,
-    and so is the choice if no title has it without leaving out a bracketed part."""
+    decide before the spelling. Which tracks count as the song at all is the same as in `match`.
+    A title that leaves out a bracketed part counts only if there is no other."""
     titled = _titled(tracks)
     return {song: _earliest(Title(song), titled) for song in songs}
 
 
 def _earliest(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
     found = _found(wanted, tracks)
-    best = _best(wanted, tracks)
-    if not best or max(found) <= Likeness.LOOSE:
-        return best  # All candidates are equally close, so the album decided already.
+    if not _best(wanted, tracks):
+        return None
+    if (closest := max(found)) <= Likeness.LOOSE:
+        return min(found[closest], key=_preference)[1]  # Only the album decides between these.
     same = found.get(Likeness.EXACT, []) + found.get(Likeness.CAPITALS, [])
     loose = [
         candidate
@@ -95,7 +96,12 @@ def _best(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
     closest = max(found)
     if closest <= Likeness.LOOSE and _clash(found[closest]):
         return None
-    return min(found[closest], key=_preference)[1]
+
+    def preference(candidate: tuple[Title, Track]) -> tuple:
+        kind, *rest = _preference(candidate)
+        return kind, not wanted.has_accents_of(candidate[0]), *rest
+
+    return min(found[closest], key=preference)[1]
 
 
 def _clash(candidates: list[tuple[Title, Track]]) -> bool:
@@ -181,6 +187,7 @@ class Title:
         full, short = full + plain[end:], short + plain[end:]
         self._full = _forms(full)
         self._full_plain = _forms(without_accents(full))
+        self._short = _forms(short)
         self._short_plain = _forms(without_accents(short))
         self._has_accents = without_accents(full) != full
         self._extras = extras
@@ -214,6 +221,10 @@ class Title:
             if not self._extras or not other._extras:
                 return Likeness.BRACKETS
         return None
+
+    def has_accents_of(self, other: Title) -> bool:
+        """Of two titles that resemble each other: whether their accents are the same too."""
+        return bool(self._full & other._full or self._short & other._short)
 
     def clashes_with(self, other: Title) -> bool:
         """Whether two titles that resemble a third one are different songs, such as

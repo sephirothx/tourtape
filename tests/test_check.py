@@ -29,7 +29,7 @@ def band(plex):
 
 
 @pytest.fixture
-def follow(browser, plex_tv, setlistfm):
+def track_all(browser, plex_tv, setlistfm):
     """Connects everything, tracks these artists and waits until their playlists are made."""
 
     def run(*artists):
@@ -44,22 +44,22 @@ def follow(browser, plex_tv, setlistfm):
 
 
 @pytest.fixture
-def followed(follow, plex, setlistfm, band):
+def tracked(track_all, plex, setlistfm, band):
     """A band on a tour with the songs One and Two, of which Two is missing."""
     plex.add_track(band, "One")
     setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
-    follow(band)
+    track_all(band)
     return plex.playlists[0]
 
 
 @pytest.fixture
-def four(follow, plex, setlistfm):
+def four(track_all, plex, setlistfm):
     """Four tracked bands, each on a tour with the song One."""
     bands = [plex.add_artist(f"Band {letter}") for letter in "ABCD"]
     for band in bands:
         plex.add_track(band, "One")
         setlistfm.add_show(band, "2026-06-01", ["One"])
-    follow(*bands)
+    track_all(*bands)
     return bands
 
 
@@ -87,7 +87,7 @@ def choose_time(browser, time):
 
 
 def test_check_now_reads_a_new_show_and_changes_the_playlist(
-    browser, followed, plex, setlistfm, band
+    browser, tracked, plex, setlistfm, band
 ):
     plex.add_track(band, "Two")
     setlistfm.add_show(band, "2026-06-30", ["Two", "One"])
@@ -95,8 +95,8 @@ def test_check_now_reads_a_new_show_and_changes_the_playlist(
 
     [check] = activity(check_now(browser))
 
-    assert plex.playlists == [followed]
-    assert followed.songs == ["Two", "One"]
+    assert plex.playlists == [tracked]
+    assert tracked.songs == ["Two", "One"]
     assert "1 July 2026, 12:00" in check
     assert "Started by you" in check
     assert "Sample Band : 2 more shows, 3 in all. Now in your library: Two." in check
@@ -104,22 +104,37 @@ def test_check_now_reads_a_new_show_and_changes_the_playlist(
 
 
 def test_a_song_that_arrived_joins_without_reading_the_tour_again(
-    browser, followed, plex, setlistfm, band
+    browser, tracked, plex, setlistfm, band
 ):
     readings = setlistfm.whole_readings
     plex.add_track(band, "Two")
 
     [check] = activity(check_now(browser))
 
-    assert followed.songs == ["One", "Two"]
+    assert tracked.songs == ["One", "Two"]
     assert "Now in your library: Two." in check
     assert setlistfm.whole_readings == readings
 
 
-def test_a_solo_that_arrived_joins_in_the_same_check(browser, follow, plex, setlistfm, band):
+def test_after_a_check_a_playlist_does_not_need_the_list_of_artists_again(
+    browser, tracked, plex, setlistfm
+):
+    other = plex.add_artist("Other Band")
+    plex.add_track(other, "One")
+    setlistfm.add_show(other, "2026-06-01", ["One"])
+    check_now(browser)
+    plex.fails_listings = True
+
+    track(browser, other)
+
+    assert built_page(browser, other).all(".problem") == []
+    assert "Other Band – Sample Tour (2026)" in plex.playlist_names
+
+
+def test_a_solo_that_arrived_joins_in_the_same_check(browser, track_all, plex, setlistfm, band):
     plex.add_track(band, "One")
     setlistfm.add_show(band, "2026-06-01", ["One", "Drum Solo", "Two"])
-    follow(band)
+    track_all(band)
     plex.add_track(band, "Drum Solo")
     plex.add_track(band, "Two")
 
@@ -133,7 +148,7 @@ def test_a_solo_that_arrived_joins_in_the_same_check(browser, follow, plex, setl
 
 
 def test_when_nothing_changed_only_the_newest_shows_are_read(
-    browser, followed, plex, setlistfm, band
+    browser, tracked, plex, setlistfm, band
 ):
     asked = len(setlistfm.requests)
     plex.changes_left = {"POST": 0, "PUT": 0, "DELETE": 0}
@@ -146,13 +161,13 @@ def test_when_nothing_changed_only_the_newest_shows_are_read(
 
 @pytest.mark.parametrize("change", ["song", "cover", "encore", "label", "day", "deleted", "older"])
 def test_a_correction_among_the_newest_shows_is_noticed(
-    browser, follow, plex, setlistfm, band, change
+    browser, track_all, plex, setlistfm, band, change
 ):
     for title in ("One", "Two", "Three"):
         plex.add_track(band, title)
     for day in range(1, 6):
         setlistfm.add_show(band, f"2026-06-{day:02}", ["One", "Two"])
-    follow(band)
+    track_all(band)
     readings = setlistfm.whole_readings
     show = setlistfm.shows[1]
     [part] = show.sets
@@ -180,7 +195,7 @@ def test_a_correction_among_the_newest_shows_is_noticed(
     assert ("The dates of the tour changed." in check) == (change == "day")
 
 
-def test_a_new_link_to_setlistfm_is_no_change_to_show(browser, followed, setlistfm, band, clock):
+def test_a_new_link_to_setlistfm_is_no_change_to_show(browser, tracked, setlistfm, band, clock):
     setlistfm.shows[0].artist = "Renamed Band"  # It is a part of the address.
     clock.advance(days=7)  # So the whole tour is read again.
 
@@ -189,7 +204,7 @@ def test_a_new_link_to_setlistfm_is_no_change_to_show(browser, followed, setlist
 
 
 def test_the_check_says_what_it_did_before_a_restart(
-    browser, tourtape, followed, plex, setlistfm, band
+    browser, tourtape, tracked, plex, setlistfm, band
 ):
     plex.add_track(band, "Two")
     setlistfm.add_show(band, "2026-06-20", ["One", "Two"])
@@ -205,18 +220,18 @@ def test_the_check_says_what_it_did_before_a_restart(
     assert "Sample Band : 1 more show, 2 in all. Now in your library: Two." in check
     assert check.count("rebuilt with 2 songs") == 1
     assert "1 artist checked" in check
-    assert followed.songs == ["One", "Two"]
+    assert tracked.songs == ["One", "Two"]
 
 
 def test_the_check_says_that_it_changed_a_playlist_just_before_a_restart(
-    browser, tourtape, followed, plex, band
+    browser, tourtape, tracked, plex, band
 ):
     tourtape.timeout_seconds = 20
     tourtape.restart()
     plex.add_track(band, "Two")
     plex.hangs_after_changes = True
     browser.submit(browser.open("/activity"), "Check now")
-    let_time_pass(browser, "/activity", lambda _: followed.songs == ["One", "Two"])
+    let_time_pass(browser, "/activity", lambda _: tracked.songs == ["One", "Two"])
 
     tourtape.stop()
     plex.hangs_after_changes = False
@@ -227,7 +242,7 @@ def test_the_check_says_that_it_changed_a_playlist_just_before_a_restart(
 
 
 def test_the_check_says_what_it_did_if_rebuild_now_is_pressed_meanwhile(
-    browser, followed, plex, band
+    browser, tracked, plex, band
 ):
     plex.add_track(band, "Two")
     asked = len(plex.requests)
@@ -242,7 +257,7 @@ def test_the_check_says_what_it_did_if_rebuild_now_is_pressed_meanwhile(
     assert "Now in your library: Two. The tour playlist was rebuilt with 2 songs." in check
 
 
-def test_a_playlist_that_could_not_be_looked_at_was_not_changed(browser, followed, plex, clock):
+def test_a_playlist_that_could_not_be_looked_at_was_not_changed(browser, tracked, plex, clock):
     plex.outage = "down"
     assert "Failed" in activity(check_now(browser))[0]
 
@@ -253,14 +268,14 @@ def test_a_playlist_that_could_not_be_looked_at_was_not_changed(browser, followe
 
 
 def test_a_correction_to_an_older_show_is_found_within_a_week_while_the_tour_is_running(
-    browser, follow, plex, setlistfm, band, clock
+    browser, track_all, plex, setlistfm, band, clock
 ):
     plex.add_track(band, "One")
     plex.add_track(band, "Two")
     for number in range(40):
         day = date(2026, 6, 30) - timedelta(days=number)
         setlistfm.add_show(band, day.isoformat(), ["One"])
-    follow(band)
+    track_all(band)
     setlistfm.shows[-1].sets[0]["song"].append({"name": "Two"})
 
     clock.advance(days=5)
@@ -271,9 +286,11 @@ def test_a_correction_to_an_older_show_is_found_within_a_week_while_the_tour_is_
     assert plex.playlists[0].songs == ["One", "Two"]
 
 
-def test_a_tour_that_has_ended_is_not_read_again_each_week(browser, follow, setlistfm, band, clock):
+def test_a_tour_that_has_ended_is_not_read_again_each_week(
+    browser, track_all, setlistfm, band, clock
+):
     setlistfm.add_show(band, "2026-01-01", ["One"])
-    follow(band)
+    track_all(band)
     readings = setlistfm.whole_readings
 
     clock.advance(days=8)
@@ -283,11 +300,11 @@ def test_a_tour_that_has_ended_is_not_read_again_each_week(browser, follow, setl
 
 
 def test_announced_shows_neither_hide_a_new_one_nor_count_as_a_change(
-    browser, follow, setlistfm, band
+    browser, track_all, setlistfm, band
 ):
     for day in range(1, 31):
         setlistfm.add_show(band, f"2026-06-{day:02}", ["One"])
-    follow(band)
+    track_all(band)
     readings = setlistfm.whole_readings
     for day in range(1, 26):
         setlistfm.add_show(band, f"2026-08-{day:02}")
@@ -300,7 +317,7 @@ def test_announced_shows_neither_hide_a_new_one_nor_count_as_a_change(
 
 
 def test_a_new_tour_gets_a_new_playlist_and_is_in_the_activity(
-    browser, followed, plex, setlistfm, band
+    browser, tracked, plex, setlistfm, band
 ):
     setlistfm.add_show(band, "2026-06-30", ["One"], tour="Next Tour")
 
@@ -314,7 +331,7 @@ def test_a_new_tour_gets_a_new_playlist_and_is_in_the_activity(
 # When it runs
 
 
-def test_the_check_runs_once_a_day_at_the_chosen_time(browser, followed, setlistfm, band, clock):
+def test_the_check_runs_once_a_day_at_the_chosen_time(browser, tracked, setlistfm, band, clock):
     choose_time(browser, "20:15")
     assert "1 July 2026, 20:15 (UTC)" in browser.open("/activity").text
 
@@ -332,7 +349,7 @@ def test_the_check_runs_once_a_day_at_the_chosen_time(browser, followed, setlist
 
 
 @pytest.mark.parametrize("missed_while", ["stopped", "asleep"])
-def test_missed_checks_are_made_up_for_once(browser, tourtape, followed, band, clock, missed_while):
+def test_missed_checks_are_made_up_for_once(browser, tourtape, tracked, band, clock, missed_while):
     choose_time(browser, "20:15")
     if missed_while == "stopped":
         tourtape.stop()
@@ -348,17 +365,17 @@ def test_missed_checks_are_made_up_for_once(browser, tourtape, followed, band, c
     no_new_check(browser, band, 1)
 
 
-def test_the_first_start_does_not_make_up_for_anything(browser, followed, band):
+def test_the_first_start_does_not_make_up_for_anything(browser, tracked, band):
     no_new_check(browser, band, 0)
 
 
-def test_a_time_that_has_passed_today_starts_tomorrow(browser, followed, band, clock):
+def test_a_time_that_has_passed_today_starts_tomorrow(browser, tracked, band, clock):
     choose_time(browser, "11:00")
     assert "2 July 2026, 11:00" in no_new_check(browser, band, 0).text
 
 
 @pytest.mark.parametrize("time", ["", "24:00", "7", "12:60", "noon"])
-def test_only_a_time_of_day_is_accepted(browser, followed, time):
+def test_only_a_time_of_day_is_accepted(browser, tracked, time):
     page = choose_time(browser, time)
 
     assert page.status == 422
@@ -378,14 +395,14 @@ def test_only_a_time_of_day_is_accepted(browser, followed, time):
     ],
 )
 def test_the_time_is_that_of_the_servers_time_zone(
-    browser, tourtape, follow, setlistfm, band, clock, now, first, then
+    browser, tourtape, track_all, setlistfm, band, clock, now, first, then
 ):
     tourtape.time_zone = "Europe/Zurich"
     tourtape.stop()
     clock.set(datetime.fromisoformat(now).replace(tzinfo=UTC))
     tourtape.start()
     setlistfm.add_show(band, "2026-01-01", ["One"])
-    follow(band)
+    track_all(band)
     choose_time(browser, "02:30")
 
     due = datetime.fromisoformat(first).replace(tzinfo=UTC)
@@ -397,7 +414,7 @@ def test_the_time_is_that_of_the_servers_time_zone(
     no_new_check(browser, band, 1)
 
 
-def test_an_unknown_time_zone_means_utc(browser, tourtape, followed):
+def test_an_unknown_time_zone_means_utc(browser, tourtape, tracked):
     tourtape.time_zone = "Nowhere/At_All"
     tourtape.restart()
 
@@ -405,7 +422,7 @@ def test_an_unknown_time_zone_means_utc(browser, tourtape, followed):
     assert "TZ isn't a known time zone" in browser.open("/logs").text
 
 
-def test_two_checks_never_run_at_the_same_time(browser, followed, setlistfm, band, clock):
+def test_two_checks_never_run_at_the_same_time(browser, tracked, setlistfm, band, clock):
     choose_time(browser, "12:30")
     setlistfm.gate.clear()
     page = browser.submit(browser.open("/activity"), "Check now")
@@ -444,7 +461,7 @@ def test_a_restart_goes_on_with_the_check(browser, tourtape, four, setlistfm):
     assert len(setlistfm.requests) <= asked + 5  # At most the interrupted one twice.
 
 
-def test_only_the_newest_checks_are_kept(browser, followed, clock):
+def test_only_the_newest_checks_are_kept(browser, tracked, clock):
     for _ in range(32):
         clock.advance(minutes=1)
         check_now(browser)
@@ -533,7 +550,7 @@ def test_artists_that_always_fail_do_not_keep_the_others_from_being_checked(
 
 @pytest.mark.parametrize("part", ["headers", "body"])
 def test_an_answer_that_trickles_in_does_not_hold_up_everything(
-    browser, tourtape, followed, setlistfm, part
+    browser, tourtape, tracked, setlistfm, part
 ):
     tourtape.timeout_seconds = 0.3
     tourtape.restart()
@@ -640,7 +657,7 @@ def test_an_artist_untracked_during_the_check_is_left_out(browser, four, setlist
     assert "Band D" not in check
 
 
-def test_activity_and_logs_need_a_session(other_browser, followed):
+def test_activity_and_logs_need_a_session(other_browser, tracked):
     for path in ("/activity", "/activity/part", "/settings/schedule", "/logs"):
         assert other_browser.open(path).path == "/sign-in"
 

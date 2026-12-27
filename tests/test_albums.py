@@ -40,7 +40,7 @@ def other(plex):
 
 
 @pytest.fixture
-def follow(browser, plex_tv, setlistfm, lidarr):
+def track_all(browser, plex_tv, setlistfm, lidarr):
     """Connects everything, tracks artists who played these songs, and waits for Lidarr."""
 
     def run(*songs: tuple, connected: bool = True):
@@ -59,11 +59,11 @@ def follow(browser, plex_tv, setlistfm, lidarr):
 
 
 @pytest.fixture
-def one_album(follow, lidarr, band):
+def one_album(track_all, lidarr, band):
     """The usual case: one missing song on one album, which can be asked for."""
     lidarr_band = lidarr.add_artist(band)
     album = lidarr.add_album(lidarr_band, "Sample Album", ["Missing Song", "Another"])
-    follow((band, ["Missing Song"]))
+    track_all((band, ["Missing Song"]))
     return album
 
 
@@ -106,7 +106,7 @@ def requests(page) -> list[str]:
 # What gets a button
 
 
-def test_the_earliest_studio_album_is_offered(follow, lidarr, band):
+def test_the_earliest_studio_album_is_offered(track_all, lidarr, band):
     known = lidarr.add_artist(band)
     songs = ["Don't Go", "Rare"]
     lidarr.add_album(known, "Early Single", songs, "1990-01-01", type="Single")
@@ -119,7 +119,7 @@ def test_the_earliest_studio_album_is_offered(follow, lidarr, band):
         known, "First", ["Don\N{RIGHT SINGLE QUOTATION MARK}t go", "Other"], "1999-05-01"
     )
 
-    page = follow((band, ["Don't Go", "Rare"]))
+    page = track_all((band, ["Don't Go", "Rare"]))
 
     assert albums(page) == {
         "Don't Go": "On First Add album First",
@@ -128,7 +128,7 @@ def test_the_earliest_studio_album_is_offered(follow, lidarr, band):
     assert lidarr.sent == []
 
 
-def test_spelling_does_not_decide_which_album_is_offered(follow, lidarr, band):
+def test_spelling_does_not_decide_which_album_is_offered(track_all, lidarr, band):
     known = lidarr.add_artist(band)
     played = ["Hello Goodbye", "Café Song", "Tune", "Naive"]
     first = ["Hello, Goodbye", "Cafe Song", "Tune (Remastered)", "Naïve"]
@@ -136,7 +136,7 @@ def test_spelling_does_not_decide_which_album_is_offered(follow, lidarr, band):
     lidarr.add_album(known, "First", [*first, "Sòlo", "Happy (Sad)"], "1967-01-01")
     lidarr.add_album(known, "Later", [*played, "Happy"], "1990-01-01")
 
-    page = follow((band, [*played, "Sólo", "Happy"]))
+    page = track_all((band, [*played, "Sólo", "Happy"]))
 
     assert albums(page) == {
         **dict.fromkeys(played, "On First Add album First"),
@@ -145,12 +145,12 @@ def test_spelling_does_not_decide_which_album_is_offered(follow, lidarr, band):
     }
 
 
-def test_what_gets_no_button(follow, lidarr, setlistfm, band, other, plex):
+def test_what_gets_no_button(track_all, lidarr, setlistfm, band, other, plex):
     known = lidarr.add_artist(band)
     lidarr.add_album(known, "Colours", ["Song (Blue)", "Song (Red)", "Borrowed", "Twin"])
     lidarr.add_album(lidarr.add_artist(plex.add_artist("Third Band")), "Third", ["Alone"])
 
-    page = follow(
+    page = track_all(
         (
             band,
             [
@@ -180,20 +180,20 @@ def test_what_gets_no_button(follow, lidarr, setlistfm, band, other, plex):
     assert "Original by" not in offered.get_text()
 
 
-def test_an_artist_with_only_covers_missing_is_no_matter_for_lidarr(follow, lidarr, band):
+def test_an_artist_with_only_covers_missing_is_no_matter_for_lidarr(track_all, lidarr, band):
     lidarr.add_album(lidarr.add_artist(band), "Covers", ["Borrowed"])
 
-    follow((band, [song("Borrowed", cover="First Singer")]))
+    track_all((band, [song("Borrowed", cover="First Singer")]))
 
     assert {request.path for request in lidarr.requests} == {"/api/v1/system/status"}
 
 
-def test_an_album_that_lidarr_already_gets_or_has_needs_no_button(browser, follow, lidarr, band):
+def test_an_album_that_lidarr_already_gets_or_has_needs_no_button(browser, track_all, lidarr, band):
     known = lidarr.add_artist(band)
     lidarr.add_album(known, "Awaited", ["One"], monitored=True)
     lidarr.add_album(known, "Owned", ["Two"]).files = {"Two"}
 
-    page = follow((band, ["One", "Two"]))
+    page = track_all((band, ["One", "Two"]))
 
     assert albums(page) == {
         "One": "Lidarr is already set to get Awaited",
@@ -209,11 +209,11 @@ def test_an_album_that_lidarr_already_gets_or_has_needs_no_button(browser, follo
 # Asking for an album
 
 
-def test_an_album_is_added_after_the_user_confirmed(browser, follow, lidarr, band):
+def test_an_album_is_added_after_the_user_confirmed(browser, track_all, lidarr, band):
     known = lidarr.add_artist(band)
     lidarr.add_album(known, "On Stage", ["Missing Song", "Same Album"], secondary=("Live",))
     lidarr.add_album(known, "Unrelated", ["Third Song"])
-    follow((band, ["Missing Song", "Same Album", "Third Song"]))
+    track_all((band, ["Missing Song", "Same Album", "Third Song"]))
 
     page = confirmation(browser)
 
@@ -234,6 +234,18 @@ def test_an_album_is_added_after_the_user_confirmed(browser, follow, lidarr, ban
     [entry] = requests(browser.open("/activity"))
     assert "Sample Band" in entry
     assert "Lidarr accepted the album On Stage" in entry
+
+
+def test_every_link_on_activity_keeps_the_focus_when_the_page_changes(browser, one_album):
+    add(browser)
+    check_now(browser)
+
+    links = check_now(browser).all("#activity a")
+
+    assert len([link for link in links if link.get_text() == "Sample Band"]) == 3
+    ids = [link.get("id") for link in links]
+    assert all(ids)
+    assert len(set(ids)) == len(ids)
 
 
 def test_pressing_twice_sends_once(browser, other_browser, plex_tv, tourtape, one_album, lidarr):
@@ -451,9 +463,9 @@ def test_an_artist_that_lidarr_does_not_monitor_is_pointed_out(browser, one_albu
 # Keeping the answers fresh
 
 
-def test_a_check_asks_lidarr_again(browser, follow, lidarr, band):
+def test_a_check_asks_lidarr_again(browser, track_all, lidarr, band):
     known = lidarr.add_artist(band)
-    page = follow((band, ["Missing Song"]))
+    page = track_all((band, ["Missing Song"]))
     assert albums(page) == {"Missing Song": ""}
     asked = len(lidarr.requests)
     assert browser.open(page.one("#missing")["hx-get"]).status == 204
@@ -504,7 +516,7 @@ def test_off_means_that_lidarr_is_never_asked(browser, tourtape, one_album, lida
     assert "Add album" in albums(missing_page(browser))["Missing Song"]
 
 
-def test_turning_lidarr_off_stops_what_is_being_asked(browser, tourtape, one_album, lidarr):
+def test_nothing_more_arrives_at_lidarr_once_it_is_turned_off(browser, tourtape, one_album, lidarr):
     tourtape.timeout_seconds = 30
     tourtape.restart()
     missing_page(browser)
@@ -514,14 +526,15 @@ def test_turning_lidarr_off_stops_what_is_being_asked(browser, tourtape, one_alb
     browser.wait_for("/missing", lambda _: len(lidarr.requests) > before)
 
     browser.submit(browser.open(LIDARR_MODE), "Save", mode="off")
+    arrived = list(lidarr.requests)
     lidarr.gate.set()
     check_now(browser)
 
-    assert len(lidarr.requests) == before + 1
+    assert lidarr.requests == arrived
 
 
-def test_without_lidarr_missing_songs_are_only_listed(browser, follow, lidarr, band):
-    page = follow((band, ["Missing Song"]), connected=False)
+def test_without_lidarr_missing_songs_are_only_listed(browser, track_all, lidarr, band):
+    page = track_all((band, ["Missing Song"]), connected=False)
 
     assert albums(page) == {"Missing Song": ""}
     assert page.all(".lidarr-trouble") == []
@@ -550,12 +563,12 @@ def test_everything_else_works_while_lidarr_is_away(
     assert missing_page(browser).all(".lidarr-trouble") == []
 
 
-def test_one_artists_failure_does_not_stop_the_others(follow, lidarr, band, other):
+def test_one_artists_failure_does_not_stop_the_others(track_all, lidarr, band, other):
     broken = lidarr.add_artist(band)
     lidarr.errors[f"GET artistId={broken.id}"] = FAILED
     lidarr.add_album(lidarr.add_artist(other), "Other Album", ["Two"])
 
-    page = follow((band, ["One"]), (other, ["Two"]))
+    page = track_all((band, ["One"]), (other, ["Two"]))
 
     assert albums(page) == {"One": "", "Two": "On Other Album Add album Other Album"}
     assert "about Sample Band" in page.one(".lidarr-trouble").get_text()
@@ -563,7 +576,7 @@ def test_one_artists_failure_does_not_stop_the_others(follow, lidarr, band, othe
 
 @pytest.mark.parametrize("wrong", [{"id": 10**30}, {"title": {"a": 1}}, {"title": "\ud800"}])
 def test_an_answer_that_makes_no_sense_is_trouble_with_that_artist(
-    follow, lidarr, band, other, wrong
+    track_all, lidarr, band, other, wrong
 ):
     broken = lidarr.add_artist(band)
     album = lidarr.add_album(broken, "Odd Album", ["One"])
@@ -572,7 +585,7 @@ def test_an_answer_that_makes_no_sense_is_trouble_with_that_artist(
     lidarr.errors[f"GET /track?artistId={broken.id}"] = Response.json([track])
     lidarr.add_album(lidarr.add_artist(other), "Other Album", ["Two"])
 
-    page = follow((band, ["One"]), (other, ["Two"]))
+    page = track_all((band, ["One"]), (other, ["Two"]))
 
     assert albums(page) == {"One": "", "Two": "On Other Album Add album Other Album"}
     trouble = page.one(".lidarr-trouble").get_text()

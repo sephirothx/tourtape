@@ -105,16 +105,15 @@ def remember(conn: sqlite3.Connection, mbid: str, titles: Collection[str]) -> No
     )
 
 
-def look_up(conn: sqlite3.Connection, mbid: str, own_titles: Collection[str]) -> bool:
-    """Compares the solos and jams with the titles of the artist's own tracks. Returns whether
-    the answer changed. The shows are then marked to be read again."""
+def look_up(conn: sqlite3.Connection, mbid: str, own_titles: Collection[str]) -> None:
+    """Compares the solos and jams with the titles of the artist's own tracks. If the answer
+    changed, the shows are marked to be read again."""
     changed = [
         (row["title"] in own_titles, mbid, row["title"])
         for row in conn.execute("SELECT * FROM solos WHERE artist_mbid = ?", [mbid])
         if (row["title"] in own_titles) != bool(row["in_library"])
     ]
     if not changed:
-        return False
+        return
     conn.executemany("UPDATE solos SET in_library = ? WHERE artist_mbid = ? AND title = ?", changed)
     conn.execute("UPDATE tracked_artists SET read_at = NULL WHERE mbid = ?", [mbid])
-    return True

@@ -32,8 +32,13 @@ def connect(request: Request, form: FormData) -> Response:
         tidy = tidy_address(typed)
     except LidarrError as error:
         return _page(request, str(error), typed)
-    if onward and not key and tidy == lidarr_context(request)["address"]:
-        return go_on(request, "lidarr")  # It is the saved one, however it was typed.
+    if onward and not key:
+        now = lidarr_context(request)
+        if tidy == now["address"]:
+            return go_on(request, "lidarr")  # It is the saved one, however it was typed.
+        if tidy == now["in_use"]:
+            _discard(request)  # The user went back from the new one.
+            return go_on(request, "lidarr")
     if not key:
         with services(request).database.read() as conn:
             saved = [c for c in (lidarr.new_connection(conn), lidarr.connection(conn)) if c]
@@ -67,13 +72,17 @@ def connect(request: Request, form: FormData) -> Response:
 
 
 def _discard_new_connection(request: Request) -> Response:
+    _discard(request)
+    return RedirectResponse(STEP if in_setup(request) else f"{CONNECTIONS}#lidarr", 303)
+
+
+def _discard(request: Request) -> None:
     try:
         with services(request).database.write() as conn:
             services(request).access.confirm(conn, request.state.session)
             services(request).lidarr.discard_new_connection(conn)
     except Refused:
         pass  # What comes next leads to the sign-in page.
-    return RedirectResponse(STEP if in_setup(request) else f"{CONNECTIONS}#lidarr", 303)
 
 
 def _done(request: Request) -> Response:

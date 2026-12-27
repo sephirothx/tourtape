@@ -45,7 +45,7 @@
           <h2>Typical set</h2>
           {{ song_list(typical, 1, tour, matches.get(artist.mbid, {})) }}
           {% if other %}
-          <h2>Also played on this tour</h2>
+          <h2>Other songs</h2>
           {{ song_list(other, typical|length + 1, tour, matches.get(artist.mbid, {})) }}
           {% endif %}
           <p class="dim">Setlists come from <a id="credit-{{ artist.mbid }}" href="{{ tour.credit_url }}" target="_blank" rel="noopener">setlist.fm</a>.</p>

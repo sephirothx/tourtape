@@ -6,7 +6,7 @@
   {% set in_library = playlist.in_library.get(song.id) %}
   <li{% if in_library is false %} class="missing"{% endif %}>
     <span class="title"><span class="song">{{ song.title }}</span>{% if song.id in playlist.recordings %} <span class="source">{{ source(song, playlist.recordings[song.id]) }}</span>{% endif %}</span>
-    <span class="about">{{ mark(in_library) }}{% if in_library is false %} · {% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
+    <span class="about">{{ mark(in_library) }}{% if in_library is false %} · {% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}{% if song.encore and not song.typical %}<span>Encore</span> · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
   </li>
   {% endfor %}
 </ol>
@@ -67,7 +67,7 @@
     {{ song_list("encore", encore) }}
     {% endif %}
     {% if other %}
-    <h2>Also played on this tour</h2>
+    <h2>Other songs</h2>
     {{ song_list("other", other) }}
     {% endif %}
   </article>

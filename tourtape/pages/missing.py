@@ -1,6 +1,5 @@
 """The missing songs of all tracked artists' latest tours."""
 
-from hashlib import sha256
 from typing import Any
 
 from starlette.datastructures import FormData
@@ -12,7 +11,15 @@ from tourtape import missing
 from tourtape.access import Refused
 from tourtape.albums import NotSent, Offer, State
 from tourtape.missing import MissingSong
-from tourtape.pages import SidebarEntry, not_found, render, services, takes_form
+from tourtape.pages import (
+    SidebarEntry,
+    not_found,
+    render,
+    render_part,
+    services,
+    takes_form,
+    with_version,
+)
 
 sidebar = SidebarEntry("Missing", "/missing", icon="missing", position=30)
 
@@ -24,9 +31,7 @@ def show(request: Request) -> Response:
 def show_part(request: Request) -> Response:
     """The changing part of the page. The page asks for it again and again."""
     context = _list(request)
-    if request.query_params.get("seen") == context["version"]:
-        return Response(status_code=204)  # Nothing new, so the page is left as it is.
-    return render(request, "missing_part.html", **context)
+    return render_part(request, "missing_part.html", context)
 
 
 def _list(request: Request) -> dict[str, Any]:
@@ -50,7 +55,7 @@ def _list(request: Request) -> dict[str, Any]:
         "tracked": bool(statuses),
         "any_tour": any(status.tour for status in statuses.values()),
     }
-    return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
+    return with_version(shown)
 
 
 def show_count(request: Request) -> Response:

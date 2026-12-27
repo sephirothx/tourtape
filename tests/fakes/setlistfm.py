@@ -1,7 +1,7 @@
 """Fake setlist.fm. The shapes follow recorded answers of its API; every value is made up."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from itertools import count
 from uuid import NAMESPACE_DNS, uuid5
@@ -76,6 +76,7 @@ class FakeSetlistFm(FakeService):
         self.shows: list[Show] = []
         self.search_misses: set[str] = set()  # Tour names that the search doesn't find.
         self.search_lags = False  # The search then finds shows, but not yet those with songs.
+        self.search_is_old = False  # The search then still has every show without its songs.
         self.requests_a_second = 2
         self.requests_left: int | None = None  # A number, for the daily limit.
         self.refuses_next = 0  # That many requests get "too many", whatever the limits say.
@@ -157,7 +158,7 @@ class FakeSetlistFm(FakeService):
                 return self._page(
                     request,
                     [
-                        s
+                        replace(s, sets=[]) if self.search_is_old else s
                         for s in self.shows
                         if s.listed_for == request.query["artistMbid"]
                         and s.tour not in self.search_misses

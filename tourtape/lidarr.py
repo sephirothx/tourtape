@@ -131,8 +131,11 @@ class Lidarr:
         settings.remove(conn, NEW_CONNECTION)
 
     def put_aside(self, conn: sqlite3.Connection, connection: Connection) -> None:
-        """Keeps one that failed its test, to be tested again. The one in use stays in use."""
-        if connection != self.connection(conn):
+        """Keeps one that failed its test, to be tested again. The one in use stays in use. If it
+        is that one, the user went back to it, so nothing is kept aside any more."""
+        if connection == self.connection(conn):
+            self.discard_new_connection(conn)
+        else:
             settings.put(
                 conn, NEW_CONNECTION, {"address": connection.address, "key": connection.key}
             )
