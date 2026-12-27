@@ -213,6 +213,20 @@ def test_rebuild_now_replaces_the_contents(browser, built, plex, band):
     assert marks(page)["Three"] == "In your library"
 
 
+def test_a_rebuild_puts_the_songs_back_in_order(browser, build, plex, setlistfm, band):
+    titles = [f"Song {number}" for number in range(8)]
+    for title in titles:
+        plex.add_track(band, title)
+    setlistfm.add_show(band, "2026-06-01", titles)
+    build()
+    [playlist] = plex.playlists
+    playlist.items = [playlist.items[place] for place in (3, 7, 0, 1, 6, 2, 5, 4)]
+
+    rebuild(browser, band)
+
+    assert playlist.songs == titles
+
+
 def test_a_rebuild_leaves_a_playlist_that_is_right_alone(browser, built, plex, band):
     items = list(built.items)
     plex.changes_left = {"POST": 0, "PUT": 0, "DELETE": 0}
@@ -412,14 +426,14 @@ def test_the_playlist_stays_while_plex_is_away(browser, built, plex, band, clock
 
 @pytest.mark.parametrize(
     "changes_left",
-    # The songs take two requests to add. After those come the moves.
-    [{"PUT": 0}, {"PUT": 1}, {"PUT": 5}, {"DELETE": 0}, {"DELETE": 1}],
+    # The songs take two requests to add. After those come two moves.
+    [{"PUT": 0}, {"PUT": 1}, {"PUT": 2}, {"PUT": 3}, {"DELETE": 0}, {"DELETE": 1}],
 )
 def test_a_rebuild_that_fails_halfway_is_put_right_by_the_next_one(
     browser, built, plex, setlistfm, band, changes_left
 ):
     plex.largest_page = 200
-    titles = [f"Song {number:03}" for number in range(150)]
+    titles = [f"Song {number:03}" for number in range(110)]
     for title in titles:
         plex.add_track(band, title)
     setlistfm.add_show(band, "2026-06-02", titles, tour="Sample Tour")

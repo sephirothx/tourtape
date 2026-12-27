@@ -331,12 +331,11 @@ class Plex:
     def _put_in_order(
         self, connection: Connection, items: str, order: list[str], wanted: list[str]
     ) -> None:
+        stay = _longest_in_order(order, wanted)
         for place, item in enumerate(wanted):
-            if order[place] != item:
+            if item not in stay:
                 after = {"after": wanted[place - 1]} if place else {}  # Without: to the start.
                 self._change(connection, "PUT", f"{items}/{item}/move", after)
-                order.remove(item)
-                order.insert(place, item)
 
     def _items(self, connection: Connection, playlist: Playlist) -> dict[str, str]:
         """The ID of each entry in the playlist and of its track, in order."""
@@ -468,6 +467,16 @@ def _path(playlist: Playlist) -> str:
 
 def _playlist(row: dict) -> Playlist:
     return Playlist(id=str(row["ratingKey"]), guid=row.get("guid"))
+
+
+def _longest_in_order(items: list[str], wanted: list[str]) -> set[str]:
+    """As many of the items as possible that already follow each other as wanted."""
+    place = {item: number for number, item in enumerate(wanted)}
+    runs: list[list[str]] = []  # The longest one that ends with each item.
+    for item in items:
+        before = [run for run in runs if place[run[-1]] < place[item]]
+        runs.append([*max(before, key=len, default=[]), item])
+    return set(max(runs, key=len, default=[]))
 
 
 def _check_status(response: httpx2.Response, where: str) -> None:
