@@ -139,7 +139,6 @@ class FakePlexServer(FakeService):
         # others get an error.
         self.changes_left: dict[str, int] = {}
         self.loses_answers_to: set[str] = set()  # These are carried out all the same.
-        self.ignores_duplicates = False  # Adding a track that is in the playlist does nothing.
         self._keys = count(17)
         self._item_ids = count(5001)
         super().__init__()
@@ -183,7 +182,8 @@ class FakePlexServer(FakeService):
         return track
 
     def add_playlist(self, title: str, tracks: list[Track], key: str | None = None) -> Playlist:
-        key = key or str(next(self._keys))
+        taken = {playlist.key for playlist in self.playlists}
+        key = key or next(new for new in map(str, self._keys) if new not in taken)
         items = [(next(self._item_ids), track) for track in tracks]
         guid = f"com.plexapp.agents.none://made-up-{self.machine_id}-{next(self._item_ids)}"
         self.playlists.append(Playlist(key, title, guid, items))
@@ -264,9 +264,7 @@ class FakePlexServer(FakeService):
                 rows = [{**track.row(), "playlistItemID": i} for i, track in playlist.items]
                 return self._page(request, rows)
             case "PUT", ["items"]:
-                for track in self._tracks_of(request):
-                    if not self.ignores_duplicates or track not in [t for _, t in playlist.items]:
-                        playlist.items.append((next(self._item_ids), track))
+                playlist.items += [(next(self._item_ids), t) for t in self._tracks_of(request)]
             case "DELETE", ["items", item_id] if int(item_id) in ids:
                 del playlist.items[ids.index(int(item_id))]
             case "PUT", ["items", item_id, "move"] if int(item_id) in ids:

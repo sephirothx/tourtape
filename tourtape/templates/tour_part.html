@@ -6,9 +6,10 @@
 {% macro song_list(part, songs) %}
 <ol class="{{ part }}">
   {% for song in songs %}
-  <li>
+  {% set in_library = playlist.in_library.get(song.id) %}
+  <li{% if in_library is false %} class="missing"{% endif %}>
     <span class="song">{{ song.title }}</span>
-    <span class="about">{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}<span class="share">{{ share(song) }}</span></span>
+    <span class="about">{% if in_library is false %}<span class="mark">Missing</span> · {% elif in_library %}<span class="mark"><span class="unseen">In your library</span></span>{% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}<span class="share">{{ share(song) }}</span></span>
   </li>
   {% endfor %}
 </ol>
@@ -52,6 +53,7 @@
   </div>
   {% endif %}
   {% if tour %}
+  {% include "tour_playlist.html" %}
   {% set typical = tour.songs|selectattr("typical")|list %}
   {% set encore = typical|selectattr("encore")|list %}
   {% set other = tour.songs|rejectattr("typical")|list %}

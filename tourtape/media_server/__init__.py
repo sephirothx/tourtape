@@ -93,6 +93,7 @@ class Playlist:
 class Link:
     label: str
     url: str
+    hint: str = ""  # What the user should know before opening it.
 
 
 @dataclass(frozen=True)
@@ -147,8 +148,8 @@ class MediaServer(Protocol):
     ) -> None:
         """Makes these the playlist's tracks, each once, if they aren't already.
 
-        The playlist is never empty on the way. If this fails, it still has its old tracks or
-        already has all the new ones.
+        The playlist is never empty on the way: old tracks are removed only when all the new
+        ones are there. After a failure, doing it again puts it right.
         """
 
     def playlist_links(self, connection: Connection, playlist: Playlist) -> list[Link]:

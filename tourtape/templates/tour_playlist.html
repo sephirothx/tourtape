@@ -1,0 +1,36 @@
+{% set found = playlist.in_library.values()|select|list|length %}
+{% set checked = playlist.in_library|length %}
+<section class="tour-playlist" aria-label="Tour playlist">
+  {% if checked %}
+  <p>{{ found }} of {{ checked }} songs {{ "is" if found == 1 and checked == 1 else "are" }} in your library.</p>
+  {% endif %}
+  {% if playlist.waiting and not playlist.trouble %}
+  <p role="status">Tourtape is working on the tour playlist.</p>
+  {% elif checked and not found %}
+  <p>{% if playlist.links %}So the tour playlist stays as it was.{% else %}So there is no tour playlist yet.{% endif %}</p>
+  {% endif %}
+  {% if playlist.links and not status.tracked %}
+  <p>The tour playlist stays in {{ media_server_name }}, but is no longer updated.</p>
+  {% endif %}
+  <div class="actions">
+    {% for link in playlist.links %}
+    <a class="button{% if loop.first %} main{% endif %}" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>
+    {% endfor %}
+    {% if status.tracked and (playlist.trouble or not playlist.waiting) %}
+    <form method="post" action="/artists/{{ artist.mbid }}/rebuild"><button>Rebuild now</button></form>
+    {% endif %}
+  </div>
+  {% for link in playlist.links if link.hint %}
+  <p class="dim">{{ link.hint }}</p>
+  {% endfor %}
+</section>
+{% if playlist.trouble %}
+<div class="problem" role="status">
+  <p>The tour playlist could not be rebuilt. {{ playlist.trouble.message }}</p>
+  {% if playlist.trouble.sign_in_needed %}
+  <a class="button" href="/setup/media-server">Sign in to {{ media_server_name }} again</a>
+  {% else %}
+  <p>Tourtape tries again by itself.</p>
+  {% endif %}
+</div>
+{% endif %}

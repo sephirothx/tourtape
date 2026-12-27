@@ -1,9 +1,8 @@
 """Plex, as a media server."""
 
-import contextlib
 import logging
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 from typing import Any
@@ -307,48 +306,41 @@ class Plex:
     def fill_playlist(
         self, connection: Connection, playlist: Playlist, track_ids: list[str]
     ) -> None:
-        # Plex can't replace everything in one step. So the new tracks are added at the end, and
-        # the old ones are removed only when all the new ones are there.
+        # Plex can't replace everything in one step. This order of steps never empties the
+        # playlist, and doing it all again after a failure adds no track twice.
         before = self._items(connection, playlist)
-        tracks_before = list(before.values())
-        if tracks_before == track_ids:
+        if list(before.values()) == track_ids:
             return
-        only_the_end_is_missing = tracks_before == track_ids[: len(before)]
-        try:
-            add = track_ids[len(before) :] if only_the_end_is_missing else track_ids
-            for start in range(0, len(add), TRACKS_AT_ONCE):
-                uri = _tracks_uri(connection, add[start : start + TRACKS_AT_ONCE])
-                self._change(connection, "PUT", f"{_path(playlist)}/items", {"uri": uri})
-            after = self._items(connection, playlist)
-            # If a track is in there twice, the later one is used.
-            item_of = {track: item for item, track in after.items()}
-            if not item_of.keys() >= set(track_ids):
-                raise MediaServerError("Plex didn't accept every song for the playlist.")
-        except MediaServerError:
-            with contextlib.suppress(MediaServerError):
-                added = self._items(connection, playlist).keys() - before.keys()
-                self._remove(connection, playlist, added)
-            raise
+        items = f"{_path(playlist)}/items"
+        missing = [track for track in track_ids if track not in before.values()]
+        for start in range(0, len(missing), TRACKS_AT_ONCE):
+            uri = _tracks_uri(connection, missing[start : start + TRACKS_AT_ONCE])
+            self._change(connection, "PUT", items, {"uri": uri})
+        now = self._items(connection, playlist)
+        item_of = {track: item for item, track in now.items()}
+        if not item_of.keys() >= set(track_ids):
+            raise MediaServerError("Plex didn't accept every song for the playlist.")
         wanted = [item_of[track] for track in track_ids]
-        self._remove(connection, playlist, after.keys() - set(wanted))
-        if [item for item in after if item in wanted] != wanted:
-            # It isn't documented that Plex always adds at the end, and in the order of the IDs.
-            for item, previous in zip(wanted, [None, *wanted], strict=False):
-                self._change(
-                    connection,
-                    "PUT",
-                    f"{_path(playlist)}/items/{item}/move",
-                    {"after": previous} if previous else {},
-                )
+        for item in now.keys() - set(wanted):
+            self._change(connection, "DELETE", f"{items}/{item}")
+        self._put_in_order(connection, items, [item for item in now if item in wanted], wanted)
+        if list(self._items(connection, playlist).values()) != track_ids:
+            raise MediaServerError("Plex didn't put the songs of the playlist in order.")
+
+    def _put_in_order(
+        self, connection: Connection, items: str, order: list[str], wanted: list[str]
+    ) -> None:
+        for place, item in enumerate(wanted):
+            if order[place] != item:
+                after = {"after": wanted[place - 1]} if place else {}  # Without: to the start.
+                self._change(connection, "PUT", f"{items}/{item}/move", after)
+                order.remove(item)
+                order.insert(place, item)
 
     def _items(self, connection: Connection, playlist: Playlist) -> dict[str, str]:
         """The ID of each entry in the playlist and of its track, in order."""
         rows = self._ask_for_all(connection, f"{_path(playlist)}/items", {}, id_of="playlistItemID")
         return {str(row["playlistItemID"]): str(row["ratingKey"]) for row in rows}
-
-    def _remove(self, connection: Connection, playlist: Playlist, items: Iterable[str]) -> None:
-        for item in items:
-            self._change(connection, "DELETE", f"{_path(playlist)}/items/{item}")
 
     def playlist_links(self, connection: Connection, playlist: Playlist) -> list[Link]:
         # No link that opens a playlist in Plexamp is documented. This one is what Plexamp's own
@@ -358,6 +350,8 @@ class Plex:
             Link(
                 "Open in Plexamp",
                 f"https://listen.plex.tv/player/playback/playMedia?uri={quote(uri, safe='')}",
+                "Open in Plexamp is for a phone with the app, and starts playing. "
+                "Elsewhere, use Open in Plex.",
             ),
             Link(
                 "Open in Plex",

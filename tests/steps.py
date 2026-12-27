@@ -125,3 +125,13 @@ def is_building(page: Page) -> bool:
 def rebuild(browser: Browser, artist) -> Page:
     browser.submit(browser.open(f"/artists/{artist.mbid}"), "Rebuild now")
     return built_page(browser, artist)
+
+
+def marks(page: Page) -> dict[str, str]:
+    """What the tour page says about each song: "In your library", "Missing" or nothing yet."""
+    return {
+        row.select_one(".song").get_text(strip=True): " ".join(
+            mark.get_text(strip=True) for mark in row.select(".mark")
+        )
+        for row in page.all(".sheet li")
+    }

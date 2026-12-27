@@ -52,6 +52,8 @@ def add_shows(fake: setlistfm.FakeSetlistFm, touring, resting, unnamed) -> None:
 def main() -> None:
     plex_tv, server = DemoPlexTv(), plex.FakePlexServer()
     artists = [server.add_artist(name) for name in ARTISTS]
+    for title in ["First Light", "Paper Boats", "Harbour", "Nightjar", "Goodnight"]:
+        server.add_track(artists[0], title)
     server.add_artist("Unmatched Trio", mbid=None, picture=False)
     plex_tv.offer(server)
     with tempfile.TemporaryDirectory() as folder:

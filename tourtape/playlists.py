@@ -119,8 +119,8 @@ class Playlists:
     def rebuild(self, chosen: Chosen, mbid: str) -> None:
         """Rebuilds the playlist of the artist's latest tour, if they are tracked and have one.
 
-        `chosen` comes from `Library.reach`. Raises MediaServerError; the playlist then holds
-        at least what it held before, and the next rebuild puts it right.
+        `chosen` comes from `Library.reach`. Raises MediaServerError; the playlist then
+        still has songs, and the next rebuild puts it right.
         """
         with self._one_at_a_time:
             with self._database.read() as conn:
@@ -165,27 +165,29 @@ class Playlists:
             if not kept:
                 return None
         if not playlist:
-            playlist = self._media_server.create_playlist(
-                connection, kept["first_name"], track_ids
-            )
+            playlist = self._media_server.create_playlist(connection, kept["first_name"], track_ids)
         if not kept["playlist_id"]:
-            self._remember(
-                tour_id,
-                connection,
-                "playlist_id = ?, playlist_guid = ?",
-                [playlist.id, playlist.guid],
-            )
+            self._remember(tour_id, connection, playlist, named=False)
         if not kept["named"]:
             self._media_server.rename_playlist(connection, playlist, kept["name"])
-            self._remember(tour_id, connection, "named = 1", [])
+            self._remember(tour_id, connection, playlist, named=True)
         return playlist
 
-    def _remember(self, tour_id: int, connection: Connection, change: str, values: list) -> None:
+    def _remember(
+        self, tour_id: int, connection: Connection, playlist: Playlist, named: bool
+    ) -> None:
         with self._database.write() as conn:
             conn.execute(
-                f"UPDATE tour_playlists SET {change}"
+                "UPDATE tour_playlists SET playlist_id = ?, playlist_guid = ?, named = ?"
                 " WHERE tour_id = ? AND server_id = ? AND account_id = ?",
-                [*values, tour_id, connection.server_id, connection.account.id],
+                [
+                    playlist.id,
+                    playlist.guid,
+                    named,
+                    tour_id,
+                    connection.server_id,
+                    connection.account.id,
+                ],
             )
 
     # In the background
