@@ -46,6 +46,7 @@ def add_shows(fake: setlistfm.FakeSetlistFm, touring, resting, unnamed) -> None:
         songs = [setlistfm.song("Intro", tape=True), *SONGS]
         if number % 5 == 0:
             songs[3] = "A Rare One"
+        songs[4:4] = ["Drum Solo", "Rooftops / Slow Machine"]
         fake.add_show(touring, day, songs, ["One More", "Goodnight"], tour="Sample World Tour")
         fake.add_show(unnamed, day, SONGS, tour=None)
     fake.add_show(resting, date(today.year - 2, 5, 1).isoformat(), SONGS, tour=LONG_TOUR)

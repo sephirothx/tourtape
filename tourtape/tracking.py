@@ -13,6 +13,7 @@ from dataclasses import astuple, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 
+from tourtape import solos as known_solos
 from tourtape.database import Database
 from tourtape.playlists import Playlists
 from tourtape.runtime import Clock
@@ -25,7 +26,7 @@ from tourtape.setlistfm import (
     SetlistFmError,
     Show,
 )
-from tourtape.tours import Song, Tour, usable, work_out
+from tourtape.tours import Song, Tour, solos, usable, work_out
 
 log = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ class Tracking:
         self._playlists = playlists
         self._setlistfm = setlistfm
         self._clock = clock
-        self._wake = threading.Event()  # Set when there may be something new to read.
+        self._wake = playlists.shows_wanted  # Set when there may be something new to read.
         self._lock = threading.Lock()  # Guards the fields below.
         self._trouble: Trouble | None = None  # It stops all reading.
         self._failed: dict[str, Trouble] = {}  # It stops one artist, by MusicBrainz ID.
@@ -225,7 +226,8 @@ class Tracking:
     def _read_artist(self, mbid: str, name: str) -> None:
         key = self._setlistfm.key()
         try:
-            tour = self._read_latest_tour(mbid)
+            found = self._read_latest_tour(mbid)
+            self._save(mbid, *found)
         except Exception as error:
             if isinstance(error, SetlistFmError):
                 log.warning("Could not read the shows of %s: %s", name, error)
@@ -235,13 +237,15 @@ class Tracking:
                 message = "Something went wrong while reading the shows."
             self._remember_trouble(mbid, error, message, key)
             return
-        self._save(mbid, tour)
         with self._lock:
             self._trouble = None
             self._failed.pop(mbid, None)
 
-    def _read_latest_tour(self, mbid: str) -> Tour | None:
-        """Raises unless everything could be read, so half a tour is never kept."""
+    def _read_latest_tour(self, mbid: str) -> tuple[str | None, list[Show]]:
+        """The tour label and all shows of the tour, or no shows if there is none.
+
+        Raises unless everything could be read, so half a tour is never kept.
+        """
         today = self._today()
         pages = self._setlistfm.shows(mbid)
         label, seen = self._find_label(pages, mbid, today)
@@ -249,7 +253,7 @@ class Tracking:
             # A known tour is still the latest one if it was more shows ago than that.
             known = self.status(mbid).tour
             if not known:
-                return None
+                return None, []
             label = known.label
         found = {
             show.id: show for page in self._setlistfm.search_tour(mbid, label) for show in page
@@ -258,8 +262,7 @@ class Tracking:
             # The search doesn't know this label, so only the rest of the list tells the whole tour.
             for page in pages:
                 seen |= {show.id: show for show in page}
-        shows = _of_tour(label, mbid, today, seen | found)
-        return work_out(label, shows) if shows else None
+        return label, _of_tour(label, mbid, today, seen | found)
 
     def _find_label(
         self, pages: Iterator[list[Show]], mbid: str, today: date
@@ -277,7 +280,7 @@ class Tracking:
                 break
         return None, seen
 
-    def _save(self, mbid: str, tour: Tour | None) -> None:
+    def _save(self, mbid: str, label: str | None, shows: list[Show]) -> None:
         with self._database.write() as conn:
             saved = conn.execute(
                 "UPDATE tracked_artists SET read_at = ? WHERE mbid = ?",
@@ -286,8 +289,10 @@ class Tracking:
             if not saved.rowcount:
                 return  # Not tracked any more.
             conn.execute("UPDATE tours SET latest = 0 WHERE artist_mbid = ?", [mbid])
-            if tour:
-                _save_tour(conn, mbid, tour)
+            if label and shows:
+                # Worked out here, so that no rebuild can change what the library has meanwhile.
+                _save_tour(conn, mbid, work_out(label, shows, known_solos.in_library(conn, mbid)))
+            known_solos.remember(conn, mbid, solos(shows))
             conn.execute(
                 "UPDATE tours SET artist_name = (SELECT name FROM tracked_artists WHERE mbid = ?)"
                 " WHERE artist_mbid = ?",
