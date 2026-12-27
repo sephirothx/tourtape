@@ -1,0 +1,47 @@
+{% from "tour_words.html" import count, moment %}
+{% macro names(artists) %}{% for artist in artists %}<a href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
+{% set running = checks and checks[0].running %}
+<div id="activity" class="block" hx-get="/activity/part?seen={{ version }}" hx-swap="outerHTML"
+     hx-trigger="every {{ '2s' if running else '60s' }}">
+  <p>Next daily check: {{ moment(next_at, zone) }} ({{ zone }}). <a id="change-time" href="/settings/check">Change the time</a></p>
+  {% if running %}
+  <p role="status">A check is running: {{ checks[0].checked }} of {{ count(tracked, "artist") }} so far.</p>
+  {% elif tracked %}
+  <form method="post" action="/activity/check"><button id="check-now" class="main">Check now</button></form>
+  {% else %}
+  <p>You don't track any artists yet, so there is nothing to check. <a id="to-artists" href="/artists">Go to your artists</a></p>
+  {% endif %}
+  {% if checks %}
+  <ul class="rows">
+    {% for check in checks %}
+    {% set changed, failed, unchanged = check.of("changed"), check.of("failed"), check.of("unchanged") %}
+    <li class="row check">
+      <div class="row-text block">
+        <div>
+          <h2>{{ moment(check.started_at, zone) }}</h2>
+          <p class="dim">{{ "Started by you" if check.by_user else "Daily check" }}, {{ count(check.checked, "artist") }} checked</p>
+        </div>
+        {% if check.problem %}
+        <p class="problem">{{ check.problem }}</p>
+        {% endif %}
+        {% if changed or failed %}
+        <ul class="results">
+          {% for result in failed %}
+          <li><span class="chip warning">Failed</span> {{ names(result.artists) }}: {{ result.message }}</li>
+          {% endfor %}
+          {% for result in changed %}
+          <li>{{ names(result.artists) }}: {{ result.message }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% for result in unchanged %}
+        <p class="dim">Nothing changed for {{ names(result.artists) }}.</p>
+        {% endfor %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No checks yet.</p>
+  {% endif %}
+</div>

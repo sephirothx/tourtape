@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
+  lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,4 +28,32 @@ jobs:
       - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
       - run: ruff check
       - run: ruff format --check
-      - run: pytest
+
+  tests:
+    # Each part runs its share of whatever tests there are, so none has to be listed here.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
+      # The data is in memory, as each test has its own database.
+      - run: pytest --part=${{ matrix.part }}/${{ strategy.job-total }} --basetemp=/dev/shm/tests
+
+  checks: # Passes only if all of the above did.
+    needs: [lint, tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.lint.result }} ${{ needs.tests.result }}" = "success success"

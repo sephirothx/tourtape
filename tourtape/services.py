@@ -3,8 +3,10 @@
 from dataclasses import dataclass
 
 from tourtape.access import Access
+from tourtape.checks import Checks
 from tourtape.database import Database
 from tourtape.library import Library
+from tourtape.logs import Logs
 from tourtape.media_server import MediaServer
 from tourtape.playlists import Playlists
 from tourtape.runtime import Clock
@@ -21,4 +23,6 @@ class Services:
     setlistfm: SetlistFm
     playlists: Playlists
     tracking: Tracking
+    checks: Checks
+    logs: Logs
     access: Access

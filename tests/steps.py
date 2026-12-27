@@ -148,6 +148,25 @@ def marks(page: Page) -> dict[str, str]:
     }
 
 
+def check_now(browser: Browser) -> Page:
+    """Starts a check, and returns the Activity page once it has ended."""
+    browser.submit(browser.open("/activity"), "Check now")
+    return ended_check(browser)
+
+
+def ended_check(browser: Browser) -> Page:
+    return let_time_pass(browser, "/activity", lambda page: not is_checking(page))
+
+
+def is_checking(page: Page) -> bool:
+    return "every 2s" in page.one("#activity")["hx-trigger"]
+
+
+def activity(page: Page) -> list[str]:
+    """What Activity says about each check, newest first."""
+    return [" ".join(check.get_text(" ").split()) for check in page.all(".check")]
+
+
 def albums(page: Page) -> dict[str, str | None]:
     """The album that the tour page shows for each song."""
     return {

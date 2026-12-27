@@ -1,0 +1,249 @@
+"""The checks: once a day at the chosen time, or when the user starts one.
+
+One thread does all work with tours and tour playlists, one thing after the other, so nothing
+overlaps. First come rebuilds that were asked for, then the artists of a check, and then artists
+who wait for their first reading. What there is to do is in the database, so a restart goes on
+with it.
+"""
+
+import logging
+import sqlite3
+import threading
+from collections import Counter
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta, tzinfo
+from enum import StrEnum
+
+from tourtape import results, settings
+from tourtape.database import Database
+from tourtape.playlists import Playlists
+from tourtape.redaction import redact
+from tourtape.runtime import Clock
+from tourtape.schedule import last_before, next_after
+from tourtape.tracking import Artist, Tracking, Trouble
+
+log = logging.getLogger(__name__)
+
+TIME = "check_time"
+UNTIL_CHOSEN = time(4)  # Used until the user chooses a time.
+# No daily check is due for a time before this moment. It moves on with every check, so a time
+# that passed while Tourtape was stopped, asleep or checking leads to one check, not to several.
+CAUGHT_UP = "checks_caught_up"
+CLOCK_ERROR = timedelta(hours=1)
+KEPT = 30
+TRY_AGAIN_AFTER = timedelta(minutes=15)
+
+
+class Outcome(StrEnum):
+    UNCHANGED = "unchanged"
+    CHANGED = "changed"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class Result:
+    outcome: Outcome
+    message: str
+    artists: list[Artist]  # To whom the same happened.
+
+
+@dataclass(frozen=True)
+class Check:
+    started_at: datetime
+    by_user: bool
+    running: bool
+    problem: str | None  # Why it ended early.
+    checked: int  # How many artists. Results can also have one whose turn hasn't ended.
+    results: list[Result]
+
+    def of(self, outcome: str) -> list[Result]:
+        return [result for result in self.results if result.outcome == outcome]
+
+
+class Checks:
+    def __init__(
+        self,
+        database: Database,
+        tracking: Tracking,
+        playlists: Playlists,
+        clock: Clock,
+        time_zone: tzinfo,
+        wake: threading.Event,
+    ):
+        self._database = database
+        self._tracking = tracking
+        self._playlists = playlists
+        self._clock = clock
+        self.time_zone = time_zone
+        self._wake = wake  # Set when there may be something new to do.
+        with database.write() as conn:
+            if not settings.get(conn, CAUGHT_UP):
+                self._catch_up(conn)
+        threading.Thread(target=self._work_forever, name="checks", daemon=True).start()
+
+    # The schedule
+
+    def daily_time(self) -> time:
+        with self._database.read() as conn:
+            return _time(conn)
+
+    def choose_time(self, chosen: time) -> None:
+        """If the time has passed today, the next check is tomorrow."""
+        with self._database.write() as conn:
+            if chosen == _time(conn):
+                return
+            settings.put(conn, TIME, chosen.isoformat("minutes"))
+            self._catch_up(conn)
+        self._wake.set()
+
+    def next_at(self) -> datetime:
+        return next_after(self._clock.now(), self.daily_time(), self.time_zone)
+
+    def _catch_up(self, conn: sqlite3.Connection) -> None:
+        settings.put(conn, CAUGHT_UP, self._clock.now().isoformat())
+
+    def _is_due(self) -> bool:
+        now = self._clock.now()
+        with self._database.write() as conn:
+            caught_up = datetime.fromisoformat(settings.get(conn, CAUGHT_UP))
+            if caught_up > now + CLOCK_ERROR:  # The clock was set back.
+                self._catch_up(conn)
+                return False
+            return last_before(now, _time(conn), self.time_zone) > caught_up
+
+    # Starting and showing checks
+
+    def start(self, *, by_user: bool = True) -> None:
+        """Starts a check, unless one is running or no artist is tracked. Returns at once."""
+        # What failed a moment ago gets another chance.
+        self._tracking.go_on()
+        self._playlists.go_on()
+        with self._database.write() as conn:
+            if results.running(conn):
+                return
+            self._catch_up(conn)
+            if conn.execute("SELECT 1 FROM tracked_artists").fetchone():
+                conn.execute(
+                    "INSERT INTO checks (started_at, by_user) VALUES (?, ?)",
+                    [self._clock.now().isoformat(), by_user],
+                )
+                conn.execute(
+                    "DELETE FROM checks WHERE id NOT IN"
+                    " (SELECT id FROM checks ORDER BY id DESC LIMIT ?)",
+                    [KEPT],
+                )
+                log.info("A check started, %s", "by the user" if by_user else "at the daily time")
+        self._wake.set()
+
+    def newest_first(self) -> list[Check]:
+        with self._database.read() as conn:
+            checked: Counter[int] = Counter()
+            alike: dict[int, dict[tuple[Outcome, str], list[Artist]]] = {}
+            for row in conn.execute("SELECT * FROM check_results ORDER BY rowid"):
+                checked[row["check_id"]] += row["checked"]
+                message = f"{row['changes']} {row['problem']}".strip()
+                outcome = Outcome.UNCHANGED
+                if message:
+                    outcome = Outcome.FAILED if row["problem"] else Outcome.CHANGED
+                same = alike.setdefault(row["check_id"], {})
+                same.setdefault((outcome, message), []).append(
+                    Artist(row["artist_mbid"], row["artist_name"])
+                )
+            return [
+                Check(
+                    started_at=datetime.fromisoformat(row["started_at"]),
+                    by_user=bool(row["by_user"]),
+                    running=row["ended_at"] is None,
+                    problem=row["problem"],
+                    checked=checked[row["id"]],
+                    results=[
+                        Result(outcome, message, artists)
+                        for (outcome, message), artists in alike.get(row["id"], {}).items()
+                    ],
+                )
+                for row in conn.execute("SELECT * FROM checks ORDER BY id DESC")
+            ]
+
+    # The work
+
+    def _work_forever(self) -> None:
+        while True:
+            # Cleared before looking, so that nothing which arrives meanwhile is missed.
+            self._wake.clear()
+            try:
+                wait_until = self._do_next()
+            except Exception:
+                log.exception("The work in the background failed")
+                wait_until = self._clock.now() + TRY_AGAIN_AFTER
+            if wait_until:
+                self._clock.wait_until(wait_until, self._wake)
+
+    def _do_next(self) -> datetime | None:
+        """Does one thing. If there is nothing to do now, returns when to look again."""
+        next_check = self.next_at()  # Asked for first, in case that time comes meanwhile.
+        rebuild_at = self._playlists.do_next()
+        if not rebuild_at:
+            return None
+        with self._database.read() as conn:
+            check = results.running(conn)
+            unchecked = _unchecked(conn, check) if check else []
+        # Those who wait take their turn like all others in a check. If they went first, some
+        # that always fail could end every check before anyone else was checked.
+        artist, read_at = (unchecked[0], None) if unchecked else self._tracking.next_waiting()
+        if artist:
+            self._read(artist, check)
+        elif check:
+            self._end(check)
+        elif self._is_due():
+            self.start(by_user=False)
+        else:
+            return min(rebuild_at, read_at, next_check)
+        return None
+
+    def _read(self, artist: Artist, check: int | None) -> None:
+        done = self._tracking.read(artist)
+        if not done:
+            return
+        if not check:
+            if not isinstance(done, Trouble):
+                self._playlists.go_on(artist.mbid)  # The rebuild comes next.
+            return
+        problem = ""
+        if isinstance(done, Trouble):
+            problem = done.message
+        elif trouble := self._playlists.do_now(artist.mbid):
+            problem = f"The tour playlist could not be rebuilt. {trouble.message}"
+        if not (isinstance(done, Trouble) and done.not_tried):
+            with self._database.write() as conn:
+                results.finish(conn, check, artist.mbid, artist.name, problem)
+        if isinstance(done, Trouble) and done.stops_all:
+            self._end(check, done.message)
+
+    def _end(self, check: int, problem: str | None = None) -> None:
+        with self._database.write() as conn:
+            left = len(_unchecked(conn, check))
+            if problem and left:
+                were = "artist was" if left == 1 else "artists were"
+                problem += f" {left} {were} not checked and will go first next time."
+            conn.execute(
+                "UPDATE checks SET ended_at = ?, problem = ? WHERE id = ?",
+                [self._clock.now().isoformat(), problem and redact(problem), check],
+            )
+            self._catch_up(conn)
+        log.info("The check ended%s", f" early: {problem}" if problem else "")
+
+
+def _time(conn: sqlite3.Connection) -> time:
+    chosen = settings.get(conn, TIME)
+    return time.fromisoformat(chosen) if chosen else UNTIL_CHOSEN
+
+
+def _unchecked(conn: sqlite3.Connection, check: int) -> list[Artist]:
+    """Who still has to be checked. First come those whose last turn is the longest ago."""
+    rows = conn.execute(
+        "SELECT mbid, name FROM tracked_artists WHERE mbid NOT IN"
+        " (SELECT artist_mbid FROM check_results WHERE check_id = ? AND checked = 1)"
+        " ORDER BY tried_at NULLS FIRST, tracked_at, mbid",
+        [check],
+    )
+    return [Artist(row["mbid"], row["name"]) for row in rows]

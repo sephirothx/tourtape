@@ -1,5 +1,7 @@
 """Puts the app together."""
 
+import os
+import threading
 import uuid
 from pathlib import Path
 
@@ -10,13 +12,15 @@ from starlette.responses import Response
 from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
-from tourtape import pages, settings
+from tourtape import logs, pages, settings
 from tourtape.access import Access
+from tourtape.checks import Checks
 from tourtape.database import Database
 from tourtape.library import Library
 from tourtape.media_server.plex import Plex
 from tourtape.playlists import Playlists
 from tourtape.runtime import Runtime
+from tourtape.schedule import server_time_zone
 from tourtape.security import Protection
 from tourtape.services import Services
 from tourtape.setlistfm import SetlistFm
@@ -24,11 +28,17 @@ from tourtape.tracking import Tracking
 
 
 def create_app(runtime: Runtime) -> Starlette:
+    kept_logs = logs.install()
     database = Database(runtime.data_dir / "tourtape.db", runtime.migrations_dir)
+    with database.read() as conn:
+        settings.learn_secrets(conn)
     media_server = Plex(runtime, _installation_id(database))
     setlistfm = SetlistFm(runtime, database)
     library = Library(database, media_server, runtime.clock, runtime.data_dir / "pictures")
-    playlists = Playlists(database, library, media_server, runtime.clock)
+    wake = threading.Event()
+    time_zone = server_time_zone(os.environ)
+    playlists = Playlists(database, library, media_server, runtime.clock, wake)
+    tracking = Tracking(database, setlistfm, playlists, runtime.clock, wake)
     routes, sidebar = pages.discover()
     access = Access(database, runtime.clock)
     static = StaticFiles(directory=Path(__file__).parent / "static")
@@ -45,7 +55,9 @@ def create_app(runtime: Runtime) -> Starlette:
         library=library,
         setlistfm=setlistfm,
         playlists=playlists,
-        tracking=Tracking(database, setlistfm, playlists, runtime.clock),
+        tracking=tracking,
+        checks=Checks(database, tracking, playlists, runtime.clock, time_zone, wake),
+        logs=kept_logs,
         access=access,
     )
     return app

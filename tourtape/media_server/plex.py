@@ -28,6 +28,7 @@ from tourtape.media_server import (
     Track,
     Unreachable,
 )
+from tourtape.outside import http_client
 from tourtape.runtime import Runtime
 
 log = logging.getLogger(__name__)
@@ -72,13 +73,9 @@ class Plex:
         self._resources = runtime.service_url("plex_resources", "https://clients.plex.tv")
         self._plex_app = runtime.service_url("plex_app", "https://app.plex.tv")
         self._installation_id = installation_id
-        # Redirects are never followed: they could carry the token to another address.
-        self._http = httpx2.Client(
-            follow_redirects=False,
-            timeout=httpx2.Timeout(
-                runtime.timeout_seconds, connect=min(5, runtime.timeout_seconds)
-            ),
-            headers={
+        self._http = http_client(
+            httpx2.Timeout(runtime.timeout_seconds, connect=min(5, runtime.timeout_seconds)),
+            {
                 "Accept": "application/json",
                 "X-Plex-Client-Identifier": installation_id,
                 "X-Plex-Product": "Tourtape",
@@ -322,13 +319,18 @@ class Plex:
 
     @_explains_nonsense
     def fill_playlist(
-        self, connection: Connection, playlist: Playlist, track_ids: list[str]
+        self,
+        connection: Connection,
+        playlist: Playlist,
+        track_ids: list[str],
+        before_change: Callable[[], None],
     ) -> None:
         # Plex can't replace everything in one step. This order of steps never empties the
         # playlist, and doing it all again after a failure adds no track twice.
         before = self._items(connection, playlist)
         if list(before.values()) == track_ids:
             return
+        before_change()
         items = f"{_path(playlist)}/items"
         missing = [track for track in track_ids if track not in before.values()]
         for start in range(0, len(missing), TRACKS_AT_ONCE):

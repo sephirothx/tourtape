@@ -1,8 +1,8 @@
 """The tour playlists: one for each tracked artist's latest tour.
 
-`rebuild` brings one playlist up to date from the stored songs and the library as it is now. It
-never asks setlist.fm. A rebuild is asked for by setting `rebuild_request` in the database, so a
-restart loses nothing, and one thread does them one after the other.
+A rebuild brings one playlist up to date from the stored songs and the library as it is now. It
+never asks setlist.fm. It is asked for by setting `rebuild_request` in the database, so a restart
+loses nothing. checks.py decides when each one is done.
 """
 
 import logging
@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from tourtape import solos
+from tourtape import results, solos
 from tourtape.database import Database
 from tourtape.library import Chosen, Library
 from tourtape.matching import Match, match
@@ -24,6 +24,7 @@ from tourtape.media_server import (
     MediaServerError,
     Playlist,
     SignInNeeded,
+    Unreachable,
 )
 from tourtape.runtime import Clock
 from tourtape.tours import SongId
@@ -31,6 +32,17 @@ from tourtape.tours import SongId
 log = logging.getLogger(__name__)
 
 TRY_AGAIN_AFTER = timedelta(minutes=15)
+REACHED_FOR = timedelta(minutes=5)
+# After this, a playlist whose creation was never confirmed isn't being created any more.
+LONGEST_CREATION = timedelta(minutes=2)
+
+
+class StillCreating(Unreachable):
+    def __init__(self, media_server: str) -> None:
+        super().__init__(
+            f"{media_server} didn't confirm the new tour playlist and may still be making it, "
+            "so Tourtape waits a moment."
+        )
 
 
 @dataclass(frozen=True)
@@ -43,6 +55,14 @@ class Trouble:
     def is_over(self, now: datetime) -> bool:
         # Before `since` means that the clock was set back.
         return not self.since <= now < self.until
+
+
+@dataclass(frozen=True)
+class _Job:
+    key: str  # Under which a failure is remembered: the artist's MusicBrainz ID for a request.
+    artist: str
+    request: str | None
+    tour_id: int | None  # Only of a playlist that was left behind.
 
 
 @dataclass(frozen=True)
@@ -66,19 +86,22 @@ class Shown:
 
 class Playlists:
     def __init__(
-        self, database: Database, library: Library, media_server: MediaServer, clock: Clock
+        self,
+        database: Database,
+        library: Library,
+        media_server: MediaServer,
+        clock: Clock,
+        wake: threading.Event,
     ):
         self._database = database
         self._library = library
         self._media_server = media_server
         self._clock = clock
-        self.shows_wanted = threading.Event()  # Set to have shows read, by Tracking.
-        self._one_at_a_time = threading.Lock()
-        self._wake = threading.Event()  # Set when there may be something new to do.
+        self._reached: tuple[Chosen, datetime] | None = None  # Only for the checks' thread.
+        self._wake = wake  # Set when there may be something new to do.
         self._lock = threading.Lock()  # Guards the fields below.
         self._trouble: Trouble | None = None  # It stops all rebuilds.
         self._failed: dict[str, Trouble] = {}  # It stops one artist's, by MusicBrainz ID.
-        threading.Thread(target=self._rebuild_forever, name="playlists", daemon=True).start()
 
     # Asking for a rebuild
 
@@ -156,54 +179,68 @@ class Playlists:
             )
             return {(row["artist_mbid"], row["label"]): row["name"] for row in rows}
 
-    # Rebuilding
+    # Rebuilding. Only the thread of the checks does this (see checks.py).
 
-    def rebuild(self, chosen: Chosen, mbid: str) -> None:
-        """Rebuilds the playlist of the artist's latest tour, if they are tracked and have one.
+    def _rebuild(self, chosen: Chosen, tour: sqlite3.Row, *, left_behind: bool) -> None:
+        """Rebuilds the playlist of a tour. If it was left behind unfinished, because there is a
+        newer tour or the artist isn't tracked any more, it is finished but never created.
 
         `chosen` comes from `Library.reach`. Raises MediaServerError; the playlist then
         still has songs, and the next rebuild puts it right.
         """
-        with self._one_at_a_time:
-            with self._database.read() as conn:
-                tour = _latest_tour(conn, mbid) if _is_tracked(conn, mbid) else None
-                if not tour:
-                    return
-                songs = [
-                    _song_id(row)
-                    for row in conn.execute(
-                        "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
-                    )
-                ]
-            own_tracks = self._library.tracks(chosen, mbid)
-            matches = match(
-                songs,
-                own_tracks,
-                # Not a second time for artists who cover themselves.
-                lambda original: self._library.tracks(chosen, original) if original != mbid else [],
-            )
+        with self._database.read() as conn:
+            songs = [
+                _song_id(row)
+                for row in conn.execute(
+                    "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
+                )
+            ]
+        mbid = tour["artist_mbid"]
+        own_tracks = self._library.tracks(chosen, mbid)
+        titles = {track.title for track in own_tracks}
+        # A solo that left the library is no song any more, so it isn't missing either.
+        songs = [song for song in songs if song.title in titles or not song.is_solo]
+        matches = match(
+            songs,
+            own_tracks,
+            # Not a second time for artists who cover themselves.
+            lambda original: self._library.tracks(chosen, original) if original != mbid else [],
+        )
+        with self._database.write() as conn:
+            if not left_behind:
+                solos.look_up(conn, mbid, titles)
+            before = _in_library(conn, tour["id"])
+            _save_matches(conn, tour["id"], matches)
+            if not left_behind:
+                # Only songs that an earlier rebuild looked for can arrive or go.
+                arrived = [s.title for s in songs if matches[s] and before.get(s) is False]
+                gone = [s.title for s in songs if not matches[s] and before.get(s)]
+                results.tell(conn, mbid, results.about_library(arrived, gone))
+        # Two songs can have the same match.
+        track_ids = list(dict.fromkeys(found.track.id for found in matches.values() if found))
+        # No playlist without songs, and an existing one is never emptied.
+        if track_ids or left_behind:
+            playlist, created = self._own_playlist(chosen.connection, tour, track_ids, left_behind)
+            if playlist and track_ids:
+                self._media_server.fill_playlist(
+                    chosen.connection,
+                    playlist,
+                    track_ids,
+                    before_change=lambda: self._begin(tour["id"], chosen.connection),
+                )
             with self._database.write() as conn:
-                read_again = solos.look_up(conn, mbid, {track.title for track in own_tracks})
-                gone = solos.not_in_library(conn, mbid)
-                # A solo that left the library is no song any more, so it isn't missing either.
-                for song in songs:
-                    if song.is_solo and song.title in gone:
-                        del matches[song]
-                _save_matches(conn, tour["id"], matches)
-            if read_again:
-                self.shows_wanted.set()
-            # Two songs can have the same match.
-            track_ids = list(dict.fromkeys(found.track.id for found in matches.values() if found))
-            if not track_ids:
-                return  # No playlist without songs, and an existing one is never emptied.
-            playlist = self._own_playlist(chosen.connection, mbid, tour["id"], track_ids)
-            if playlist:
-                self._media_server.fill_playlist(chosen.connection, playlist, track_ids)
+                # It may have been changed before a restart, and only be confirmed now.
+                changed = _end(conn, tour["id"], chosen.connection)
+                if changed and not left_behind:
+                    words = results.about_playlist(len(track_ids), created=created)
+                    results.tell(conn, mbid, words)
 
     def _own_playlist(
-        self, connection: Connection, mbid: str, tour_id: int, track_ids: list[str]
-    ) -> Playlist | None:
-        """The tour's playlist, created if there is none. None if the artist isn't tracked now."""
+        self, connection: Connection, tour: sqlite3.Row, track_ids: list[str], left_behind: bool
+    ) -> tuple[Playlist | None, bool]:
+        """The tour's playlist, and whether it was created now. None if there is none and there
+        shouldn't be one."""
+        tour_id = tour["id"]
         with self._database.read() as conn:
             kept = _remembered(conn, tour_id, connection)
         playlist = None
@@ -215,19 +252,43 @@ class Playlists:
             # It was being created when the answer got lost, so it may be there. Its first name
             # is unique, which makes it safe to recognise it by that.
             playlist = self._media_server.find_playlist(connection, kept["first_name"])
+            if not playlist and self._may_still_be_created(kept["creating_since"]):
+                raise StillCreating(self._media_server.name)
+        if not playlist and left_behind:
+            return None, False
         if not kept:
             with self._database.write() as conn:
-                kept = _plan_playlist(conn, mbid, tour_id, connection)
+                kept = _plan_playlist(conn, tour["artist_mbid"], tour_id, connection)
             if not kept:
-                return None
+                return None, False  # The artist isn't tracked now.
+        created = not playlist
         if not playlist:
+            with self._database.write() as conn:
+                conn.execute(
+                    "UPDATE tour_playlists SET creating_since = ? WHERE first_name = ?",
+                    [self._clock.now().isoformat(), kept["first_name"]],
+                )
             playlist = self._media_server.create_playlist(connection, kept["first_name"], track_ids)
         if not kept["playlist_id"]:
             self._remember(tour_id, connection, playlist, named=False)
         if not kept["named"]:
             self._media_server.rename_playlist(connection, playlist, kept["name"])
             self._remember(tour_id, connection, playlist, named=True)
-        return playlist
+        return playlist, created
+
+    def _may_still_be_created(self, since: str | None) -> bool:
+        if not since:
+            return False
+        waited = self._clock.now() - datetime.fromisoformat(since)
+        return timedelta(0) <= waited < LONGEST_CREATION
+
+    def _begin(self, tour_id: int, connection: Connection) -> None:
+        with self._database.write() as conn:
+            conn.execute(
+                "UPDATE tour_playlists SET unfinished = 1"
+                " WHERE tour_id = ? AND server_id = ? AND account_id = ?",
+                [tour_id, connection.server_id, connection.account.id],
+            )
 
     def _remember(
         self, tour_id: int, connection: Connection, playlist: Playlist, named: bool
@@ -246,82 +307,122 @@ class Playlists:
                 ],
             )
 
-    # In the background
+    # What there is to do
 
-    def _rebuild_forever(self) -> None:
-        while True:
-            # Cleared before looking, so that nothing which arrives meanwhile is missed.
-            self._wake.clear()
-            try:
-                wait_until = self._rebuild_next()
-            except Exception:
-                log.exception("Could not look for tour playlists to rebuild")
-                wait_until = self._clock.now() + TRY_AGAIN_AFTER
-            if wait_until:
-                self._clock.wait_until(wait_until, self._wake)
-
-    def _rebuild_next(self) -> datetime | None:
-        """Does one rebuild. If there is none to do now, returns when to look again."""
+    def do_next(self) -> datetime | None:
+        """Does one rebuild that was asked for, or finishes one playlist that was left behind.
+        If there is none to do now, returns when to look again."""
         now = self._clock.now()
         with self._lock:
             trouble, failed = self._trouble, dict(self._failed)
         if trouble and not trouble.is_over(now):
             return trouble.until
-        with self._database.read() as conn:
-            rows = conn.execute(
-                "SELECT mbid, name, rebuild_request FROM tracked_artists"
-                " WHERE rebuild_request IS NOT NULL ORDER BY tracked_at, mbid"
-            ).fetchall()
-        for row in rows:
-            earlier = failed.get(row["mbid"])
+        jobs = self._jobs()
+        for job in jobs:
+            earlier = failed.get(job.key)
             if not earlier or earlier.is_over(now):
-                self._answer(row["mbid"], row["name"], row["rebuild_request"])
+                self._do(job)
                 return None
-        retries = [failed[row["mbid"]].until for row in rows]
+        retries = [failed[job.key].until for job in jobs]
         return min(retries, default=now + timedelta(days=1))
 
-    def _answer(self, mbid: str, name: str, request: str) -> None:
-        def attempt(work: Callable[[], None]) -> Trouble | None:
+    def do_now(self, mbid: str) -> Trouble | None:
+        """Does the rebuild that was asked for this artist, unless there is trouble with the
+        media server already."""
+        with self._lock:
+            if self._trouble and not self._trouble.is_over(self._clock.now()):
+                return self._trouble
+        # Once more if it is asked for again meanwhile.
+        while job := next((job for job in self._jobs() if job.key == mbid), None):
+            if trouble := self._do(job):
+                return trouble
+        return None
+
+    def _jobs(self) -> list[_Job]:
+        chosen = self._library.chosen()
+        with self._database.read() as conn:
+            jobs = [
+                _Job(row["mbid"], row["name"], row["rebuild_request"], None)
+                for row in conn.execute(
+                    "SELECT mbid, name, rebuild_request FROM tracked_artists"
+                    " WHERE rebuild_request IS NOT NULL ORDER BY tracked_at, mbid"
+                )
+            ]
+            left_behind = chosen and conn.execute(
+                "SELECT tours.id, tours.artist_name FROM tour_playlists"
+                " JOIN tours ON tours.id = tour_playlists.tour_id"
+                " WHERE unfinished = 1 AND server_id = ? AND account_id = ? AND (latest = 0"
+                " OR artist_mbid NOT IN (SELECT mbid FROM tracked_artists)) ORDER BY tours.id",
+                [chosen.connection.server_id, chosen.connection.account.id],
+            )
+            for row in left_behind or ():
+                jobs.append(_Job(f"tour {row['id']}", row["artist_name"], None, row["id"]))
+        return jobs
+
+    def _reached_lately(self) -> Chosen | None:
+        """Looking for the server can take seconds, so not for each artist of a check."""
+        if not self._reached:
+            return None
+        reached, at = self._reached
+        now = self._library.chosen()
+        same = now and (now.place, now.connection.account) == (
+            reached.place,
+            reached.connection.account,
+        )
+        return reached if same and timedelta(0) <= self._clock.now() - at < REACHED_FOR else None
+
+    def _do(self, job: _Job) -> Trouble | None:
+        """If it is asked for again meanwhile, it stays to be done."""
+
+        def attempt[R](work: Callable[[], R]) -> R | Trouble:
             try:
-                work()
+                return work()
             except MediaServerError as error:
-                log.warning("Could not rebuild the tour playlist of %s: %s", name, error)
+                log.warning("Could not rebuild the tour playlist of %s: %s", job.artist, error)
                 message, sign_in_needed = str(error), isinstance(error, SignInNeeded)
             except Exception:
-                log.exception("Could not rebuild the tour playlist of %s", name)
+                log.exception("Could not rebuild the tour playlist of %s", job.artist)
                 message, sign_in_needed = "Something went wrong with the tour playlist.", False
-            else:
-                return None
             now = self._clock.now()
             return Trouble(message, sign_in_needed, now, now + TRY_AGAIN_AFTER)
 
-        chosen: list[Chosen | None] = []
-        everyones = attempt(lambda: chosen.append(self._library.reach()))
-        only_this = None
-        if not everyones and chosen[0]:
-            only_this = attempt(lambda: self.rebuild(chosen[0], mbid))
+        with self._database.read() as conn:
+            if job.tour_id:
+                tour = conn.execute("SELECT * FROM tours WHERE id = ?", [job.tour_id]).fetchone()
+            else:
+                tour = _latest_tour(conn, job.key)
+        reached = self._reached_lately()
+        chosen = reached or attempt(self._library.reach)
+        everyones = chosen if isinstance(chosen, Trouble) else None
+        result = everyones
+        if tour and chosen and not everyones:
+            result = attempt(
+                lambda: self._rebuild(chosen, tour, left_behind=job.tour_id is not None)
+            )
+            if reached and isinstance(result, Trouble):
+                self._reached = None  # The server may have moved or gone since then.
+                return self._do(job)
+            if not reached:
+                self._reached = chosen, self._clock.now()
         with self._lock:
             with self._database.write() as conn:
-                if _request(conn, mbid) != request:
-                    return  # Asked for again meanwhile, so do it again at once.
-                if not everyones and not only_this:
+                if not job.tour_id and _request(conn, job.key) != job.request:
+                    return None  # Asked for again meanwhile, so do it again at once.
+                if not isinstance(result, Trouble):
                     conn.execute(
-                        "UPDATE tracked_artists SET rebuild_request = NULL WHERE mbid = ?", [mbid]
+                        "UPDATE tracked_artists SET rebuild_request = NULL WHERE mbid = ?",
+                        [job.key],
                     )
             self._trouble = everyones
-            if only_this:
-                self._failed[mbid] = only_this
+            if isinstance(result, Trouble) and not everyones:
+                self._failed[job.key] = result
             elif not everyones:
-                self._failed.pop(mbid, None)
+                self._failed.pop(job.key, None)
+        return result if isinstance(result, Trouble) else None
 
 
 def playlist_name(artist: str, label: str, year: int | str) -> str:
     return f"{artist} – {label} ({year})"
-
-
-def _is_tracked(conn: sqlite3.Connection, mbid: str) -> bool:
-    row = conn.execute("SELECT 1 FROM tracked_artists WHERE mbid = ?", [mbid]).fetchone()
-    return row is not None
 
 
 def _request(conn: sqlite3.Connection, mbid: str) -> str | None:
@@ -339,6 +440,11 @@ def _latest_tour(conn: sqlite3.Connection, mbid: str) -> sqlite3.Row | None:
 
 def _song_id(row: sqlite3.Row) -> SongId:
     return SongId(row["title"], row["original_artist"] or "", row["original_artist_mbid"] or "")
+
+
+def _in_library(conn: sqlite3.Connection, tour_id: int) -> dict[SongId, bool]:
+    rows = conn.execute("SELECT * FROM matches WHERE tour_id = ?", [tour_id])
+    return {_song_id(row): row["track_id"] is not None for row in rows}
 
 
 def _save_matches(
@@ -364,6 +470,16 @@ def _remembered(
         "SELECT * FROM tour_playlists WHERE tour_id = ? AND server_id = ? AND account_id = ?",
         [tour_id, connection.server_id, connection.account.id],
     ).fetchone()
+
+
+def _end(conn: sqlite3.Connection, tour_id: int, connection: Connection) -> bool:
+    """The playlist is as it should be. Returns whether it was changed for that."""
+    ended = conn.execute(
+        "UPDATE tour_playlists SET unfinished = 0"
+        " WHERE unfinished = 1 AND tour_id = ? AND server_id = ? AND account_id = ?",
+        [tour_id, connection.server_id, connection.account.id],
+    )
+    return ended.rowcount > 0
 
 
 def _playlist(kept: sqlite3.Row) -> Playlist:

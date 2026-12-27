@@ -91,18 +91,7 @@ def _words(text: str) -> list[str]:
 
 def in_library(conn: sqlite3.Connection, mbid: str) -> set[str]:
     """The artist's solos and jams that count as songs, as far as is known."""
-    return _titles(conn, mbid, in_library=True)
-
-
-def not_in_library(conn: sqlite3.Connection, mbid: str) -> set[str]:
-    """The artist's solos and jams that don't count as songs."""
-    return _titles(conn, mbid, in_library=False)
-
-
-def _titles(conn: sqlite3.Connection, mbid: str, in_library: bool) -> set[str]:
-    rows = conn.execute(
-        "SELECT title FROM solos WHERE artist_mbid = ? AND in_library = ?", [mbid, in_library]
-    )
+    rows = conn.execute("SELECT title FROM solos WHERE artist_mbid = ? AND in_library = 1", [mbid])
     return {row["title"] for row in rows}
 
 

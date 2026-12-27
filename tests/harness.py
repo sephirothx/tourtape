@@ -46,6 +46,7 @@ class Tourtape:
         self.timeout_seconds = 1.0
         self.setlistfm_requests_a_day = 1440
         self.host_names: list[str] = []
+        self.time_zone = "UTC"
         self.process: subprocess.Popen | None = None
         self.url = ""
 
@@ -63,7 +64,7 @@ class Tourtape:
             self.process = subprocess.Popen(
                 [sys.executable, "-m", "tests.serve", json.dumps(options)],
                 cwd=ROOT,
-                env={"PATH": os.environ["PATH"]},
+                env={"PATH": os.environ["PATH"], "TZ": self.time_zone},
                 stdout=subprocess.PIPE,
                 stderr=log,
                 text=True,

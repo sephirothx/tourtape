@@ -4,6 +4,7 @@ The rest of Tourtape uses only what is in this file. What is particular to Plex 
 Tokens are left out of every repr, so that they can't end up in a log by accident.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Protocol
@@ -156,9 +157,14 @@ class MediaServer(Protocol):
     def rename_playlist(self, connection: Connection, playlist: Playlist, name: str) -> None: ...
 
     def fill_playlist(
-        self, connection: Connection, playlist: Playlist, track_ids: list[str]
+        self,
+        connection: Connection,
+        playlist: Playlist,
+        track_ids: list[str],
+        before_change: Callable[[], None],
     ) -> None:
-        """Makes these the playlist's tracks, each once, if they aren't already.
+        """Makes these the playlist's tracks, each once. If they aren't already, it first calls
+        `before_change`.
 
         The playlist is never empty on the way: old tracks are removed only when all the new
         ones are there. After a failure, doing it again puts it right.

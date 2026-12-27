@@ -164,6 +164,10 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .row-text { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
 
+.row .block { gap: 10px; }
+.results { display: grid; gap: 8px; list-style: none; }
+.log pre { flex: 1 1 100%; min-width: 0; margin: 0; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* Tables. Use .wide for a column that only fits a wide screen, and show its contents
    elsewhere in the row with .narrow-only. */
 

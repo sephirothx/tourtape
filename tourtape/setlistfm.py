@@ -11,8 +11,9 @@ from typing import Any
 
 import httpx2
 
-from tourtape import __version__, settings
+from tourtape import settings
 from tourtape.database import Database
+from tourtape.outside import http_client
 from tourtape.runtime import Runtime
 
 log = logging.getLogger(__name__)
@@ -75,6 +76,14 @@ class Show:
     credit_url: str  # Where setlist.fm shows this artist's setlists.
 
 
+@dataclass(frozen=True)
+class Page:
+    """A part of a list of shows."""
+
+    shows: list[Show]
+    last: bool
+
+
 class SetlistFm:
     """One of these exists while the app runs, so its limits hold for everything in it."""
 
@@ -85,12 +94,7 @@ class SetlistFm:
         self.requests_a_day = runtime.setlistfm_requests_a_day
         self._lock = threading.Lock()  # One request at a time. Guards the field below.
         self._quiet_until: datetime | None = None
-        # Redirects are never followed: they could carry the key to another address.
-        self._http = httpx2.Client(
-            follow_redirects=False,
-            timeout=runtime.timeout_seconds,
-            headers={"Accept": "application/json", "User-Agent": f"Tourtape/{__version__}"},
-        )
+        self._http = http_client(runtime.timeout_seconds, {"Accept": "application/json"})
 
     # The key
 
@@ -120,15 +124,15 @@ class SetlistFm:
 
     # Reading shows
 
-    def shows(self, artist_mbid: str) -> Iterator[list[Show]]:
+    def shows(self, artist_mbid: str) -> Iterator[Page]:
         """An artist's shows, page by page, newest first. Future shows are among them."""
         return self._pages(f"/artist/{artist_mbid}/setlists", {})
 
-    def search_tour(self, artist_mbid: str, label: str) -> Iterator[list[Show]]:
+    def search_tour(self, artist_mbid: str, label: str) -> Iterator[Page]:
         """Shows whose tour label looks like this one. The search is fuzzy, so filter them."""
         return self._pages("/search/setlists", {"artistMbid": artist_mbid, "tourName": label})
 
-    def _pages(self, path: str, params: dict[str, str]) -> Iterator[list[Show]]:
+    def _pages(self, path: str, params: dict[str, str]) -> Iterator[Page]:
         page, pages = 1, 1
         while page <= pages:
             answer = self._ask(path, {**params, "p": page})
@@ -142,7 +146,7 @@ class SetlistFm:
             except (AttributeError, ArithmeticError, LookupError, TypeError, ValueError) as error:
                 log.exception("Unexpected answer")
                 raise NotUnderstood from error
-            yield shows
+            yield Page(shows, last=page >= pages)
             page += 1
 
     # Requests

@@ -343,6 +343,7 @@ def test_reading_shows_while_plex_is_away_decides_nothing_for_good(
     browser.submit(page, "Track Sample Band")
     page = let_time_pass(browser, page.path, lambda page: "Based on 3 shows" in page.text)
     assert played(page, "main") == ["One", "Drum Solo"]
+    browser.wait_for(page.path, lambda page: page.all(".problem"))
 
     plex.maintenance = False
     clock.advance(minutes=16)

@@ -75,9 +75,11 @@ class FakeSetlistFm(FakeService):
         self.keys = {"made-up-key"}
         self.shows: list[Show] = []
         self.search_misses: set[str] = set()  # Tour names that the search doesn't find.
+        self.search_lags = False  # The search then finds shows, but not yet those with songs.
         self.requests_left: int | None = None  # A number, for the daily limit.
         self.refuses_next = 0  # That many requests get "too many", whatever the limits say.
         self.error: Response | None = None  # The answer to everything, if set.
+        self.errors: dict[str, Response] = {}  # The same for one artist, by MusicBrainz ID.
         self.request_times: list[datetime] = []
         self._ids = count(1)
         super().__init__()
@@ -111,6 +113,14 @@ class FakeSetlistFm(FakeService):
         return show
 
     @property
+    def whole_readings(self) -> int:
+        """How often a whole tour was asked for."""
+        return sum(
+            request.path.endswith("/search/setlists") and request.query["p"] == "1"
+            for request in self.requests
+        )
+
+    @property
     def most_in_a_second(self) -> int:
         times = self.request_times
         return max(
@@ -132,6 +142,9 @@ class FakeSetlistFm(FakeService):
             return TOO_MANY
         if self.requests_left:
             self.requests_left -= 1
+        for mbid, error in self.errors.items():
+            if mbid in request.path or mbid == request.query.get("artistMbid"):
+                return error
         if request.headers.get("accept") != "application/json":
             return Response(200, b"<setlists/>", "application/xml")
         match request.path.strip("/").split("/"):
@@ -147,6 +160,7 @@ class FakeSetlistFm(FakeService):
                         for s in self.shows
                         if s.listed_for == request.query["artistMbid"]
                         and s.tour not in self.search_misses
+                        and not (self.search_lags and s.sets)
                         and wanted & set((s.tour or "").lower().split())
                     ],
                 )

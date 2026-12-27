@@ -17,6 +17,10 @@
 {%- if in_library is false %}<span class="mark missing">Missing</span>
 {%- elif in_library %}<span class="mark unseen">In your library</span>{% endif -%}
 {% endmacro %}
+{% macro moment(value, zone, seconds=false) %}
+{%- set there = value.astimezone(zone) -%}
+<time datetime="{{ there.isoformat(timespec='seconds') }}">{{ day(there) }}, {{ there.strftime("%H:%M:%S" if seconds else "%H:%M") }}</time>
+{%- endmacro %}
 {# Which recording of a song is in the library. Nothing if there is none. #}
 {% macro source(song, recording) %}
 {%- if recording and recording.album %}<span class="album">{{ recording.album }}</span>{% endif %}
