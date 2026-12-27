@@ -104,7 +104,15 @@ def test_only_a_slash_between_spaces_divides_songs(build, setlistfm, band):
 
     page = build()
 
-    assert played(page, "main") == ["Left/Right", "One", "Two", "Three", "Four", "/"]
+    assert played(page, "main") == ["Left/Right", "One", "Two", "Three", "Four"]
+
+
+def test_the_place_of_a_song_counts_the_songs_of_medleys(build, setlistfm, band):
+    # If the medley took a single place, "Late" would come before "Mid".
+    setlistfm.add_show(band, "2026-06-01", ["A / B / C / Late", "Mid"])
+    setlistfm.add_show(band, "2026-06-02", ["A", "B", "Mid", "C", "Late"])
+
+    assert played(build(), "main") == ["A", "B", "C", "Mid", "Late"]
 
 
 # Solos and jams
@@ -291,7 +299,7 @@ def test_reading_shows_while_plex_is_away_decides_nothing_for_good(
 
 
 def test_a_rebuild_does_not_ask_setlistfm_about_solos_that_stay_as_they_are(
-    browser, build, plex, setlistfm, band
+    browser, build, plex, setlistfm, band, clock
 ):
     plex.add_track(band, "Drum Solo")
     setlistfm.add_show(band, "2026-06-01", ["One", "Drum Solo", "Jam"])
@@ -300,9 +308,11 @@ def test_a_rebuild_does_not_ask_setlistfm_about_solos_that_stay_as_they_are(
     asked = len(setlistfm.requests)
 
     page = rebuild(browser, band)
+    for _ in range(4):  # Longer than the pause between two requests.
+        clock.advance(seconds=0.5)
+        page = browser.open(page.path)
 
     assert state(page) == "On tour"
-    let_time_pass(browser, page.path, lambda page: "is working" not in page.text)
     assert len(setlistfm.requests) == asked
 
 

@@ -162,9 +162,10 @@ def _songs(shows: list[Show], solos_in_library: Collection[str]) -> list[list[tu
 
 
 def _titles(song: SongPlayed) -> list[str]:
-    """The titles of the songs in a medley such as "A / B", or the one title of a song."""
+    """The titles of the songs in a medley such as "A / B", or the one title of a song.
+    Empty ones are left out, like songs without a name."""
     parts = re.split(r"(?:^|\s+)/(?=\s|$)", song.title)
-    return [part.strip() for part in parts if part.strip()] or [song.title]
+    return [part.strip() for part in parts if part.strip()]
 
 
 def _identity(song: SongPlayed, title: str) -> SongId:
