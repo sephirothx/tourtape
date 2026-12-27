@@ -144,7 +144,7 @@ def test_the_setlists_themselves_are_not_kept(read_tour, tourtape, setlistfm, ba
     show = setlistfm.add_show(band, "2026-06-01", ["First Song"])
     read_tour()
 
-    kept = b"".join(path.read_bytes() for path in tourtape.data_dir.rglob("*") if path.is_file())
+    kept = tourtape.stored()
 
     assert b"First Song" in kept
     assert b"Sample Hall" not in kept

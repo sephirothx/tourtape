@@ -144,10 +144,8 @@ def test_logs_show_what_a_check_did_and_why_something_failed(browser, tracked, s
     setlistfm.errors[tracked.mbid] = Response(500, b"", "text/html")
     check_now(browser)
 
-    page = browser.open("/logs")
+    page = browser.wait_for("/logs", lambda page: "The check ended" in page.all(".log")[0].text)
 
-    newest = page.all(".log")[0].get_text(" ", strip=True)
-    assert "The check ended" in newest
     assert "Could not read the shows of Sample Band" in page.text
     assert "error 500" in page.text
 

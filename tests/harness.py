@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -96,6 +97,18 @@ class Tourtape:
         self.data_dir.mkdir()
         shutil.copy(database, self.data_dir / "tourtape.db")
         self.start()
+
+    def stored(self) -> bytes:
+        """All that is in the data folder now. The app is frozen meanwhile, as the files next to
+        the database come and go."""
+        pid = self.process.pid
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            os.waitpid(pid, os.WUNTRACED)  # Until it really stands still.
+            files = [path for path in self.data_dir.rglob("*") if path.is_file()]
+            return b"".join(path.read_bytes() for path in files)
+        finally:
+            os.kill(pid, signal.SIGCONT)
 
     @property
     def log(self) -> str:
