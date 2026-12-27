@@ -5,12 +5,13 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import pytest
 
 from tests.steps import (
+    artists_page,
     built_page,
+    check_now,
     choose_look,
     connect_plex,
     enter_key,
     is_building,
-    let_time_pass,
     marks,
     rebuild,
     track,
@@ -47,15 +48,6 @@ def built(build, plex, setlistfm, band):
     [playlist] = plex.playlists
     assert playlist.songs == ["One", "Two"]
     return playlist
-
-
-def read_shows_again(browser, band):
-    """Until the daily check exists, tracking an artist again is what reads their shows again."""
-    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
-    browser.submit(page, "Track Sample Band")
-    waits = "every 2s"
-    let_time_pass(browser, page.path, lambda p: waits not in p.one("#tour")["hx-trigger"])
-    return built_page(browser, band)
 
 
 def link(page, label):
@@ -181,7 +173,7 @@ def test_the_tables_mark_each_song_too(browser, built, band):
 def test_the_tours_page_shows_the_name_that_the_playlist_got(browser, built, setlistfm, band):
     setlistfm.add_show(band, "2025-12-30", ["One", "Two"])  # An earlier year, found later.
 
-    read_shows_again(browser, band)
+    check_now(browser)
 
     assert browser.open("/tours").one(".tour-row h2").get_text(strip=True) == NAME
 
@@ -355,7 +347,7 @@ def test_a_new_tour_gets_a_new_playlist_and_the_old_one_stays(
     plex.add_track(band, "Three")
     setlistfm.add_show(band, "2026-06-30", ["Three", "One"], tour="Next Tour")
 
-    read_shows_again(browser, band)
+    check_now(browser)
 
     old, new = plex.playlists
     assert (old.title, old.songs) == (NAME, ["One", "Two"])
@@ -367,7 +359,7 @@ def test_another_show_changes_the_playlist(browser, built, plex, setlistfm, band
     setlistfm.add_show(band, "2026-06-02", ["Three", "Two", "One"])
     setlistfm.add_show(band, "2026-06-03", ["Three", "Two", "One"])
 
-    read_shows_again(browser, band)
+    check_now(browser)
 
     assert plex.playlists == [built]
     assert built.songs == ["Three", "Two", "One"]
@@ -476,7 +468,8 @@ def test_a_rebuild_that_fails_halfway_is_put_right_by_the_next_one(
     built.items += [(9001, by_hand[0]), (9002, by_hand[1])]
     plex.changes_left = dict(changes_left)
 
-    page = read_shows_again(browser, band)
+    check_now(browser)
+    page = browser.open(f"/artists/{band.mbid}")
     assert "error 500" in page.one(".problem").get_text()
     assert {"One", "Two"} <= set(built.songs)
 
@@ -518,6 +511,122 @@ def test_a_playlist_gets_its_name_later_if_naming_it_failed(browser, build, plex
     rebuild(browser, band)
 
     assert plex.playlist_names == [NAME]
+
+
+@pytest.mark.parametrize("restarts", [False, True])
+@pytest.mark.parametrize("meanwhile", ["new tour", "untracked"])
+@pytest.mark.parametrize("failed", ["creating", "naming", "filling"])
+def test_a_playlist_left_unfinished_is_finished_even_if_it_is_not_the_latest_any_more(
+    browser, tourtape, build, plex, setlistfm, band, clock, failed, meanwhile, restarts
+):
+    plex.largest_page = 200
+    titles = [f"Song {number:03}" for number in range(110)]  # They take two requests to add.
+    for title in titles:
+        plex.add_track(band, title)
+    setlistfm.add_show(band, "2026-06-01", titles)
+    if failed == "creating":
+        plex.loses_answers_to = {"POST"}
+    else:
+        plex.changes_left = {"PUT": 0 if failed == "naming" else 1}
+    assert build().all(".problem")
+
+    if meanwhile == "new tour":
+        plex.outage = "down"  # The new tour is read, but no playlist can be changed.
+        setlistfm.add_show(band, "2026-06-30", titles[:1], tour="Next Tour")
+        check_now(browser)
+        plex.outage = None
+    else:
+        browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    plex.loses_answers_to, plex.changes_left = set(), {}
+    if restarts:
+        tourtape.restart()
+    clock.advance(minutes=16)
+
+    browser.wait_for("/artists", lambda _: plex.playlists[0].songs == titles)
+    assert plex.playlists[0].title == NAME
+    if meanwhile == "new tour":
+        built_page(browser, band)
+        assert plex.playlists[1].songs == titles[:1]
+    assert len(plex.playlists) == (2 if meanwhile == "new tour" else 1)
+
+
+def test_a_playlist_that_plex_is_still_creating_is_not_made_twice(
+    browser, build, plex, setlistfm, band, clock
+):
+    plex.add_track(band, "One")
+    setlistfm.add_show(band, "2026-06-01", ["One"])
+    plex.loses_answers_to = {"POST"}
+    assert build().all(".problem")
+    [slow] = plex.playlists
+    plex.loses_answers_to = set()
+
+    plex.playlists.clear()
+    page = rebuild(browser, band)
+    assert "may still be making it" in page.one(".problem").get_text()
+    assert plex.playlists == []
+
+    plex.playlists.append(slow)
+    clock.advance(minutes=16)
+    browser.wait_for(page.path, lambda page: not page.all(".problem"))
+    built_page(browser, band)
+    assert plex.playlists == [slow]
+    assert slow.title == NAME
+
+
+def test_a_playlist_that_plex_never_created_is_created_later(
+    browser, build, plex, setlistfm, band, clock
+):
+    plex.add_track(band, "One")
+    setlistfm.add_show(band, "2026-06-01", ["One"])
+    plex.changes_left = {"POST": 0}
+    page = build()
+    assert page.all(".problem")
+
+    plex.changes_left = {}
+    clock.advance(minutes=16)
+    browser.wait_for(page.path, lambda _: plex.playlist_names == [NAME])
+
+
+def test_a_rebuild_right_after_the_library_could_not_be_read_works(
+    browser, plex_tv, plex, setlistfm, band
+):
+    plex.add_track(band, "One")
+    setlistfm.add_show(band, "2026-06-01", ["One"])
+    connect_plex(browser, plex_tv)
+    enter_key(browser)
+    track(browser, band)
+    built_page(browser, band)
+    plex.add_library("3", "More music")
+    same_band = plex.add_artist("Sample Band", band.mbid, library="3")
+    plex.add_track(same_band, "One", library="3")
+    plex.fails_listings = True
+    connect_plex(browser, plex_tv, library="3")
+    assert browser.open("/artists").all(".problem")
+    plex.fails_listings = False
+
+    page = rebuild(browser, band)
+
+    assert page.all(".problem") == []
+    assert plex.playlists[0].items[0][1].artist is same_band
+
+
+def test_a_library_problem_that_is_over_does_not_make_each_rebuild_list_all_artists(
+    browser, built, plex, band, clock
+):
+    clock.advance(minutes=6)
+    plex.fails_listings = True
+    browser.open("/artists")
+    artists_page(browser)
+    plex.fails_listings = False
+    clock.advance(minutes=2)
+    rebuild(browser, band)
+    listings = plex.artist_listings
+
+    rebuild(browser, band)
+    clock.advance(minutes=2)
+    rebuild(browser, band)
+
+    assert plex.artist_listings == listings
 
 
 def test_a_refused_sign_in_leads_to_the_plex_sign_in(browser, plex_tv, built, plex, band):

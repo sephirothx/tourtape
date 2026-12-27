@@ -145,8 +145,8 @@ class MediaServer(Protocol):
 
     def fill_playlist(
         self, connection: Connection, playlist: Playlist, track_ids: list[str]
-    ) -> None:
-        """Makes these the playlist's tracks, each once, if they aren't already.
+    ) -> bool:
+        """Makes these the playlist's tracks, each once. Returns False if they were already.
 
         The playlist is never empty on the way: old tracks are removed only when all the new
         ones are there. After a failure, doing it again puts it right.

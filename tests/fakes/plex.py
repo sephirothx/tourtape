@@ -130,6 +130,7 @@ class FakePlexServer(FakeService):
         self.maintenance = False
         self.ignores_artist_filter = False  # A listing of tracks then has those of everyone.
         self.repeats_rows = False  # As when the library changes between two pages.
+        self.fails_listings = False  # Of artists.
         self.redirects_to: str | None = None  # Another address, for all but /identity.
         self.sections = {
             "1": Section("1", "Music"),
@@ -147,6 +148,10 @@ class FakePlexServer(FakeService):
     @property
     def tokens_received(self) -> list[str]:
         return [r.headers["x-plex-token"] for r in self.requests if "x-plex-token" in r.headers]
+
+    @property
+    def artist_listings(self) -> int:
+        return sum(request.query.get("type") == "8" for request in self.requests)
 
     def add_library(self, key: str, title: str) -> None:
         self.sections[key] = Section(key, title)
@@ -295,6 +300,8 @@ class FakePlexServer(FakeService):
             ]
             return self._page(request, [track.row() for track in tracks])
         assert request.query["type"] == "8", "only artists and tracks so far"
+        if self.fails_listings:
+            return FAILED
         artists = sorted(section.artists, key=lambda artist: artist.name.lower())
         if self.repeats_rows and request.headers.get("x-plex-container-start", "0") != "0":
             artists = [artists[0], *artists]

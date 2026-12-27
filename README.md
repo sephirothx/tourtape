@@ -2,7 +2,7 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists. Each one's latest tour then gets a tour playlist in Plex. You can show artists as cards or a table, a tour as a setlist sheet or a song table, and everything in a dark or light theme.
+**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists. Each one's latest tour then gets a tour playlist in Plex, which a daily check keeps up to date. You can show artists as cards or a table, a tour as a setlist sheet or a song table, and everything in a dark or light theme.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
@@ -32,9 +32,22 @@ Then start it, and open the address that it prints:
 | `--port` | `TOURTAPE_PORT` | `8788` |
 | `--hostnames` | `TOURTAPE_HOSTNAMES` | none; see [Names and https](#names-and-https) |
 
+`TZ`, such as `Europe/Zurich`, sets the time zone of the daily check and of the times on the pages. Without it, the computer's own time zone counts.
+
 Tourtape is meant for a home network and Tailscale, not for the public internet.
 
 All data is in the one data folder: `tourtape.db` (settings, artists, tours, the Plex token and the setlist.fm key, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
+
+## The daily check
+
+Once a day, at 04:00 until you choose another time under Activity, Tourtape looks at the newest shows of each tracked artist. **Check now** does the same at once.
+
+- It reads a whole tour again only if one of the newest shows changed, or after a week while the tour is running.
+- Songs that arrived in your library since the last check join the playlists.
+- If Tourtape was stopped or the computer slept at that time, one check runs as soon as it is back.
+- If setlist.fm or Plex can't be reached, or the daily limit of setlist.fm is reached, the playlists stay as they are. Artists who had no turn go first next time.
+
+**Activity** shows what the last 30 checks did. **Logs** shows the newest 500 entries since the start; keys and tokens are removed from them.
 
 ## Tour playlists
 
@@ -103,8 +116,10 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Something that pages use**, such as a new connection: create it in `create_app` and add it to `Services`.
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.
+- **Keys and tokens** are removed from everything that is logged (`tourtape/redaction.py`). For this, make each service's client with `outside.http_client`, and save secrets through `tourtape/settings.py` under a name that ends in `key`, `token`, `password` or `secret`. Log with `logging`, never `print`.
+- **Work in the background** with tours and tour playlists happens in one thread, in `tourtape/checks.py`, so nothing overlaps. Pages only store what is wanted and wake it.
 - **setlist.fm:** ask it only through the one `SetlistFm` in `Services`, which keeps to two requests a second and 1,440 a day. A tour is worked out in `tourtape/tours.py` and nowhere else. To have an artist's shows read again, set `read_at` to NULL in `tracked_artists`, for example in a migration.
-- **Tour playlist:** `tourtape/playlists.py` keeps it, and `tourtape/matching.py` alone chooses the track for a song. To rebuild, call `ask` in a transaction and `go_on` after it, or `rebuild` with what `Library.reach` returned if you want to wait for it. None of these asks setlist.fm.
+- **Tour playlist:** `tourtape/playlists.py` keeps it, and `tourtape/matching.py` alone chooses the track for a song. To rebuild, call `ask` in a transaction and `go_on` after it. Neither asks setlist.fm.
 - **Media server:** what Plex can do for the rest of the app is listed in `tourtape/media_server/__init__.py`. Every request to the server goes through `Plex._request`, which checks the server before it sends the token.
 - **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`. Use `let_time_pass` for a page that waits for setlist.fm.
 - **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`. After `connect_plex` the browser is signed in, for 90 days on the test's clock; use `sign_in_with_plex` for another browser.

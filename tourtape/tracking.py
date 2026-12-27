@@ -1,9 +1,10 @@
-"""The tracked artists, and reading their latest tours in the background.
+"""The tracked artists, and reading their latest tours.
 
 An artist waits to be read as long as `read_at` is NULL in the database, so a restart loses
-nothing. One thread reads them one after the other.
+nothing. checks.py decides when each one is read.
 """
 
+import json
 import logging
 import sqlite3
 import threading
@@ -12,6 +13,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import astuple, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
+from hashlib import sha256
 
 from tourtape.database import Database
 from tourtape.playlists import Playlists
@@ -20,10 +22,11 @@ from tourtape.setlistfm import (
     KeyMissing,
     KeyRefused,
     LimitReached,
-    NotUnderstood,
+    Page,
     SetlistFm,
     SetlistFmError,
     Show,
+    Unreachable,
 )
 from tourtape.tours import Song, Tour, usable, work_out
 
@@ -32,6 +35,15 @@ log = logging.getLogger(__name__)
 SHOWS_TO_LOOK_BACK = 100
 ENDED_AFTER = timedelta(days=60)
 TRY_AGAIN_AFTER = timedelta(minutes=15)
+SHOWS_TO_COMPARE = 10  # At least so many are needed to see what changed. Usually one page.
+# A week. Half a day less, as an artist's turn doesn't come at the same minute each time.
+WHOLE_READING_AFTER = timedelta(days=6, hours=12)
+AWAY_AFTER = 3  # So many artists in a row without an answer mean that setlist.fm is away.
+
+
+class ShowsGone(SetlistFmError):
+    def __init__(self) -> None:
+        super().__init__("setlist.fm lists none of their shows now, so the tour stays as it was.")
 
 
 class State(StrEnum):
@@ -41,6 +53,20 @@ class State(StrEnum):
     ON_TOUR = "On tour"
     ENDED = "Tour ended"
     EARLIER = "Earlier tour"
+
+
+@dataclass(frozen=True)
+class Artist:
+    mbid: str
+    name: str
+
+
+@dataclass(frozen=True)
+class News:
+    """The latest tour before and after reading."""
+
+    before: Tour | None
+    now: Tour | None
 
 
 @dataclass(frozen=True)
@@ -73,6 +99,8 @@ class HeldTour:
 class Trouble:
     message: str
     key_needed: bool
+    stops_all: bool  # Not only this artist.
+    not_tried: bool  # It wasn't the artist's turn yet, because of the key or the limit.
     since: datetime
     until: datetime  # When Tourtape tries again.
 
@@ -83,17 +111,22 @@ class Trouble:
 
 class Tracking:
     def __init__(
-        self, database: Database, setlistfm: SetlistFm, playlists: Playlists, clock: Clock
+        self,
+        database: Database,
+        setlistfm: SetlistFm,
+        playlists: Playlists,
+        clock: Clock,
+        wake: threading.Event,
     ):
         self._database = database
         self._playlists = playlists
         self._setlistfm = setlistfm
         self._clock = clock
-        self._wake = threading.Event()  # Set when there may be something new to read.
+        self._wake = wake  # Set when there may be something new to read.
         self._lock = threading.Lock()  # Guards the fields below.
         self._trouble: Trouble | None = None  # It stops all reading.
         self._failed: dict[str, Trouble] = {}  # It stops one artist, by MusicBrainz ID.
-        threading.Thread(target=self._read_forever, name="tours", daemon=True).start()
+        self._without_answer: set[str] = set()  # Artists in a row for whom there was none.
 
     def track(self, mbid: str, name: str) -> None:
         """Reads the artist's latest tour in the background. Returns at once."""
@@ -113,9 +146,10 @@ class Tracking:
             conn.execute("DELETE FROM tracked_artists WHERE mbid = ?", [mbid])
 
     def go_on(self) -> None:
-        """Tries again at once what failed before, because there is a new key."""
+        """Tries again at once what failed before."""
         with self._lock:
             self._trouble = None
+            self._without_answer.clear()
             self._failed.clear()
         self._wake.set()
 
@@ -185,141 +219,225 @@ class Tracking:
         with self._lock:
             return self._trouble or (self._failed.get(mbid) if mbid else None)
 
-    # Reading
+    # Reading. Only the thread of the checks does this (see checks.py).
 
-    def _read_forever(self) -> None:
-        while True:
-            # Cleared before looking, so that nothing which arrives meanwhile is missed.
-            self._wake.clear()
-            try:
-                wait_until = self._read_next()
-            except Exception:
-                log.exception("Could not look for artists to read")
-                wait_until = self._clock.now() + TRY_AGAIN_AFTER
-            if wait_until:
-                self._clock.wait_until(wait_until, self._wake)
-
-    def _read_next(self) -> datetime | None:
-        """Reads one artist. If there is none to read now, returns when to look again."""
+    def next_waiting(self) -> tuple[Artist | None, datetime]:
+        """The tracked artist to read for the first time now, or when to look again."""
         now = self._clock.now()
         with self._lock:
             trouble, failed = self._trouble, dict(self._failed)
         if trouble and not trouble.is_over(now):
-            return trouble.until
+            return None, trouble.until
         with self._database.read() as conn:
             rows = conn.execute(
                 "SELECT mbid, name FROM tracked_artists WHERE read_at IS NULL"
-                " ORDER BY tracked_at, mbid"
+                # Those that failed go last, so that they never keep the others waiting.
+                " ORDER BY tried_at NULLS FIRST, tracked_at, mbid"
             ).fetchall()
-        # Those that failed go last, so that they never keep the others waiting.
-        never = datetime.min.replace(tzinfo=UTC)
-        rows.sort(key=lambda row: failed[row["mbid"]].since if row["mbid"] in failed else never)
         for row in rows:
             earlier = failed.get(row["mbid"])
             if not earlier or earlier.is_over(now):
-                self._read_artist(row["mbid"], row["name"])
-                return None
+                return Artist(row["mbid"], row["name"]), now
         retries = [failed[row["mbid"]].until for row in rows]
-        return min(retries, default=now + timedelta(days=1))
+        return None, min(retries, default=now + timedelta(days=1))
 
-    def _read_artist(self, mbid: str, name: str) -> None:
+    def read(self, artist: Artist) -> News | Trouble | None:
+        """Reads an artist's newest shows, and the whole tour if that is due. Asks for the
+        rebuild of the tour playlist, unless reading failed.
+
+        None if it should be tried again at once, or the artist isn't tracked any more.
+        """
         key = self._setlistfm.key()
         try:
-            tour = self._read_latest_tour(mbid)
+            news = self._read(artist.mbid)
         except Exception as error:
             if isinstance(error, SetlistFmError):
-                log.warning("Could not read the shows of %s: %s", name, error)
+                log.warning("Could not read the shows of %s: %s", artist.name, error)
                 message = str(error)
             else:
-                log.exception("Could not read the shows of %s", name)
+                log.exception("Could not read the shows of %s", artist.name)
                 message = "Something went wrong while reading the shows."
-            self._remember_trouble(mbid, error, message, key)
-            return
-        self._save(mbid, tour)
+            return self._remember_trouble(artist.mbid, error, message, key)
         with self._lock:
             self._trouble = None
-            self._failed.pop(mbid, None)
+            self._failed.pop(artist.mbid, None)
+            self._without_answer.clear()
+        return news
 
-    def _read_latest_tour(self, mbid: str) -> Tour | None:
+    def _read(self, mbid: str) -> News | None:
         """Raises unless everything could be read, so half a tour is never kept."""
+        with self._database.read() as conn:
+            row = conn.execute("SELECT * FROM tracked_artists WHERE mbid = ?", [mbid]).fetchone()
+        if not row:
+            return None
+        known = self.status(mbid).tour
         today = self._today()
-        pages = self._setlistfm.shows(mbid)
-        label, seen = self._find_label(pages, mbid, today)
-        if not label:
-            # A known tour is still the latest one if it was more shows ago than that.
-            known = self.status(mbid).tour
-            if not known:
-                return None
-            label = known.label
+        listed = _Listed(self._setlistfm.shows(mbid), mbid, today)
+        while len(listed.past()) < SHOWS_TO_COMPARE and listed.read_on():
+            pass
+        if known and not listed.shows:
+            raise ShowsGone
+        marks = listed.marks()
+        before = json.loads(row["newest_shows"] or "[]")
+        if not (_differ(before, marks) or self._is_whole_reading_due(row["read_at"], known)):
+            # The longer list tells more, and its newest part is the same.
+            self._save(mbid, max(before, marks, key=len))
+            return News(known, known)
+        tour = self._read_latest_tour(listed, known)
+        return News(known, tour) if self._save(mbid, marks, tour, whole=True) else None
+
+    def _is_whole_reading_due(self, read_at: str | None, tour: Tour | None) -> bool:
+        if not read_at:
+            return True
+        if not tour or self._tour_state(tour) == State.ENDED:
+            return False
+        since = self._clock.now() - datetime.fromisoformat(read_at)
+        return not timedelta(0) <= since < WHOLE_READING_AFTER
+
+    def _read_latest_tour(self, listed: _Listed, known: Tour | None) -> Tour | None:
+        found_label = self._find_label(listed)
+        if not found_label and not known:
+            return None
+        # A known tour is still the latest one if it was more shows ago than that.
+        label = found_label or known.label
         found = {
-            show.id: show for page in self._setlistfm.search_tour(mbid, label) for show in page
+            show.id: show
+            for page in self._setlistfm.search_tour(listed.mbid, label)
+            for show in page.shows
         }
-        if not _of_tour(label, mbid, today, found):
-            # The search doesn't know this label, so only the rest of the list tells the whole tour.
-            for page in pages:
-                seen |= {show.id: show for show in page}
-        shows = _of_tour(label, mbid, today, seen | found)
+        if not any(show.tour_label == label for show in found.values()):
+            # The search doesn't know this label, so only the artist's list tells the whole tour.
+            if not found_label:
+                return known  # Too long ago to look for it there.
+            while listed.shows_since(label) < SHOWS_TO_LOOK_BACK and listed.read_on():
+                pass
+        shows = [
+            show
+            for show in (listed.shows | found).values()
+            if show.tour_label == label
+            and show.artist_mbid == listed.mbid
+            and usable(show, listed.today)
+        ]
         return work_out(label, shows) if shows else None
 
-    def _find_label(
-        self, pages: Iterator[list[Show]], mbid: str, today: date
-    ) -> tuple[str | None, dict[str, Show]]:
-        """The label of the newest show that has one and has songs, and the shows read so far."""
-        seen: dict[str, Show] = {}  # By ID, as shows can move to the next page meanwhile.
-        for page in pages:
-            seen |= {show.id: show for show in page}
-            past = [s for s in seen.values() if s.day <= today and s.artist_mbid == mbid]
-            past.sort(key=lambda show: show.day, reverse=True)
+    def _find_label(self, listed: _Listed) -> str | None:
+        """The label of the newest show that has one and has songs."""
+        while True:
+            past = listed.past()
             for show in past[:SHOWS_TO_LOOK_BACK]:
-                if show.tour_label and usable(show, today):
-                    return show.tour_label, seen
-            if len(past) >= SHOWS_TO_LOOK_BACK:
-                break
-        return None, seen
+                if show.tour_label and usable(show, listed.today):
+                    return show.tour_label
+            if len(past) >= SHOWS_TO_LOOK_BACK or not listed.read_on():
+                return None
 
-    def _save(self, mbid: str, tour: Tour | None) -> None:
+    def _save(
+        self, mbid: str, marks: list[str], tour: Tour | None = None, *, whole: bool = False
+    ) -> bool:
+        """`whole` if the whole tour was read. Returns False if the artist isn't tracked now."""
+        now = self._clock.now().isoformat()
         with self._database.write() as conn:
             saved = conn.execute(
-                "UPDATE tracked_artists SET read_at = ? WHERE mbid = ?",
-                [self._clock.now().isoformat(), mbid],
+                "UPDATE tracked_artists SET tried_at = ?, newest_shows = ? WHERE mbid = ?",
+                [now, json.dumps(marks), mbid],
             )
             if not saved.rowcount:
-                return  # Not tracked any more.
-            conn.execute("UPDATE tours SET latest = 0 WHERE artist_mbid = ?", [mbid])
-            if tour:
-                _save_tour(conn, mbid, tour)
-            conn.execute(
-                "UPDATE tours SET artist_name = (SELECT name FROM tracked_artists WHERE mbid = ?)"
-                " WHERE artist_mbid = ?",
-                [mbid, mbid],
-            )
+                return False
+            if whole:
+                conn.execute("UPDATE tracked_artists SET read_at = ? WHERE mbid = ?", [now, mbid])
+                conn.execute("UPDATE tours SET latest = 0 WHERE artist_mbid = ?", [mbid])
+                if tour:
+                    _save_tour(conn, mbid, tour)
+                conn.execute(
+                    "UPDATE tours SET artist_name ="
+                    " (SELECT name FROM tracked_artists WHERE mbid = ?) WHERE artist_mbid = ?",
+                    [mbid, mbid],
+                )
+            # Even if the tour is the same: the library may have more of its songs by now.
             self._playlists.ask(conn, mbid)
-        self._playlists.go_on(mbid)
+        return True
 
-    def _remember_trouble(self, mbid: str, error: Exception, message: str, key: str | None) -> None:
+    def _remember_trouble(
+        self, mbid: str, error: Exception, message: str, key: str | None
+    ) -> Trouble | None:
         now = self._clock.now()
+        key_needed = isinstance(error, KeyMissing | KeyRefused)
+        stops_all = not_tried = key_needed or isinstance(error, LimitReached)
         until = now + TRY_AGAIN_AFTER
         if isinstance(error, LimitReached):
             # A minute later, in case the clocks differ.
             until = datetime.combine(now.date() + timedelta(days=1), time(0, 1), UTC)
-        trouble = Trouble(message, isinstance(error, KeyMissing | KeyRefused), now, until)
-        only_this_artist = isinstance(error, NotUnderstood) or not isinstance(error, SetlistFmError)
         with self._lock:
             if self._setlistfm.key() != key:
-                return  # Another key is in use by now, so try again at once.
+                return None  # Another key is in use by now, so try again at once.
+            if isinstance(error, Unreachable):
+                # It can be about this artist only, until it happens with several in a row.
+                self._without_answer.add(mbid)
+                stops_all = len(self._without_answer) >= AWAY_AFTER
+            else:
+                self._without_answer.clear()
+            trouble = Trouble(message, key_needed, stops_all, not_tried, now, until)
             self._failed[mbid] = trouble
-            self._trouble = None if only_this_artist else trouble
+            self._trouble = trouble if stops_all else None
+        if not not_tried:  # Otherwise they stay first.
+            with self._database.write() as conn:
+                conn.execute(
+                    "UPDATE tracked_artists SET tried_at = ? WHERE mbid = ?",
+                    [now.isoformat(), mbid],
+                )
+        return trouble
 
     def _today(self) -> date:
         return self._clock.now().astimezone(UTC).date()
 
 
-def _of_tour(label: str, mbid: str, today: date, shows: dict[str, Show]) -> list[Show]:
-    return [
-        show
-        for show in shows.values()
-        if show.tour_label == label and show.artist_mbid == mbid and usable(show, today)
-    ]
+class _Listed:
+    """An artist's own list of shows, read from setlist.fm only as far as it is needed."""
+
+    def __init__(self, pages: Iterator[Page], mbid: str, today: date):
+        self._pages = pages
+        self._complete = False
+        self.mbid = mbid
+        self.today = today
+        self.shows: dict[str, Show] = {}  # By ID, as shows can move to the next page meanwhile.
+
+    def read_on(self) -> bool:
+        """Reads the next page. False if there is none."""
+        page = None if self._complete else next(self._pages, None)
+        self._complete = not page or page.last
+        if page:
+            self.shows |= {show.id: show for show in page.shows}
+        return page is not None
+
+    def past(self) -> list[Show]:
+        """Those that were read and aren't in the future, newest first."""
+        past = [
+            s for s in self.shows.values() if s.day <= self.today and s.artist_mbid == self.mbid
+        ]
+        return sorted(past, key=lambda show: (show.day, show.id), reverse=True)
+
+    def shows_since(self, label: str) -> int:
+        """How many shows in a row, from the oldest one read, don't have this label."""
+        count = 0
+        for show in reversed(self.past()):
+            if show.tour_label == label:
+                break
+            count += 1
+        return count
+
+    def marks(self) -> list[str]:
+        """One for each show, newest first, which changes with its songs, day or tour label."""
+        marks = [
+            sha256(repr((s.id, s.day, s.tour_label, s.setlist)).encode()).hexdigest()[:12]
+            for s in self.past()
+        ]
+        return [*marks, "end"] if self._complete else marks
+
+
+def _differ(before: list[str], now: list[str]) -> bool:
+    """Whether one of the newest shows changed. How many were read doesn't matter, because
+    every future show that is announced moves one off the page."""
+    both = min(len(before), len(now))
+    return not both or before[:both] != now[:both]
 
 
 def _save_tour(conn: sqlite3.Connection, mbid: str, tour: Tour) -> None:

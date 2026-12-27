@@ -136,15 +136,20 @@ class Library:
         self._start(even_if_reading=True)
 
     def _is_old(self) -> bool:
+        with self._lock:
+            problem, tried_at = self._problem, self._tried_at
+        if problem:
+            return self._is_over(tried_at, TRY_AGAIN_AFTER)
+        return self._copy_is_old()
+
+    def _copy_is_old(self) -> bool:
         with self._database.read() as conn:
             read_at = settings.get(conn, "library_read_at")
-        with self._lock:
-            if self._problem:
-                last, wait = self._tried_at, TRY_AGAIN_AFTER
-            else:
-                last, wait = read_at and datetime.fromisoformat(read_at), READ_AGAIN_AFTER
+        return self._is_over(read_at and datetime.fromisoformat(read_at), READ_AGAIN_AFTER)
+
+    def _is_over(self, since: datetime | None, wait: timedelta) -> bool:
         # A time in the future means that the clock was set back.
-        return not last or not timedelta(0) <= self._clock.now() - last < wait
+        return not since or not timedelta(0) <= self._clock.now() - since < wait
 
     def _start(self, even_if_reading: bool) -> None:
         with self._lock:
@@ -185,13 +190,15 @@ class Library:
             _save(conn, Chosen(connection, chosen.library))
             _replace_artists(conn, artists)
             settings.put(conn, "library_read_at", self._clock.now().isoformat())
+        with self._lock:
+            self._problem = None
 
     # For work in the background: these wait for the media server and raise MediaServerError.
 
     def reach(self) -> Chosen | None:
         """The chosen library, at the address where its server answers now. The copy of the
         artists is renewed first if it is old."""
-        if self._is_old():
+        if self._copy_is_old():  # Even right after a failure: nothing can be done without it.
             self._read()
         chosen = self.chosen()
         if not chosen:

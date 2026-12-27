@@ -88,6 +88,25 @@ def test_a_tour_that_the_search_does_not_find_is_still_read_as_a_whole(read_tour
     assert shares(page) == {"First Song": "100%"}
 
 
+@pytest.mark.parametrize("search", ["misses", "lags"])
+def test_looking_for_a_tour_in_the_whole_list_has_an_end(read_tour, setlistfm, band, search):
+    for number in range(30):
+        day = date(2026, 6, 30) - timedelta(days=number)
+        setlistfm.add_show(band, day.isoformat(), ["First Song"])
+    setlistfm.add_show(band, "2026-05-01")
+    for number in range(600):
+        day = date(2026, 4, 30) - timedelta(days=number)
+        setlistfm.add_show(band, day.isoformat(), ["Old Song"], tour=None)
+    setlistfm.search_misses = {"Sample Tour"} if search == "misses" else set()
+    setlistfm.search_lags = search == "lags"
+
+    page = read_tour()
+
+    # What the search misses is in the list, as far as it was read.
+    assert f"Based on {30 if search == 'misses' else 20} shows" in page.text
+    assert len(setlistfm.requests) <= (10 if search == "misses" else 3)
+
+
 def test_shows_with_a_similar_label_or_none_are_left_out(read_tour, setlistfm, band, plex):
     setlistfm.add_show(band, "2026-06-05", ["Festival Song"], tour=None)
     setlistfm.add_show(band, "2026-06-01", ["Right Song"], tour="Sample Tour")

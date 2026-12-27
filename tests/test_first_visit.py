@@ -16,12 +16,16 @@ def test_the_sidebar_offers_only_pages_that_exist(browser, plex_tv, plex):
     assert [link.get_text(strip=True) for link in links] == [
         "Artists",
         "Tours",
+        "Activity",
         "Sign-in",
         "Theme",
+        "Logs",
     ]
     assert [browser.open(link["href"]).path for link in links] == [
         "/artists",
         "/tours",
+        "/activity",
         "/settings/sign-in",
         "/settings/look",
+        "/logs",
     ]
