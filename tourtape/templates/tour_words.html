@@ -17,3 +17,8 @@
 {%- if in_library is false %}<span class="mark missing">Missing</span>
 {%- elif in_library %}<span class="mark unseen">In your library</span>{% endif -%}
 {% endmacro %}
+{# Which recording of a song is in the library. Nothing if there is none. #}
+{% macro source(song, recording) %}
+{%- if recording and recording.album %}<span class="album">{{ recording.album }}</span>{% endif %}
+{%- if recording and recording.by_original_artist %} <span class="recorded-by">Recording by {{ song.original_artist or "the original artist" }}</span>{% endif -%}
+{% endmacro %}

@@ -6,6 +6,7 @@ import pytest
 
 from tests.fakes.setlistfm import song
 from tests.steps import (
+    albums,
     built_page,
     connect_plex,
     enter_key,
@@ -285,7 +286,7 @@ def test_a_solo_follows_the_library(browser, build, plex, setlistfm, band):
     [playlist] = plex.playlists
     assert playlist.songs == ["Drum Solo", "One"]
 
-    plex.sections["1"].tracks.remove(solo)
+    plex.remove_track(solo)
     until_played(browser, rebuild(browser, band), ["One"])
     built_page(browser, band)
     assert playlist.songs == ["One"]
@@ -298,12 +299,31 @@ def test_a_solo_that_left_the_library_is_not_missing(browser, build, plex, setli
     until_played(browser, build(), ["One", "Drum Solo"])
     built_page(browser, band)
 
-    plex.sections["1"].tracks.remove(solo)
+    plex.remove_track(solo)
     setlistfm.outage = "down"  # So its shows can't be read again yet.
     page = rebuild(browser, band)
 
     assert "Missing" not in marks(page).values()
     assert "1 of 1 songs is in your library" in page.text
+
+
+def test_solos_medleys_and_covers_in_one_show(browser, build, plex, setlistfm, band):
+    medley = song("Tune / Own Song / Bass Solo", cover="The Original")
+    original = plex.add_artist("The Original", medley["cover"]["mbid"])
+    # Their solo and their song with the title of an own one don't count, but the cover does.
+    for title in ("Tune (Remastered)", "Own Song", "Guitar Solo"):
+        plex.add_track(original, title, album="Original Album")
+    plex.add_track(band, "Drum Solo", album="Studio")
+    plex.add_track(band, "Bass Solo (Live)", album="Studio")  # Not the exact title.
+    setlistfm.add_show(band, "2026-06-01", ["Own Song"])
+    setlistfm.add_show(band, "2026-06-02", ["Drum Solo", medley, "Guitar Solo"])
+    setlistfm.add_show(band, "2026-06-03", ["Drum Solo", medley, "Guitar Solo"])
+
+    until_played(browser, build(), ["Drum Solo", "Tune", "Own Song"])
+    page = built_page(browser, band)
+
+    assert albums(page) == {"Drum Solo": "Studio", "Tune": "Original Album", "Own Song": None}
+    assert plex.playlists[0].songs == ["Drum Solo", "Tune (Remastered)"]
 
 
 def test_reading_shows_while_plex_is_away_decides_nothing_for_good(

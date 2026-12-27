@@ -128,10 +128,10 @@ def test_a_tour_is_a_setlist_sheet_until_the_song_table_is_chosen(
         for row in page.all(".song-table tbody tr")
     ]
     assert rows == [
-        ["1", "Opener Missing", "100%"],
-        ["2", "Closer Missing", "67%"],
-        ["3", "Goodbye Encore Missing", "100%"],
-        ["4", "Rarity Missing", "33%"],
+        ["1", "Opener Missing", "", "100%"],
+        ["2", "Closer Missing", "", "67%"],
+        ["3", "Goodbye Encore Missing", "", "100%"],
+        ["4", "Rarity Missing", "", "33%"],
     ]
 
     tourtape.restart()

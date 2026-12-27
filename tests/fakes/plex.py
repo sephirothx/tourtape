@@ -18,6 +18,8 @@ SERVICES = {"plex_tv": "plex_tv", "plex_resources": "plex_tv", "plex_app": "plex
 
 NOT_FOUND = Response(404, b"<html><h1>404 Not Found</h1></html>", "text/html")
 FAILED = Response(500, b"<html><h1>500 Internal Server Error</h1></html>", "text/html")
+OWNER = 1000001  # The Plex account that the servers belong to.
+GUEST_TOKEN = "made-up-guest-token-"  # For a server. The number of the account follows.
 UNAUTHORIZED = Response(401, b"<html><h1>401 Unauthorized</h1></html>", "text/html")
 
 
@@ -58,12 +60,45 @@ class Artist:
 
 
 @dataclass
+class Album:
+    key: str
+    title: str
+    artist: Artist
+    year: int | None
+    released: str | None
+    formats: tuple[str, ...]
+    subformats: tuple[str, ...]
+
+    def details(self) -> dict:
+        """What the real one says only about albums that are asked for by their key."""
+        row = {
+            "ratingKey": self.key,
+            "key": f"/library/metadata/{self.key}/children",
+            "type": "album",
+            "title": self.title,
+            "parentRatingKey": self.artist.key,
+        }
+        if self.year:
+            row["year"] = self.year
+        if self.released:
+            row["originallyAvailableAt"] = self.released
+        for name, tags in (("Format", self.formats), ("Subformat", self.subformats)):
+            if tags:
+                row[name] = [{"id": 125, "tag": tag} for tag in tags]
+        return row
+
+
+@dataclass
 class Track:
     key: str
     title: str
     artist: Artist
-    album: str
-    year: int | None
+    on: Album
+    year: int | None  # Of the album.
+
+    @property
+    def album(self) -> str:
+        return self.on.title
 
     def row(self) -> dict:
         row = {
@@ -72,7 +107,7 @@ class Track:
             "type": "track",
             "title": self.title,
             "guid": f"plex://track/{int(self.key):024x}",
-            "parentRatingKey": f"9{self.artist.key}",
+            "parentRatingKey": self.on.key,
             "parentTitle": self.album,
             "grandparentRatingKey": self.artist.key,
             "grandparentTitle": self.artist.name,
@@ -89,6 +124,7 @@ class Playlist:
     title: str
     guid: str
     items: list[tuple[int, Track]]  # Each with its playlistItemID.
+    owner: int = OWNER  # Nobody else can see it.
     was_empty: bool = False  # At any time.
 
     def row(self) -> dict:
@@ -176,18 +212,36 @@ class FakePlexServer(FakeService):
         *,
         album: str = "Sample Album",
         year: int | None = 1997,
+        released: str | None = None,
+        formats: tuple[str, ...] = (),
+        subformats: tuple[str, ...] = (),
         library: str = "1",
     ) -> Track:
-        track = Track(str(next(self._keys)), title, artist, album, year)
-        self.sections[library].tracks.append(track)
+        """The album's type, such as "EP" or "Live", counts when the album is new."""
+        tracks = self.sections[library].tracks
+        on = next((t.on for t in tracks if t.artist is artist and t.album == album), None)
+        if not on:
+            key = str(next(self._keys))
+            on = Album(key, album, artist, year, released, formats, subformats)
+        track = Track(str(next(self._keys)), title, artist, on, year)
+        tracks.append(track)
         return track
 
-    def add_playlist(self, title: str, tracks: list[Track], key: str | None = None) -> Playlist:
+    def remove_track(self, track: Track) -> None:
+        """Like the real one, this takes it out of every playlist too."""
+        for section in self.sections.values():
+            section.tracks = [t for t in section.tracks if t is not track]
+        for playlist in self.playlists:
+            playlist.items = [item for item in playlist.items if item[1] is not track]
+
+    def add_playlist(
+        self, title: str, tracks: list[Track], key: str | None = None, owner: int = OWNER
+    ) -> Playlist:
         taken = {playlist.key for playlist in self.playlists}
         key = key or next(new for new in map(str, self._keys) if new not in taken)
         items = [(next(self._item_ids), track) for track in tracks]
         guid = f"com.plexapp.agents.none://made-up-{self.machine_id}-{next(self._item_ids)}"
-        self.playlists.append(Playlist(key, title, guid, items))
+        self.playlists.append(Playlist(key, title, guid, items, owner))
         return self.playlists[-1]
 
     @property
@@ -204,7 +258,8 @@ class FakePlexServer(FakeService):
             return _container(claimed=True, machineIdentifier=self.machine_id, version="1.43.5.0")
         if self.redirects_to:
             return Response(302, headers={"Location": self.redirects_to + request.path})
-        if request.headers.get("x-plex-token") != self.token:
+        account = self._account_of(request)
+        if account is None:
             return UNAUTHORIZED
         if request.method != "GET":
             assert "+" not in request.raw_query  # The real one doesn't read it as a space.
@@ -214,7 +269,7 @@ class FakePlexServer(FakeService):
             if left:
                 self.changes_left[request.method] -= 1
         if request.path.startswith("/playlists"):
-            answer = self._playlist_request(request)
+            answer = self._playlist_request(request, account)
             return NO_ANSWER if request.method in self.loses_answers_to else answer
         match request.path.strip("/").split("/"):
             case ["library", "sections"]:
@@ -233,6 +288,8 @@ class FakePlexServer(FakeService):
                     for artist in section.artists
                     if artist.key in keys.split(",")
                 ]
+                albums = {t.on.key: t.on for s in self.sections.values() for t in s.tracks}
+                rows += [albums[key].details() for key in keys.split(",") if key in albums]
                 return _container(Metadata=rows) if rows else NOT_FOUND
             case ["photo", ":", "transcode"]:
                 pictures = [a.picture for s in self.sections.values() for a in s.artists]
@@ -242,16 +299,24 @@ class FakePlexServer(FakeService):
                     )
         return NOT_FOUND
 
-    def _playlist_request(self, request: Request) -> Response:
+    def _account_of(self, request: Request) -> int | None:
+        token = request.headers.get("x-plex-token", "")
+        if token == self.token:
+            return OWNER
+        return int(token.removeprefix(GUEST_TOKEN)) if token.startswith(GUEST_TOKEN) else None
+
+    def _playlist_request(self, request: Request, account: int) -> Response:
+        own = [playlist for playlist in self.playlists if playlist.owner == account]
         path = request.path.strip("/").split("/")[1:]
         if not path:
             if request.method == "GET":
                 assert request.query.get("playlistType") == "audio"
-                return self._page(request, [playlist.row() for playlist in self.playlists])
+                return self._page(request, [playlist.row() for playlist in own])
             assert (request.query["type"], request.query["smart"]) == ("audio", "0")
-            playlist = self.add_playlist(request.query["title"], self._tracks_of(request))
+            tracks = self._tracks_of(request)
+            playlist = self.add_playlist(request.query["title"], tracks, owner=account)
             return _container(Metadata=[playlist.row()])
-        playlist = next((p for p in self.playlists if p.key == path[0]), None)
+        playlist = next((p for p in own if p.key == path[0]), None)
         if not playlist:
             return NOT_FOUND
         ids = [item_id for item_id, _ in playlist.items]
@@ -317,7 +382,7 @@ class FakePlexTv(FakeService):
     def __init__(self):
         self.accounts = {
             "made-up-account-token": {
-                "id": 1000001,
+                "id": OWNER,
                 "uuid": "aaaabbbbccccdddd",
                 "username": "sample-user",
                 "title": "Sample User",
@@ -400,8 +465,13 @@ class FakePlexTv(FakeService):
             case "GET", ["api", "v2", "resources"]:
                 if token not in self.accounts:
                     return Response.json({"errors": [{"code": 1001, "status": 401}]}, 401)
+                account = self.accounts[token]["id"]
+                servers = self.servers
+                if account != OWNER:
+                    own = {"owned": False, "accessToken": f"{GUEST_TOKEN}{account}"}
+                    servers = [{**server, **own} for server in servers]
                 player = {"name": "Phone", "provides": "client,player", "clientIdentifier": "p"}
-                return Response.json([player, *self.servers])
+                return Response.json([player, *servers])
         return NOT_FOUND
 
 

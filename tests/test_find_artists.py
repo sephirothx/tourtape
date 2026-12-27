@@ -39,6 +39,20 @@ def test_artists_are_found_by_a_part_of_their_name(browser, artists, search, fou
     assert "1 tracked of 4 in your library" in page.text
 
 
+def test_letters_with_strokes_and_joined_letters_are_found_without_them(browser, plex_tv, plex):
+    for name in ("Trøndertun Ænima", "Łódź Đorđe", "Weißer Œuvre", "Мой"):
+        plex.add_artist(name)
+    connect_plex(browser, plex_tv)
+
+    def found(search):
+        return artist_names(find(browser, search=search))
+
+    assert found("trondertun aen") == found("Trøndertun") == ["Trøndertun Ænima"]
+    assert found("LODZ dord") == ["Łódź Đorđe"]
+    assert found("weisser oeuvre") == ["Weißer Œuvre"]
+    assert found("мой") == ["Мой"]
+
+
 def test_artists_are_filtered_by_whether_they_are_tracked(browser, artists):
     assert artist_names(find(browser, show="tracked")) == ["Sample Trio"]
     assert artist_names(find(browser, show="untracked")) == [
