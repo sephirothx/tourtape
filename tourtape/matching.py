@@ -49,26 +49,25 @@ def _titled(tracks: list[Track]) -> list[tuple[Title, Track]]:
 
 def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | None]:
     """For each title of a song, the track on the best album: the kind and the date of the album
-    decide before the spelling. Which tracks count as the song at all is the same as in `match`,
-    and so is the choice if no title has it without leaving out a bracketed part."""
+    decide before the spelling. Which tracks count as the song at all is the same as in `match`.
+    A title that leaves out a bracketed part counts only if there is no other."""
     titled = _titled(tracks)
     return {song: _earliest(Title(song), titled) for song in songs}
 
 
 def _earliest(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
     found = _found(wanted, tracks)
-    best = _best(wanted, tracks)
-    if not best or max(found) == Likeness.BRACKETS:
-        return best
+    if not _best(wanted, tracks):
+        return None
+    if (closest := max(found)) <= Likeness.LOOSE:
+        return min(found[closest], key=_preference)[1]  # Only the album decides between these.
     same = found.get(Likeness.EXACT, []) + found.get(Likeness.CAPITALS, [])
     loose = [
         candidate
         for candidate in found.get(Likeness.LOOSE, [])
         if not candidate[0].clashes_with(wanted)
     ]
-    if not same:
-        same = found[Likeness.LOOSE]  # They don't clash, or there would be no best one.
-    elif not _clash(loose):
+    if not _clash(loose):
         same += loose
     return min(
         same,
