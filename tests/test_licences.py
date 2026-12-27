@@ -48,6 +48,7 @@ def test_the_licences_of_all_that_is_reused_are_collected():
     assert len(needed) > 10
     assert {f"{name} {version}" for name, version in needed} <= titles
     assert {"python", "htmx 2.0.11", "libffi, in cffi"} <= titles
+    assert {"figtree 2.002", "permanent-marker 1.001"} <= titles
     assert "libargon2, in argon2-cffi-bindings" in titles
     assert {"incorporated-software, in python", "hacl-star, in python"} <= titles
     for words in (
@@ -56,6 +57,9 @@ def test_the_licences_of_all_that_is_reused_are_collected():
         "Anthony Green, Red Hat",
         "Daniel Dinu, Dmitry Khovratovich",
         "PYTHON SOFTWARE FOUNDATION LICENSE",
+        "The Figtree Project Authors",
+        "SIL OPEN FONT LICENSE Version 1.1",
+        "by Font Diner, Inc.",  # Permanent Marker
         # What is built into Python itself.
         "Clark Cooper",  # expat
         "Microsoft Corporation, Daan Leijen",  # mimalloc

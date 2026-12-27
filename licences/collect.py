@@ -49,8 +49,8 @@ def main() -> None:
             )
         parts += inside(name)
 
-    for script in sorted(STATIC.glob("*.min.js")):
-        name, _, version = script.name.removesuffix(".min.js").partition("-")
+    for file in sorted([*STATIC.glob("*.min.js"), *STATIC.glob("*.woff2")]):
+        name, _, version = re.sub(r"\.(min\.js|woff2)$", "", file.name).rpartition("-")
         parts.append((f"{name} {version}", read(STATIC / f"{name}-LICENSE")))
 
     problems += [f"{title} has no licence text." for title, text in parts if not text]
