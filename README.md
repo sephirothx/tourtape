@@ -2,7 +2,7 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version is being built. A setup wizard connects Plex, setlist.fm and, if you want, Lidarr. Each artist you track then gets a playlist of their latest tour in Plex, which a daily check keeps up to date. The Missing page lists the songs that you don't have, and can ask Lidarr for their albums.
+**Status:** the first version, not yet tried with real services. A setup wizard connects Plex, setlist.fm and, if you want, Lidarr. Each artist you track then gets a playlist of their latest tour in Plex, which a daily check keeps up to date. The Missing page lists the songs that you don't have, and can ask Lidarr for their albums.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)

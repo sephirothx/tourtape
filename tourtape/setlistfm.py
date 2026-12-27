@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from unicodedata import normalize
 
 import httpx2
 
@@ -249,7 +250,7 @@ def _show(row: dict) -> Show:
 def _song(song: dict, encore: bool) -> SongPlayed:
     original = song.get("cover") or {}
     return SongPlayed(
-        title=song["name"].strip(),
+        title=normalize("NFC", song["name"].strip()),
         original_artist=original.get("name") or None,
         original_artist_mbid=(original.get("mbid") or "").lower() or None,
         encore=encore,

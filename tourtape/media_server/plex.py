@@ -6,6 +6,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 from typing import Any
+from unicodedata import normalize
 from urllib.parse import quote, urlencode, urlsplit
 
 import httpx2
@@ -495,7 +496,7 @@ def _track(row: dict, album: dict) -> Track:
     kinds = [ALBUM_KINDS.get(tag, AlbumKind.STUDIO_ALBUM) for tag in tags]
     return Track(
         id=str(row["ratingKey"]),
-        title=row["title"],
+        title=normalize("NFC", row["title"].strip()),
         album_id=str(row["parentRatingKey"]) if "parentRatingKey" in row else None,
         album=row.get("parentTitle"),
         # A live compilation counts as live.

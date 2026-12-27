@@ -16,6 +16,7 @@ Decided with Stefano on 2026-12-26. A spec issue will expand this. The terms are
 - setlist.fm gives only song titles, so songs are matched by title and artist.
 - The artist's own recording comes first. For a cover, the original artist's recording is used if there is none.
 - With several versions, the earliest studio album wins. Live albums and compilations are a last resort.
+- Decided by Stefano on 2026-12-27 in [#27](https://github.com/sephirothx/tourtape/pull/27): capitals, apostrophes, "(Remastered)", "&" for "and", and "Part II" for "Part 2" don't count as differences, so the studio version wins over a live one with the exact title. With any other difference, such as accents, the exact title wins first.
 
 ## Choices in Settings, Playlists
 

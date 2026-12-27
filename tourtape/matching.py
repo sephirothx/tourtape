@@ -11,6 +11,7 @@ from enum import IntEnum
 from itertools import combinations
 
 from tourtape.media_server import AlbumKind, Track
+from tourtape.solos import is_solo
 from tourtape.spelling import without_accents, without_capitals
 from tourtape.tours import SongId
 
@@ -42,8 +43,9 @@ def match(
     matches: dict[SongId, Match | None] = {}
     for song in songs:
         title = Title(song.title)
-        # A solo is matched only exactly (see solos.py).
-        tracks = [t for t in own if t[1].title == song.title] if song.is_solo else own
+        tracks = own
+        if song.is_solo:  # Matched only exactly (see solos.py).
+            tracks = [(title, track) for track in own_tracks if track.title == song.title]
         track, by_original_artist = _best(title, tracks, latest=latest), False
         if not track and use_originals and (original := original_of(song)):
             if original not in originals:
@@ -54,7 +56,8 @@ def match(
 
 
 def _titled(tracks: list[Track]) -> list[tuple[Title, Track]]:
-    return [(Title(track.title), track) for track in tracks]
+    """Without solos and jams: "Song (Drum Solo)" isn't "Song"."""
+    return [(Title(track.title), track) for track in tracks if not is_solo(track.title, cover=True)]
 
 
 def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | None]:
