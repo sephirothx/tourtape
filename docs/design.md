@@ -34,6 +34,7 @@ Decided by Stefano on 2026-12-27 in [#32](https://github.com/sephirothx/tourtape
 
 - **Original artist without a MusicBrainz ID in setlist.fm:** Tourtape looks for the name in the library. If one library artist has it, their recording is used, as for other covers. If several fit, or it is doubtful, nothing is guessed: the user chooses next to the song, or picks "None of these". The choice counts for that name on every tour and can be changed. An ID from setlist.fm always wins over the name.
 - **Solos:** a title with an instrument followed by "solo", such as "The Edge Guitar Solo", is matched only exactly. Without a track by that artist with exactly that title, it is left out and not listed as missing.
+- **Songs that include a solo** (decided by Stefano on 2026-12-28): "Song (incl. Drum Solo)" counts as "Song". "Song (Drum Solo)" is still a solo. Not decided by him, but treated the same: "with", "w/" and "feat." in brackets.
 
 ## Missing songs and Lidarr
 

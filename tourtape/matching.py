@@ -11,7 +11,7 @@ from enum import IntEnum
 from itertools import combinations
 
 from tourtape.media_server import AlbumKind, Track
-from tourtape.solos import is_solo
+from tourtape.solos import is_solo, replace_included
 from tourtape.spelling import without_accents, without_capitals
 from tourtape.tours import SongId
 
@@ -56,7 +56,7 @@ def match(
 
 
 def _titled(tracks: list[Track]) -> list[tuple[Title, Track]]:
-    """Without solos and jams: "Song (Drum Solo)" isn't "Song"."""
+    """Without solos and jams: "Song (Drum Solo)" isn't "Song", but "Song (incl. Drum Solo)" is."""
     return [(Title(track.title), track) for track in tracks if not is_solo(track.title, cover=True)]
 
 
@@ -206,6 +206,7 @@ class Title:
         plain = _with_versions_in_brackets(plain)
         self._contractions = len(CONTRACTIONS.findall(plain))
         self._same = _without_small_differences(plain) or self._small
+        plain = replace_included(plain, _what_counts_next_to_a_solo)
         plain = GUESTS.sub(_what_makes_another_song, plain)
         # Bracketed parts that may be left out: with them, without them, and they alone.
         full, short, extras, end = "", "", set(), 0
@@ -309,6 +310,16 @@ def _what_makes_another_song(text: str | re.Match) -> str:
     pieces = PIECES.split(text if isinstance(text, str) else text[1])
     kept = [piece for piece in pieces if ANOTHER_SONG.match(without_accents(_words(piece)))]
     return "".join(f" {piece} " for piece in kept) or " "
+
+
+def _what_counts_next_to_a_solo(text: str) -> str:
+    """Of "incl. Drum Solo, Live, Part 2", the last two pieces, in brackets."""
+    kept = []
+    for piece in PIECES.split(text):
+        words = without_accents(_words(piece))
+        if ANOTHER_SONG.match(words) or LIVE.search(words) or UNUSUAL.search(words):
+            kept.append(piece)
+    return f" ({', '.join(kept)}) " if kept else " "
 
 
 def _forms(text: str) -> set[str]:

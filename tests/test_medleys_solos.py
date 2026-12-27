@@ -163,6 +163,9 @@ def test_solos_and_jams_are_left_out(build, plex, setlistfm, band):
         "Old Whale with Drum Solo",
         "Old Whale (Drum Solo)",
         "Old Whale [Drum] (Solo)",
+        "Old Whale (Drum Solo with Neil)",
+        "Drum Solo (incl. Bass Solo)",
+        "Jam (with Drum Solo)",
         "Old Whale / The Edge Guitar Solo / Drum Solo",
         "Jam",
         "Jam 2",
@@ -194,6 +197,7 @@ def test_songs_that_only_contain_such_a_word_are_kept(build, setlistfm, band):
         "The Jam",
         "Jam Master Sample",
         "Jam (Everybody Up)",
+        "Jam (feat. Sam Sample)",
         "Improvisation on a Theme",
         "Drums",
         "Guitar Man",
@@ -304,6 +308,60 @@ def test_a_solo_is_no_version_of_the_song_around_it(browser, build, plex, setlis
     setlistfm.add_show(band, "2026-06-01", ["One", "Old Whale"])
 
     assert marks(build()) == {"One": "In your library", "Old Whale": "Missing"}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "(incl. Drum Solo)",
+        "[Including Drum Solo]",
+        "(inc. Drum Solo)",
+        "(with Drum Solo)",
+        "(w/ Drum Solo)",
+        "(Live, incl. Drum Solo)",
+        "(feat. Sam on Guitar Solo)",
+    ],
+)
+def test_a_track_that_includes_a_solo_is_the_song(build, plex, setlistfm, band, extra):
+    plex.add_track(band, f"Old Whale {extra}")
+    setlistfm.add_show(band, "2026-06-01", ["Old Whale"])
+
+    assert marks(build()) == {"Old Whale": "In your library"}
+
+
+def test_a_song_played_with_a_solo_in_it_is_a_song(build, plex, setlistfm, band):
+    plex.add_track(band, "Old Whale")
+    setlistfm.add_show(band, "2026-06-01", ["Old Whale (incl. Drum Solo)"])
+
+    assert marks(build()) == {"Old Whale (incl. Drum Solo)": "In your library"}
+
+
+@pytest.mark.parametrize("other", ["(My Subtitle)", "(Extended)", "(with Drum Solo)"])
+@pytest.mark.parametrize("played_as", ["Old Whale", "Old Whale (feat. Sam on Bass Solo)"])
+def test_an_included_solo_does_not_make_it_another_song(
+    build, plex, setlistfm, band, other, played_as
+):
+    plex.add_track(band, f"Old Whale {other}")
+    plex.add_track(band, "Old Whale (incl. Drum Solo)")
+    setlistfm.add_show(band, "2026-06-01", [played_as])
+
+    assert marks(build()) == {played_as: "In your library"}
+
+
+@pytest.mark.parametrize("extra", ["(Live, incl. Drum Solo)", "(incl. Drum Solo, Live)"])
+def test_a_live_track_that_includes_a_solo_is_still_live(build, plex, setlistfm, band, extra):
+    plex.add_track(band, f"Old Whale {extra}", album="First", released="1990-01-01")
+    plex.add_track(band, "Old Whale (feat. Sam)", album="Second", released="2001-05-01")
+    setlistfm.add_show(band, "2026-06-01", ["Old Whale"])
+
+    assert albums(build()) == {"Old Whale": "Second"}
+
+
+def test_a_part_with_a_solo_in_it_is_still_that_part(build, plex, setlistfm, band):
+    plex.add_track(band, "Old Whale (incl. Drum Solo, Part 2)")
+    setlistfm.add_show(band, "2026-06-01", ["Old Whale", "Old Whale (Part 2)"])
+
+    assert marks(build()) == {"Old Whale": "Missing", "Old Whale (Part 2)": "In your library"}
 
 
 def test_an_exact_title_can_be_written_in_two_ways(browser, build, plex, setlistfm, band):
