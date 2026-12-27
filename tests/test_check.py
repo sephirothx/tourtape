@@ -115,6 +115,22 @@ def test_a_song_that_arrived_joins_without_reading_the_tour_again(
     assert setlistfm.whole_readings == readings
 
 
+def test_a_solo_that_arrived_joins_in_the_same_check(browser, follow, plex, setlistfm, band):
+    plex.add_track(band, "One")
+    setlistfm.add_show(band, "2026-06-01", ["One", "Drum Solo", "Two"])
+    follow(band)
+    plex.add_track(band, "Drum Solo")
+    plex.add_track(band, "Two")
+
+    page = check_now(browser)
+
+    assert plex.playlists[0].songs == ["One", "Drum Solo", "Two"]
+    [check] = activity(page)
+    assert "1 artist checked" in check
+    assert "Now in your library: Two." in check
+    assert "The songs of the tour changed." in check
+
+
 def test_when_nothing_changed_only_the_newest_shows_are_read(
     browser, followed, plex, setlistfm, band
 ):
@@ -176,7 +192,7 @@ def test_a_correction_to_an_older_show_is_found_within_a_week_while_the_tour_is_
     assert "Nothing changed" in activity(check_now(browser))[0]
 
     clock.advance(days=2)
-    assert "Setlists were corrected." in activity(check_now(browser))[0]
+    assert "The songs of the tour changed." in activity(check_now(browser))[0]
     assert plex.playlists[0].songs == ["One", "Two"]
 
 

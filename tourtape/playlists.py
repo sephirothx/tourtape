@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from tourtape import solos
 from tourtape.database import Database
 from tourtape.library import Chosen, Library
 from tourtape.matching import match
@@ -191,8 +192,14 @@ class Playlists:
                     "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
                 )
             ]
-        matches = match(songs, self._library.tracks(chosen, tour["artist_mbid"]))
+        own_tracks = self._library.tracks(chosen, tour["artist_mbid"])
+        titles = {track.title for track in own_tracks}
+        # A solo that left the library is no song any more, so it isn't missing either.
+        songs = [song for song in songs if song.title in titles or not song.is_solo]
+        matches = match(songs, own_tracks)
         with self._database.write() as conn:
+            if not left_behind:
+                solos.look_up(conn, tour["artist_mbid"], titles)
             before = _in_library(conn, tour["id"])
             _save_matches(conn, tour["id"], matches)
         arrived = [song.title for song in songs if matches[song] and before.get(song) is False]

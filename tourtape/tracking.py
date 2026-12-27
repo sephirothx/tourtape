@@ -15,6 +15,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from hashlib import sha256
 
+from tourtape import solos as known_solos
 from tourtape.database import Database
 from tourtape.playlists import Playlists
 from tourtape.runtime import Clock
@@ -28,7 +29,7 @@ from tourtape.setlistfm import (
     Show,
     Unreachable,
 )
-from tourtape.tours import Song, Tour, usable, work_out
+from tourtape.tours import Song, Tour, solos, usable, work_out
 
 log = logging.getLogger(__name__)
 
@@ -283,8 +284,9 @@ class Tracking:
             # The longer list tells more, and its newest part is the same.
             self._save(mbid, max(before, marks, key=len))
             return News(known, known)
-        tour = self._read_latest_tour(listed, known)
-        return News(known, tour) if self._save(mbid, marks, tour, whole=True) else None
+        found = self._read_latest_tour(listed, known)
+        saved = self._save(mbid, marks, found, whole=True)
+        return News(known, self.status(mbid).tour) if saved else None
 
     def _is_whole_reading_due(self, read_at: str | None, tour: Tour | None) -> bool:
         if not read_at:
@@ -294,10 +296,16 @@ class Tracking:
         since = self._clock.now() - datetime.fromisoformat(read_at)
         return not timedelta(0) <= since < WHOLE_READING_AFTER
 
-    def _read_latest_tour(self, listed: _Listed, known: Tour | None) -> Tour | None:
+    def _read_latest_tour(
+        self, listed: _Listed, known: Tour | None
+    ) -> tuple[str | None, list[Show]] | None:
+        """The tour label and all shows of the tour, or no shows if there is none.
+
+        None if the known tour stays as it is, because it was too many shows ago to read it.
+        """
         found_label = self._find_label(listed)
         if not found_label and not known:
-            return None
+            return None, []
         # A known tour is still the latest one if it was more shows ago than that.
         label = found_label or known.label
         found = {
@@ -308,7 +316,7 @@ class Tracking:
         if not any(show.tour_label == label for show in found.values()):
             # The search doesn't know this label, so only the artist's list tells the whole tour.
             if not found_label:
-                return known  # Too long ago to look for it there.
+                return None
             while listed.shows_since(label) < SHOWS_TO_LOOK_BACK and listed.read_on():
                 pass
         shows = [
@@ -318,7 +326,7 @@ class Tracking:
             and show.artist_mbid == listed.mbid
             and usable(show, listed.today)
         ]
-        return work_out(label, shows) if shows else None
+        return label, shows
 
     def _find_label(self, listed: _Listed) -> str | None:
         """The label of the newest show that has one and has songs."""
@@ -331,9 +339,15 @@ class Tracking:
                 return None
 
     def _save(
-        self, mbid: str, marks: list[str], tour: Tour | None = None, *, whole: bool = False
+        self,
+        mbid: str,
+        marks: list[str],
+        found: tuple[str | None, list[Show]] | None = None,
+        *,
+        whole: bool = False,
     ) -> bool:
-        """`whole` if the whole tour was read. Returns False if the artist isn't tracked now."""
+        """`whole` if the whole tour was read, and `found` what that gave, if the tour doesn't
+        stay as it is. Returns False if the artist isn't tracked now."""
         now = self._clock.now().isoformat()
         with self._database.write() as conn:
             saved = conn.execute(
@@ -344,9 +358,13 @@ class Tracking:
                 return False
             if whole:
                 conn.execute("UPDATE tracked_artists SET read_at = ? WHERE mbid = ?", [now, mbid])
+            if found:
+                label, shows = found
                 conn.execute("UPDATE tours SET latest = 0 WHERE artist_mbid = ?", [mbid])
-                if tour:
-                    _save_tour(conn, mbid, tour)
+                if label and shows:
+                    in_library = known_solos.in_library(conn, mbid)
+                    _save_tour(conn, mbid, work_out(label, shows, in_library))
+                known_solos.remember(conn, mbid, solos(shows))
                 conn.execute(
                     "UPDATE tours SET artist_name ="
                     " (SELECT name FROM tracked_artists WHERE mbid = ?) WHERE artist_mbid = ?",

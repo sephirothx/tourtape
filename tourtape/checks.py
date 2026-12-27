@@ -35,8 +35,8 @@ TRY_AGAIN_AFTER = timedelta(minutes=15)
 
 
 class Outcome(StrEnum):
-    CHANGED = "changed"
     UNCHANGED = "unchanged"
+    CHANGED = "changed"
     FAILED = "failed"
 
 
@@ -220,6 +220,14 @@ class Checks:
     def _save(self, check: int, artist: Artist, outcome: Outcome, message: str) -> None:
         message = redact(message)
         with self._database.write() as conn:
+            # Shows are read twice if the rebuild finds out that a solo counts as a song now.
+            before = conn.execute(
+                "SELECT * FROM check_results WHERE check_id = ? AND artist_mbid = ?",
+                [check, artist.mbid],
+            ).fetchone()
+            if before and before["outcome"] == Outcome.CHANGED:
+                message = f"{before['message']} {message}".strip()
+                outcome = max(outcome, Outcome.CHANGED, key=[*Outcome].index)
             conn.execute(
                 "REPLACE INTO check_results VALUES (?, ?, ?, ?, ?)",
                 [check, artist.mbid, artist.name, outcome, message],
@@ -276,7 +284,7 @@ def _about_tour(news: News) -> list[str]:
         return [f"{_count(now.shows - before.shows, 'more show')}, {now.shows} in all."]
     if now.shows < before.shows:
         return [f"{_count(before.shows - now.shows, 'show')} fewer, {now.shows} in all."]
-    return ["Setlists were corrected."]
+    return ["The songs of the tour changed."]
 
 
 def _about_playlist(rebuilt: Rebuilt | playlists.Trouble | None) -> list[str]:
