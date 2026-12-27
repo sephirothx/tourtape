@@ -1,13 +1,14 @@
 """An artist's page: the switch that tracks them, and their latest tour."""
 
 from typing import Any
+from urllib.parse import quote
 
 from starlette.datastructures import FormData
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import look
+from tourtape import look, originals
 from tourtape.library import Artist
 from tourtape.pages import not_found, render, render_part, services, takes_form, with_version
 from tourtape.pages.artists import list_context, looking_for
@@ -54,6 +55,23 @@ def rebuild(request: Request) -> Response:
     return RedirectResponse(_address(request), 303)
 
 
+@takes_form
+def choose_original(request: Request, form: FormData) -> Response:
+    """Who the original artist with this name is, on every tour."""
+    library, playlists = services(request).library, services(request).playlists
+    name, artist = str(form.get("name", "")), str(form.get("artist", ""))
+    with services(request).database.write() as conn:
+        changed = originals.choose(conn, name, artist)
+        if changed:
+            library.ask(conn)
+            for mbid in originals.played_by(conn, name):
+                playlists.ask(conn, mbid)
+    if changed:
+        playlists.go_on()
+    # Back to the same song, as the page can be long.
+    return RedirectResponse(f"{_address(request)}#{quote(str(form.get('at', '')), safe='')}", 303)
+
+
 def _address(request: Request) -> str:
     return f"/artists/{request.path_params['mbid']}{looking_for(request.query_params)}"
 
@@ -96,5 +114,6 @@ routes = [
     Route("/artists/{mbid}", show),
     Route("/artists/{mbid}/tour", show_part),
     Route("/artists/{mbid}/rebuild", rebuild, methods=["POST"]),
+    Route("/artists/{mbid}/original-artist", choose_original, methods=["POST"]),
     Route("/artists/{mbid}/tracking", set_tracking, methods=["POST"]),
 ]

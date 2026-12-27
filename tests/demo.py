@@ -28,6 +28,7 @@ SONGS = [
     setlistfm.song("Borrowed Tune", cover="The Original Artist"),
     "Slow Machine",
     "Nightjar",
+    setlistfm.song("Shared Name", cover="The Namesakes", by_name=True),
 ]
 
 
@@ -72,6 +73,13 @@ def main() -> None:
     server.add_track(
         original, "Borrowed Tune", album="Songs of the Remarkably Long Album Title, Volume One"
     )
+    for albums in (
+        ["Early Days", "The Second One", "Third", "Fourth"],
+        ["A Quite Different Thing"],
+    ):
+        namesake = server.add_artist("The Namesakes")
+        for album in albums:
+            server.add_track(namesake, "Shared Name", album=album)
     server.add_artist("Quiet Duo")
     server.add_artist("Unmatched Trio", mbid=None, picture=False)
     plex_tv.offer(server)

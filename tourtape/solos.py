@@ -1,9 +1,9 @@
 """Solos and jams: telling them from songs by their title, and which of them the library has.
 
-A solo or jam counts as a song only if the library has a track of that artist with that exact
-title. Each rebuild looks that up, as it reads the artist's tracks anyway. If the answer changed,
-the shows are read again, because the setlists aren't kept. So reading shows never needs the media
-server, and one that is away changes nothing.
+A solo or jam, or a title that may be one, counts as a song only if the library has a track of
+that artist with that exact title. Each rebuild looks that up, as it reads the artist's tracks
+anyway. If the answer changed, the shows are read again, because the setlists aren't kept. So
+reading shows never needs the media server, and one that is away changes nothing.
 """
 
 import re
@@ -28,37 +28,19 @@ KINDS_OF_JAM = _set(
     "full band group instrumental improvised extended intro outro opening closing encore"
 )
 SOLOS = {"solo", "solos"}
+# Wherever it is in a title: "The Edge Guitar Solo", "Drum Solo by Neil Sample", "Old Whale (Drum
+# Solo)", "Drumsolo". Some of these are songs, which only the exact title in the library tells.
+SOLO = re.compile(rf"\b(?:{'|'.join(sorted(INSTRUMENTS))})\W*solos?\b")
 JAMS = {"jam", "jams", "improvisation", "improvisations", "improv"}
-# Nobody is called that, so with one of these a title is more than a solo and a name.
-NOT_IN_A_NAME = _set("a an the this that my your our no not is for from in of on to with")
 
 
 def is_solo(title: str, cover: bool) -> bool:
-    """Whether this is the title of a solo or jam. If in doubt, it is a song."""
+    """Whether this is, or may be, the title of a solo or jam."""
     text = normalize("NFKC", title).casefold().strip()
-    if _names_solo(text) or _names_jam(text, INSTRUMENTS | KINDS_OF_INSTRUMENT | SOLOS):
+    if SOLO.search(text) or _names_jam(text, INSTRUMENTS | KINDS_OF_INSTRUMENT | SOLOS):
         return True
     # "Jam" is also the name of a song. If someone else recorded it first, it is that one.
     return not cover and _names_jam(text, set())
-
-
-def _names_solo(text: str) -> bool:
-    """An instrument and "solo", with a name before or after it, such as "Neil Sample Drum Solo",
-    "Drum Solo (Neil Sample)", "Drum Solo by Neil Sample" or "Drum Solo - Neil Sample"."""
-    text = text.rstrip(" !.")
-    if in_brackets := re.fullmatch(r"([^(\[]+)(?:\([^()]*\)|\[[^\[\]]*\])", text):
-        text = in_brackets[1]
-    after = re.fullmatch(r"(.+?)(?: by | [-\u2013\u2014] )(.+)", text)
-    if after and _is_name(_words(after[2])) and _ends_with_solo(_words(after[1])):
-        return True
-    return _ends_with_solo(_words(text))
-
-
-def _ends_with_solo(words: list[str]) -> bool:
-    if len(words) < 2 or words[-1] not in SOLOS or words[-2] not in INSTRUMENTS:
-        return False
-    known = INSTRUMENTS | KINDS_OF_INSTRUMENT | KINDS_OF_JAM | SOLOS | JAMS
-    return _is_name([word for word in words if word not in known])
 
 
 def _names_jam(text: str, others: set[str]) -> bool:
@@ -72,10 +54,6 @@ def _names_jam(text: str, others: set[str]) -> bool:
     return set(words) <= JAMS | KINDS_OF_JAM | others
 
 
-def _is_name(words: list[str]) -> bool:
-    return len(words) <= 3 and not NOT_IN_A_NAME & set(words)
-
-
 def _words(text: str) -> list[str]:
     """Without "and" and a number at the end."""
     words = [word.strip(".") for word in re.split(r"[\s&+,/#\u2010-\u2014-]+", text)]
@@ -84,8 +62,6 @@ def _words(text: str) -> list[str]:
         words.pop()
         if words and words[-1] in ("part", "pt"):
             words.pop()
-    if words and words[-1].endswith("solo") and words[-1][:-4] in INSTRUMENTS:  # "Drumsolo".
-        words[-1:] = [words[-1][:-4], "solo"]
     return words
 
 

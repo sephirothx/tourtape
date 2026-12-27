@@ -27,6 +27,13 @@ Decided by Stefano on 2026-12-27 in [#31](https://github.com/sephirothx/tourtape
 - **Playlist name:** `{Artist} – {Tour} ({Year})` until the user changes it. Existing playlists keep their names.
 - Changing one of the first three rebuilds the current tour playlists at once.
 
+## Original artists by name, and solos
+
+Decided by Stefano on 2026-12-27 in [#32](https://github.com/sephirothx/tourtape/issues/32).
+
+- **Original artist without a MusicBrainz ID in setlist.fm:** Tourtape looks for the name in the library. If one library artist has it, their recording is used, as for other covers. If several fit, or it is doubtful, nothing is guessed: the user chooses next to the song, or picks "None of these". The choice counts for that name on every tour and can be changed. An ID from setlist.fm always wins over the name.
+- **Solos:** a title with an instrument followed by "solo", such as "The Edge Guitar Solo", is matched only exactly. Without a track by that artist with exactly that title, it is left out and not listed as missing.
+
 ## Missing songs and Lidarr
 
 - Every missing song is listed.

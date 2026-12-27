@@ -1,4 +1,5 @@
 {% from "look_choice.html" import look_choice %}
+{% from "original_artist.html" import original_artist %}
 {% from "tour_words.html" import dates, mark, share, source %}
 {% macro song_list(part, songs) %}
 <ol class="{{ part }}">
@@ -7,11 +8,18 @@
   <li{% if in_library is false %} class="missing"{% endif %}>
     <span class="title"><span class="song">{{ song.title }}</span>{% if song.id in playlist.recordings %} <span class="source">{{ source(song, playlist.recordings[song.id]) }}</span>{% endif %}</span>
     <span class="about">{{ mark(in_library) }}{% if in_library is false %} · {% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}{% if song.encore and not song.typical %}<span>Encore</span> · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
+    {{ choice(song) }}
   </li>
   {% endfor %}
 </ol>
 {% endmacro %}
 {% set tour = status.tour %}
+{# After "Stop tracking" no rebuild would follow an answer. #}
+{% macro choice(song) %}
+{% if status.tracked and song.id in playlist.originals %}
+{{ original_artist("original-" ~ tour.songs.index(song), song.original_artist, playlist.originals[song.id], "/artists/" ~ artist.mbid ~ "/original-artist" ~ looking_for) }}
+{% endif %}
+{% endmacro %}
 <div id="tour" hx-get="/artists/{{ artist.mbid }}/tour{{ looking_for ~ "&" if looking_for else "?" }}seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '2s' if (status.waiting and not trouble) or (playlist.waiting and not playlist.trouble) else '60s' }}">
   <p><a id="to-artists" href="/artists{{ looking_for }}">← Artists</a></p>

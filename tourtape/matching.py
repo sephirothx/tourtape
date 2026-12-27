@@ -24,6 +24,7 @@ class Match:
 def match(
     songs: Iterable[SongId],
     own_tracks: list[Track],
+    original_of: Callable[[SongId], str | None],
     tracks_of: Callable[[str], list[Track]],
     *,
     use_originals: bool,
@@ -31,20 +32,23 @@ def match(
 ) -> dict[SongId, Match | None]:
     """The match of each song, or None for a missing song.
 
-    `own_tracks` are those of the artist who played the songs. `tracks_of` gets those of an
-    original artist by their MusicBrainz ID. It is asked only for covers without an own match,
-    and only with `use_originals`. With `latest`, the latest release wins, not the earliest.
+    `own_tracks` are those of the artist who played the songs. `original_of` says which library
+    artist recorded a song originally, if that is known, and `tracks_of` gets their tracks. Both
+    are asked only for songs without an own match, and only with `use_originals`. With `latest`,
+    the latest release wins, not the earliest.
     """
     own = _titled(own_tracks)
     originals: dict[str, list[tuple[Title, Track]]] = {}
     matches: dict[SongId, Match | None] = {}
     for song in songs:
-        title, mbid = Title(song.title), song.original_artist_mbid
-        track, by_original_artist = _best(title, own, latest=latest), False
-        if not track and mbid and use_originals:
-            if mbid not in originals:
-                originals[mbid] = _titled(tracks_of(mbid))
-            track, by_original_artist = _best(title, originals[mbid], latest=latest), True
+        title = Title(song.title)
+        # A solo is matched only exactly (see solos.py).
+        tracks = [t for t in own if t[1].title == song.title] if song.is_solo else own
+        track, by_original_artist = _best(title, tracks, latest=latest), False
+        if not track and use_originals and (original := original_of(song)):
+            if original not in originals:
+                originals[original] = _titled(tracks_of(original))
+            track, by_original_artist = _best(title, originals[original], latest=latest), True
         matches[song] = Match(track, by_original_artist) if track else None
     return matches
 
