@@ -2,7 +2,7 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists. Each one's latest tour then gets a tour playlist in Plex.
+**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists. Each one's latest tour then gets a tour playlist in Plex. You can show artists as cards or a table, a tour as a setlist sheet or a song table, and everything in a dark or light theme.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
@@ -98,6 +98,8 @@ To look at pages without real services, run `.venv/bin/python -m tests.demo`. It
 To add something, add a file. Pages, migrations and fakes are found by themselves:
 
 - **Page:** a module in `tourtape/pages/` with `routes`, and `sidebar` if it gets an entry there. Its template goes in `tourtape/templates/`, its icon in `templates/icons/`. Styles for that page only go in their own file in `static/`, linked in the `styles` block. Pages are plain functions; use `takes_form` for a submitted form. Every page, picture and static file needs a session by itself; the few exceptions are listed in `tourtape/security.py`, among them the files that the sign-in page loads. Never let a GET change something, because only other methods are protected against requests from other sites.
+- **Look:** use the shared styles in `static/style.css` before you write new ones: cards, rows, tables, chips, fields, choices and segments (a row of buttons of which one is chosen). Colours are variables that suit both themes. A page must work at 375 px without scrolling sideways: in a table, put what doesn't fit under the name (`wide` and `narrow-only`). Inline styles are blocked. What the user chooses about the look is in `tourtape/look.py`.
+- **A part of a page that is replaced by itself:** give every link and control in it an `id`, so that it keeps the keyboard focus. What the user types belongs outside of it, and is sent along with each request (see `artists.html`).
 - **Something that pages use**, such as a new connection: create it in `create_app` and add it to `Services`.
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.

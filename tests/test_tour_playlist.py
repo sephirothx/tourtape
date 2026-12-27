@@ -6,6 +6,7 @@ import pytest
 
 from tests.steps import (
     built_page,
+    choose_look,
     connect_plex,
     enter_key,
     is_building,
@@ -168,6 +169,21 @@ def test_the_tour_page_marks_each_song(browser, built, band):
         "Three": "Missing",
     }
     assert "2 of 3 songs are in your library" in page.text
+
+
+def test_the_tables_mark_each_song_too(browser, built, band):
+    expected = marks(built_page(browser, band))
+
+    assert marks(choose_look(browser, f"/artists/{band.mbid}", "Song table")) == expected
+    assert marks(choose_look(browser, "/artists", "Table")) == expected
+
+
+def test_the_tours_page_shows_the_name_that_the_playlist_got(browser, built, setlistfm, band):
+    setlistfm.add_show(band, "2025-12-30", ["One", "Two"])  # An earlier year, found later.
+
+    read_shows_again(browser, band)
+
+    assert browser.open("/tours").one(".tour-row h2").get_text(strip=True) == NAME
 
 
 def test_no_playlist_is_created_when_nothing_matches(browser, build, plex, setlistfm, band):

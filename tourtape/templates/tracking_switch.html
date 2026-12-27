@@ -1,0 +1,4 @@
+<form method="post" action="/artists/{{ artist.mbid }}/tracking" hx-post="/artists/{{ artist.mbid }}/tracking" hx-sync="this">
+  <input type="hidden" name="tracked" value="{{ 'no' if status else 'yes' }}">
+  <button class="switch" id="track-{{ artist.mbid }}" role="switch" aria-checked="{{ 'true' if status else 'false' }}"><span class="unseen">Track {{ artist.name }}</span></button>
+</form>

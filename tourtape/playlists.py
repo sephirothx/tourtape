@@ -114,6 +114,33 @@ class Playlists:
             links = self._media_server.playlist_links(chosen.connection, _playlist(kept))
         return Shown(waiting, trouble if waiting else None, links, in_library)
 
+    def in_library(self) -> dict[str, dict[SongId, bool]]:
+        """The same as `Shown.in_library`, for the latest tour of every artist."""
+        found: dict[str, dict[SongId, bool]] = {}
+        with self._database.read() as conn:
+            for row in conn.execute(
+                "SELECT tours.artist_mbid, matches.* FROM matches"
+                " JOIN tours ON tours.id = matches.tour_id WHERE tours.latest = 1"
+            ):
+                songs = found.setdefault(row["artist_mbid"], {})
+                songs[_song_id(row)] = row["track_id"] is not None
+        return found
+
+    def names(self) -> dict[tuple[str, str], str]:
+        """The names of the playlists on the chosen server, by the artist's MusicBrainz ID and
+        the tour label."""
+        chosen = self._library.chosen()
+        if not chosen:
+            return {}
+        with self._database.read() as conn:
+            rows = conn.execute(
+                "SELECT tours.artist_mbid, tours.label, tour_playlists.name FROM tour_playlists"
+                " JOIN tours ON tours.id = tour_playlists.tour_id"
+                " WHERE server_id = ? AND account_id = ? AND playlist_id IS NOT NULL",
+                [chosen.connection.server_id, chosen.connection.account.id],
+            )
+            return {(row["artist_mbid"], row["label"]): row["name"] for row in rows}
+
     # Rebuilding
 
     def rebuild(self, chosen: Chosen, mbid: str) -> None:
@@ -259,6 +286,10 @@ class Playlists:
                 self._failed.pop(mbid, None)
 
 
+def playlist_name(artist: str, label: str, year: int | str) -> str:
+    return f"{artist} – {label} ({year})"
+
+
 def _is_tracked(conn: sqlite3.Connection, mbid: str) -> bool:
     row = conn.execute("SELECT 1 FROM tracked_artists WHERE mbid = ?", [mbid]).fetchone()
     return row is not None
@@ -317,7 +348,7 @@ def _plan_playlist(
     ).fetchone()
     if not row:
         return None
-    name = f"{row['name']} – {row['label']} ({row['first_day'][:4]})"
+    name = playlist_name(row["name"], row["label"], row["first_day"][:4])
     conn.execute(
         "REPLACE INTO tour_playlists (tour_id, server_id, account_id, name, first_name)"
         " VALUES (?, ?, ?, ?, ?)",

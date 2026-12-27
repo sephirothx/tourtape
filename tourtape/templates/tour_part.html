@@ -1,15 +1,12 @@
-{% macro day(value) %}{{ value.day }} {{ value.strftime("%B %Y") }}{% endmacro %}
-{% macro share(song) %}
-{%- set percent = 100 * song.shows / status.tour.shows -%}
-{{ 100 if song.shows == status.tour.shows else [[percent|round|int, 1]|max, 99]|min }}%
-{%- endmacro %}
+{% from "look_choice.html" import look_choice %}
+{% from "tour_words.html" import dates, mark, share %}
 {% macro song_list(part, songs) %}
 <ol class="{{ part }}">
   {% for song in songs %}
   {% set in_library = playlist.in_library.get(song.id) %}
   <li{% if in_library is false %} class="missing"{% endif %}>
     <span class="song">{{ song.title }}</span>
-    <span class="about">{% if in_library is false %}<span class="mark">Missing</span> · {% elif in_library %}<span class="mark"><span class="unseen">In your library</span></span>{% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}<span class="share">{{ share(song) }}</span></span>
+    <span class="about">{{ mark(in_library) }}{% if in_library is false %} · {% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
   </li>
   {% endfor %}
 </ol>
@@ -17,14 +14,14 @@
 {% set tour = status.tour %}
 <div id="tour" hx-get="/artists/{{ artist.mbid }}/tour?seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '2s' if (status.waiting and not trouble) or (playlist.waiting and not playlist.trouble) else '60s' }}">
-  <p><a href="/artists">← Artists</a></p>
+  <p><a id="to-artists" href="/artists">← Artists</a></p>
   <header class="tour-header">
     <div class="picture">{% include "artist_picture.html" %}</div>
     <div class="about-tour">
       {% include "state_chip.html" %}
       <h1>{{ artist.name }}</h1>
       {% if tour %}
-      <p><strong>{{ tour.label }}</strong>, <span class="dates">{% if tour.first_day == tour.last_day %}{{ day(tour.last_day) }}{% else %}{{ day(tour.first_day) }} to {{ day(tour.last_day) }}{% endif %}</span></p>
+      <p><strong>{{ tour.label }}</strong>, <span class="dates">{{ dates(tour) }}</span></p>
       <p class="dim">Based on {{ tour.shows }} show{% if tour.shows != 1 %}s{% endif %} with a setlist.</p>
       {% endif %}
       {% if not status.tracked and tour %}
@@ -39,9 +36,9 @@
       <form method="post" action="/artists/{{ artist.mbid }}/tracking">
         <input type="hidden" name="tracked" value="{{ 'no' if status.tracked else 'yes' }}">
         {% if status.tracked %}
-        <button>Stop tracking</button>
+        <button id="track">Stop tracking</button>
         {% elif in_library %}
-        <button class="main">Track {{ artist.name }}</button>
+        <button id="track" class="main">Track {{ artist.name }}</button>
         {% endif %}
       </form>
     </div>
@@ -57,6 +54,10 @@
   {% set typical = tour.songs|selectattr("typical")|list %}
   {% set encore = typical|selectattr("encore")|list %}
   {% set other = tour.songs|rejectattr("typical")|list %}
+  {{ look_choice("tour", "View", [("sheet", "Setlist sheet"), ("table", "Song table")], view, "/artists/" ~ artist.mbid) }}
+  {% if view == "table" %}
+  {% include "song_table.html" %}
+  {% else %}
   <article class="sheet" aria-label="Typical set">
     <p class="artist-name">{{ artist.name }}</p>
     <p>{{ tour.label }}. The share of shows is next to each song.</p>
@@ -71,5 +72,6 @@
     {% endif %}
   </article>
   {% endif %}
-  <p class="dim">Setlists come from <a href="{{ tour.credit_url if tour else 'https://www.setlist.fm/' }}" target="_blank" rel="noopener">setlist.fm</a>.</p>
+  {% endif %}
+  <p class="dim">Setlists come from <a id="credit" href="{{ tour.credit_url if tour else 'https://www.setlist.fm/' }}" target="_blank" rel="noopener">setlist.fm</a>.</p>
 </div>

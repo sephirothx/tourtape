@@ -1,0 +1,58 @@
+{% from "tour_words.html" import count, dates, mark, share %}
+{% macro song_list(songs, first_number, tour, in_library) %}
+<ol class="columns" start="{{ first_number }}">
+  {% for song in songs %}
+  <li><span class="song">{{ song.title }}</span> <span class="dim">{{ share(song, tour) }}</span> {{ mark(in_library.get(song.id)) }}</li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+{# A narrow screen has no room for all columns, so their contents move under the name there. #}
+<table class="table">
+  <thead>
+    <tr><th>Track</th><th>Artist</th><th class="wide">Tour</th><th class="wide">Dates</th><th class="wide">Shows</th><th><span class="unseen">Songs</span></th></tr>
+  </thead>
+  <tbody>
+    {% for artist in artists %}
+    {% set status = statuses.get(artist.mbid) %}
+    {% set tour = status.tour if status %}
+    <tr class="artist-row">
+      <td>{% if artist.trackable %}{% include "tracking_switch.html" %}{% endif %}</td>
+      <td>
+        {% if artist.trackable %}
+        <a class="name" id="artist-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>
+        {% if status %}{% include "state_chip.html" %}{% endif %}
+        {% if tour %}<p class="dim narrow-only">{{ tour.label }}<br>{{ dates(tour) }}<br>{{ count(tour.shows, "show") }}</p>{% endif %}
+        {% else %}
+        <span class="name">{{ artist.name }}</span>
+        {% include "not_trackable.html" %}
+        {% endif %}
+      </td>
+      <td class="wide">{{ tour.label if tour }}</td>
+      <td class="wide">{% if tour %}{{ dates(tour) }}{% endif %}</td>
+      <td class="wide shows">{{ tour.shows if tour }}</td>
+      <td class="action">
+        {% if tour %}
+        <label class="button"><input class="unseen" type="checkbox" id="open-{{ artist.mbid }}" name="open" value="{{ artist.mbid }}" form="find" {% if artist.mbid in opened %}checked{% endif %}><span>Songs<span class="unseen"> of {{ artist.name }}</span></span></label>
+        {% endif %}
+      </td>
+    </tr>
+    {% if tour %}
+    {% set typical = tour.songs|selectattr("typical")|list %}
+    {% set other = tour.songs|rejectattr("typical")|list %}
+    <tr class="opened">
+      <td colspan="6">
+        <div class="block">
+          <h2>Typical set</h2>
+          {{ song_list(typical, 1, tour, matches.get(artist.mbid, {})) }}
+          {% if other %}
+          <h2>Also played on this tour</h2>
+          {{ song_list(other, typical|length + 1, tour, matches.get(artist.mbid, {})) }}
+          {% endif %}
+          <p class="dim">Setlists come from <a id="credit-{{ artist.mbid }}" href="{{ tour.credit_url }}" target="_blank" rel="noopener">setlist.fm</a>.</p>
+        </div>
+      </td>
+    </tr>
+    {% endif %}
+    {% endfor %}
+  </tbody>
+</table>

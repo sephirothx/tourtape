@@ -1,56 +1,41 @@
-<div id="artists" hx-get="/artists/list?seen={{ version }}" hx-swap="outerHTML"
+{% from "look_choice.html" import look_choice -%}
+<div id="artists" class="block" data-search="{{ search }}" data-show="{{ show }}"
+     hx-get="/artists/list?seen={{ version }}" hx-sync="#found:abort"
      hx-trigger="every {{ '1s' if reading else '3s' if waiting and not trouble else '60s' }}">
-  <header class="page-header">
-    <h1>Artists</h1>
-    {% if was_read %}<p class="dim">{{ artists|selectattr("mbid", "in", statuses)|list|length }} tracked of {{ artists|length }} in your library</p>{% endif %}
-  </header>
   {% if problem %}
   <div class="problem" role="status">
     <p>{{ problem.message }}</p>
     {% if was_read %}<p>These are the artists from the last time it worked.</p>{% endif %}
     {% if problem.sign_in_needed %}
-    <a class="button" href="/setup/media-server">Sign in again</a>
+    <a class="button" id="sign-in-again" href="/setup/media-server">Sign in again</a>
     {% else %}
-    <p>Tourtape keeps trying. <a href="/setup/media-server/server">Change the connection</a></p>
+    <p>Tourtape keeps trying. <a id="change-connection" href="/setup/media-server/server">Change the connection</a></p>
     {% endif %}
   </div>
   {% elif not was_read %}
   <p role="status">Reading your library…</p>
-  {% elif not artists %}
+  {% elif not in_library %}
   <p>This music library has no artists yet.</p>
   {% endif %}
   {% if was_read and key_missing %}
   <div class="notice">
     <p>Tourtape needs a setlist.fm key to find the tours of the artists you track.</p>
-    <a class="button" href="/setup/setlistfm">Add your key</a>
+    <a class="button" id="add-key" href="/setup/setlistfm">Add your key</a>
   </div>
   {% elif waiting and trouble %}
   <div class="problem" role="status">{% include "tracking_trouble.html" %}</div>
   {% endif %}
-  <ul class="cards">
-    {% for artist in artists %}
-    {% set status = statuses.get(artist.mbid) %}
-    <li class="card">
-      {% if artist.trackable %}
-      <a class="picture" href="/artists/{{ artist.mbid }}" tabindex="-1" aria-hidden="true">{% include "artist_picture.html" %}</a>
-      <div class="card-name">
-        <h2><a href="/artists/{{ artist.mbid }}">{{ artist.name }}</a></h2>
-        <form method="post" action="/artists/{{ artist.mbid }}/tracking" hx-post="/artists/{{ artist.mbid }}/tracking" hx-target="#artists">
-          <input type="hidden" name="tracked" value="{{ 'no' if status else 'yes' }}">
-          <button class="switch" id="track-{{ artist.mbid }}" role="switch" aria-checked="{{ 'true' if status else 'false' }}"><span class="unseen">Track {{ artist.name }}</span></button>
-        </form>
-      </div>
-      {% if status %}
-      {% include "state_chip.html" %}
-      {% if status.tour %}<p class="dim">{{ status.tour.label }}</p>{% endif %}
-      {% endif %}
-      {% else %}
-      <div class="picture">{% include "artist_picture.html" %}</div>
-      <h2>{{ artist.name }}</h2>
-      <p class="chip warning">Can't be tracked</p>
-      <p class="dim">{{ media_server_name }} has no MusicBrainz ID for this artist.</p>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+  {% if was_read %}
+  <div class="page-header">
+    <p class="dim">{{ tracked }} tracked of {{ in_library }} in your library</p>
+    {{ look_choice("artists", "View", [("cards", "Cards"), ("table", "Table")], view, back) }}
+  </div>
+  {% endif %}
+  {% if artists %}
+  {% include "artists_table.html" if view == "table" else "artists_cards.html" %}
+  {% elif in_library and search.strip() %}
+  <p role="status">No artist matches that search.</p>
+  {% elif in_library %}
+  <p role="status">{% if show == "tracked" %}You don't track any artists yet.{% else %}You track all your artists.{% endif %}</p>
+  {% endif %}
 </div>

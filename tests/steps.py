@@ -112,6 +112,11 @@ def played(page: Page, part: str) -> list[str]:
     return [title.get_text(strip=True) for title in page.all(f".sheet .{part} .song")]
 
 
+def choose_look(browser: Browser, path: str, button: str) -> Page:
+    """Presses one of the buttons that change how pages look, and returns where that leads."""
+    return browser.submit(browser.open(path), button)
+
+
 def built_page(browser: Browser, artist) -> Page:
     """The page of a tracked artist, once Tourtape has also dealt with the tour playlist."""
     tour_page(browser, artist)
@@ -133,5 +138,5 @@ def marks(page: Page) -> dict[str, str]:
         row.select_one(".song").get_text(strip=True): " ".join(
             mark.get_text(strip=True) for mark in row.select(".mark")
         )
-        for row in page.all(".sheet li")
+        for row in page.all(".sheet li, .song-table tbody tr, .opened li")
     }

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "tour_words.html" import count %}
+{% block title %}Tours{% endblock %}
+{% block main %}
+<h1>Tours</h1>
+{% if tours %}
+<ul class="rows">
+  {% for entry in tours %}
+  {% set artist, status, tour = entry.artist, entry.status, entry.status.tour %}
+  <li class="row tour-row">
+    <div class="picture small">{% include "artist_picture.html" %}</div>
+    <div class="row-text">
+      <h2>{% if entry.has_page %}<a href="/artists/{{ artist.mbid }}">{% endif %}{{ entry.name }}{% if entry.has_page %}</a>{% endif %}</h2>
+      <p class="dim">{{ count(tour.shows, "show") }}, {{ count(tour.songs|length, "song") }}</p>
+    </div>
+    {% include "state_chip.html" %}
+  </li>
+  {% endfor %}
+</ul>
+<p class="dim">Tours come from <a href="https://www.setlist.fm/" target="_blank" rel="noopener">setlist.fm</a>.</p>
+{% else %}
+<p>No tours yet. Track an artist, and their latest tour appears here.</p>
+<p><a class="button" href="/artists">Go to your artists</a></p>
+{% endif %}
+{% endblock %}
