@@ -249,7 +249,8 @@ class Plex:
                 year=int(row["parentYear"]) if row.get("parentYear") else None,
             )
             for row in rows
-            if row.get("title")
+            # In case a server ignores the filter: a wrong song is worse than a missing one.
+            if row.get("title") and str(row.get("grandparentRatingKey")) == artist_id
         ]
 
     def picture(self, connection: Connection, picture: str) -> Picture | None:
@@ -419,7 +420,7 @@ class Plex:
         self._check_address(connection.address, connection.server_id, connection.server_name)
         url = connection.address + path
         if params:
-            # Plex reads neither a plus as a space nor every character that other servers allow.
+            # Everything is encoded, and a space as %20: Plex doesn't read a plus as one.
             url += "?" + urlencode(params, quote_via=quote, safe="")
         return self._send(method, url, _where(connection), headers=headers, token=connection.token)
 
