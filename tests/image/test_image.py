@@ -150,7 +150,7 @@ def test_the_time_is_that_of_the_server(new_container, new_browser, plex_tv, ple
 
 def test_only_what_the_app_needs_is_in_the_image(tourtape):
     app = tourtape.run("ls", "/app").split()
-    assert app == ["LICENCES.txt", "tourtape"]
+    assert app == ["LICENCES.txt", "LICENSE", "tourtape"]
     installed = tourtape.run("python", "-m", "pip", "list", "--format=freeze").lower()
     needed = re.findall(r"^[\w-]+==\S+", (ROOT / "requirements.txt").read_text(), re.M)
     extra = {line.replace("_", "-") for line in installed.splitlines()} - set(needed)

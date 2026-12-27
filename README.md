@@ -177,3 +177,7 @@ docker build -t tourtape .
 ```
 
 They stand in for the internet (`tests/image/internet.py`), so the image needs no option for the fakes. An image must never get one.
+
+## Licence
+
+Tourtape is under the [GNU General Public License, version 3](LICENSE). The software and fonts that it includes keep their own licences.
