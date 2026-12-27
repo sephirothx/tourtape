@@ -11,40 +11,82 @@ import sqlite3
 from collections.abc import Collection
 from unicodedata import normalize
 
-# A title is a solo only if all of it is understood. Whatever is left over could be a song's name.
-_INSTRUMENT = (
-    r"(?:(?:acoustic|electric|double|lead|slide|rhythm|upright|hammond|pedal|lap) )*"
-    r"(?:drums?|percussion|congas?|bongos?|timbales|tablas?|vibraphone|marimba|xylophone"
-    r"|guitars?|steel|bass|basses|banjo|mandolin|ukulele|sitar|harp"
-    r"|keyboards?|keys|pianos?|organ|synth|synthesi[sz]er|moog|accordion|theremin"
-    r"|violin|viola|cello|fiddle|saxophone|sax|trumpet|trombone|horns?|flute|clarinet|oboe"
-    r"|harmonica|didgeridoo|bagpipes?|vocals?|voice|dj)"
+
+def _set(words: str) -> set[str]:
+    return set(words.split())
+
+
+INSTRUMENTS = _set(
+    "drum drums percussion conga congas bongo bongos timbales tabla tablas vibraphone marimba"
+    " xylophone guitar guitars steel bass basses banjo mandolin ukulele sitar harp keyboard"
+    " keyboards keys keytar piano pianos organ synth synthesizer synthesiser moog accordion"
+    " theremin violin viola cello fiddle saxophone sax trumpet trombone horn horns flute clarinet"
+    " oboe harmonica didgeridoo bagpipe bagpipes vocal vocals voice dj"
 )
-# Such as "Neil's". Without the 's, it could be the name of a song that has a solo.
-_BY_SOMEONE = r"(?:(?:\S+ ){0,2}\S+(?:'s|s') )?"
-_WITH_INSTRUMENT = (
-    rf"{_BY_SOMEONE}{_INSTRUMENT}(?: (?:and )?{_INSTRUMENT})*"
-    r" ?(?:solos?|jams?|improvisations?|improv)"
+KINDS_OF_INSTRUMENT = _set("acoustic electric double lead slide rhythm upright pedal lap")
+KINDS_OF_JAM = _set(
+    "full band group instrumental improvised extended intro outro opening closing encore"
 )
-_WITHOUT = (
-    r"(?:(?:full band|band|group|instrumental|improvised|intro|outro|opening|closing|encore) )?"
-    r"(?:jam|jam session|improvisations?|improv)"
-)
-_NUMBER = r"(?: \d{1,2})?"
-SOLO = re.compile(
-    rf"(?:{_WITHOUT} and )?{_WITH_INSTRUMENT}"
-    rf"(?: and (?:{_WITH_INSTRUMENT}|{_WITHOUT}))*{_NUMBER}(?: \(.*\)| by .*)?"
-)
-JAM = re.compile(rf"{_WITHOUT}{_NUMBER}")
+SOLOS = {"solo", "solos"}
+JAMS = {"jam", "jams", "improvisation", "improvisations", "improv"}
+# Nobody is called that, so with one of these a title is more than a solo and a name.
+NOT_IN_A_NAME = _set("a an the this that my your our no not is for from in of on to with")
 
 
 def is_solo(title: str, cover: bool) -> bool:
     """Whether this is the title of a solo or jam. If in doubt, it is a song."""
-    text = normalize("NFKC", title).casefold().replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
-    text = re.sub(r"\s*[&+,/]\s*(?:and\s)?", " and ", text)
-    text = " ".join(re.sub(r"[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{EN DASH}#]", " ", text).split())
-    # A jam that someone else recorded first is a song with that name.
-    return bool(SOLO.fullmatch(text) or (not cover and JAM.fullmatch(text)))
+    text = normalize("NFKC", title).casefold().strip()
+    if _names_solo(text) or _names_jam(text, INSTRUMENTS | KINDS_OF_INSTRUMENT | SOLOS):
+        return True
+    # "Jam" is also the name of a song. If someone else recorded it first, it is that one.
+    return not cover and _names_jam(text, set())
+
+
+def _names_solo(text: str) -> bool:
+    """An instrument and "solo", with a name before or after it, such as "Neil Sample Drum Solo",
+    "Drum Solo (Neil Sample)", "Drum Solo by Neil Sample" or "Drum Solo - Neil Sample"."""
+    text = text.rstrip(" !.")
+    if in_brackets := re.fullmatch(r"([^(\[]+)(?:\([^()]*\)|\[[^\[\]]*\])", text):
+        text = in_brackets[1]
+    after = re.fullmatch(r"(.+?)(?: by | [-\u2013\u2014] )(.+)", text)
+    if after and _is_name(_words(after[2])) and _ends_with_solo(_words(after[1])):
+        return True
+    return _ends_with_solo(_words(text))
+
+
+def _ends_with_solo(words: list[str]) -> bool:
+    if len(words) < 2 or words[-1] not in SOLOS or words[-2] not in INSTRUMENTS:
+        return False
+    known = INSTRUMENTS | KINDS_OF_INSTRUMENT | KINDS_OF_JAM | SOLOS | JAMS
+    return _is_name([word for word in words if word not in known])
+
+
+def _names_jam(text: str, others: set[str]) -> bool:
+    """A jam or improvisation without a name: "Slow Jam" and the like are songs. With `others`,
+    it is one that names an instrument."""
+    words = _words(text.removesuffix(" session"))
+    if not words or words[-1] not in JAMS or words == ["jams"]:
+        return False
+    if others and not INSTRUMENTS & set(words):
+        return False
+    return set(words) <= JAMS | KINDS_OF_JAM | others
+
+
+def _is_name(words: list[str]) -> bool:
+    return len(words) <= 3 and not NOT_IN_A_NAME & set(words)
+
+
+def _words(text: str) -> list[str]:
+    """Without "and" and a number at the end."""
+    words = [word.strip(".") for word in re.split(r"[\s&+,/#\u2010-\u2014-]+", text)]
+    words = [word for word in words if word and word != "and"]
+    if words and words[-1].isdigit():
+        words.pop()
+        if words and words[-1] in ("part", "pt"):
+            words.pop()
+    if words and words[-1].endswith("solo") and words[-1][:-4] in INSTRUMENTS:  # "Drumsolo".
+        words[-1:] = [words[-1][:-4], "solo"]
+    return words
 
 
 def in_library(conn: sqlite3.Connection, mbid: str) -> set[str]:

@@ -1,5 +1,7 @@
 """Medleys, solos and jams: what counts as a song of a tour."""
 
+import sqlite3
+
 import pytest
 
 from tests.fakes.setlistfm import song
@@ -138,6 +140,18 @@ def test_solos_and_jams_are_left_out(build, plex, setlistfm, band):
         "Neil\u2019s Drum Solo",
         "Drum Solo (Neil Sample)",
         "Drum Solo by Neil Sample",
+        "Neil Sample Drum Solo",
+        "Neil Guitar Solo",
+        "Neil - Guitar Solo",
+        "Guitar Solo - Neil Sample",
+        "Guitar Solo \u2013 Neil",
+        "Old Whale Drum Solo",
+        "Extended Drum Solo",
+        "Drum Solo Part 2",
+        "Drum Solo, Pt. 2",
+        "Drum Solo [Neil Sample]",
+        "Drum Solo!",
+        "Keytar Solo",
         "Jam",
         "Jam 2",
         "Band Jam",
@@ -170,8 +184,15 @@ def test_songs_that_only_contain_such_a_word_are_kept(build, setlistfm, band):
         "Drums",
         "Guitar Man",
         "Drum Solo Blues",
+        "Drum Solo by the River",
+        "Drum Solo - A Song About Nothing at All",
+        "Drum Solo (Once) Old Whale (Twice)",
+        "This Is Not a Drum Solo",
+        "Old Whale with Drum Solo",
+        "Neil Guitar Jam",
+        "Solo Jam",
+        "Jam!",
         "Old Whale (Drum Solo)",
-        "Old Whale Drum Solo",
         "Solo Piano",
     ]
     setlistfm.add_show(
@@ -223,6 +244,16 @@ def test_shows_with_nothing_but_solos_are_ignored(build, setlistfm, band):
 
     assert "Sample Tour , 1 June 2026" in page.text
     assert "Based on 1 show " in page.text
+
+
+def test_a_show_with_only_jams_is_ignored_even_if_marked_as_a_cover(build, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Jam"])
+    setlistfm.add_show(band, "2026-06-02", [song("Jam / Drum Solo", cover="Old Band")])
+
+    page = build()
+
+    assert "Based on 1 show " in page.text
+    assert marks(page) == {"One": "Missing"}
 
 
 def test_a_solo_that_the_library_has_is_a_song(browser, build, plex, setlistfm, band):
@@ -314,6 +345,27 @@ def test_a_rebuild_does_not_ask_setlistfm_about_solos_that_stay_as_they_are(
 
     assert state(page) == "On tour"
     assert len(setlistfm.requests) == asked
+
+
+def test_a_tour_from_before_these_rules_is_worked_out_again(
+    browser, tourtape, build, setlistfm, band
+):
+    setlistfm.add_show(band, "2026-06-01", ["One / Two", "Drum Solo"])
+    page = build()
+    tourtape.stop()
+    # The data folder of the version before, which knew nothing about medleys and solos.
+    database = sqlite3.connect(tourtape.data_dir / "tourtape.db")
+    database.executescript("""
+        DROP TABLE solos;
+        DELETE FROM migrations WHERE name = '006-solos';
+        DELETE FROM tour_songs WHERE title = 'Two';
+        UPDATE tour_songs SET title = 'One / Two';
+    """)
+    database.close()
+
+    tourtape.start()
+
+    until_played(browser, browser.open(page.path), ["One", "Two"])
 
 
 def until_played(browser, page, songs):

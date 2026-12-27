@@ -59,18 +59,18 @@ def usable(show: Show, today: date) -> bool:
     """Shows in the future and shows without songs are ignored everywhere. Solos and jams are no
     songs here even if the library has them, so that it never decides which tour is the latest."""
     return show.day <= today and any(
-        not _identity(song, title).is_solo for song in show.setlist for title in _titles(song)
+        not identity.is_solo for song in show.setlist for identity in _identities(song)
     )
 
 
 def solos(shows: list[Show]) -> set[str]:
     """The titles of all solos and jams in these shows."""
     return {
-        title
+        identity.title
         for show in shows
         for song in show.setlist
-        for title in _titles(song)
-        if _identity(song, title).is_solo
+        for identity in _identities(song)
+        if identity.is_solo
     }
 
 
@@ -140,15 +140,14 @@ def _songs(shows: list[Show], solos_in_library: Collection[str]) -> list[list[tu
     in_medleys: Counter[SongId] = Counter()
     for show in shows:
         for song in show.setlist:
-            titles = _titles(song)
-            (in_medleys if len(titles) > 1 else alone).update(_identity(song, t) for t in titles)
+            identities = _identities(song)
+            (in_medleys if len(identities) > 1 else alone).update(identities)
     likeliest: dict[str, SongId] = {}
     for identity in sorted(alone | in_medleys, key=lambda i: (alone[i], in_medleys[i], i)):
         likeliest[identity.title] = identity
 
     def name(song: SongPlayed) -> list[SongId]:
-        songs = [_identity(song, title) for title in _titles(song)]
-        return [i if i in alone else likeliest[i.title] for i in songs]
+        return [i if i in alone or i.is_solo else likeliest[i.title] for i in _identities(song)]
 
     return [
         [
@@ -161,12 +160,16 @@ def _songs(shows: list[Show], solos_in_library: Collection[str]) -> list[list[tu
     ]
 
 
-def _titles(song: SongPlayed) -> list[str]:
-    """The titles of the songs in a medley such as "A / B", or the one title of a song.
-    Empty ones are left out, like songs without a name."""
+def _identities(song: SongPlayed) -> list[SongId]:
+    """The songs in a medley such as "A / B", or the one song that this is.
+
+    Empty ones are left out, like songs without a name. A solo or jam in a medley is never a
+    cover, because the original artist is that of the songs around it.
+    """
     parts = re.split(r"(?:^|\s+)/(?=\s|$)", song.title)
-    return [part.strip() for part in parts if part.strip()]
-
-
-def _identity(song: SongPlayed, title: str) -> SongId:
-    return SongId(title, song.original_artist or "", song.original_artist_mbid or "")
+    titles = [part.strip() for part in parts if part.strip()]
+    original = song.original_artist or "", song.original_artist_mbid or ""
+    if len(titles) == 1:
+        return [SongId(titles[0], *original)]
+    plain = [SongId(title, "", "") for title in titles]
+    return [p if p.is_solo else SongId(p.title, *original) for p in plain]
