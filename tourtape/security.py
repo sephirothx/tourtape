@@ -40,7 +40,7 @@ HOME_NAMES = (
     ".local",
     ".localdomain",
     ".localhost",
-    ".ts.net",  # Tailscale
+    ".ts.net",  # Tailscale. Assumes that it lets nobody point such a name at any address.
 )
 
 HEADERS = {
