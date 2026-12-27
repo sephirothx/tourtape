@@ -314,7 +314,8 @@ def test_solos_medleys_and_covers_in_one_show(browser, build, plex, setlistfm, b
     for title in ("Tune (Remastered)", "Own Song", "Guitar Solo"):
         plex.add_track(original, title, album="Original Album")
     plex.add_track(band, "Drum Solo", album="Studio")
-    plex.add_track(band, "Bass Solo (Live)", album="Studio")  # Not the exact title.
+    for title in ("Bass Solo (Live)", "Bass Solo - Live", "BASS SOLO"):  # Not the exact title.
+        plex.add_track(band, title, album="Studio")
     setlistfm.add_show(band, "2026-06-01", ["Own Song"])
     setlistfm.add_show(band, "2026-06-02", ["Drum Solo", medley, "Guitar Solo"])
     setlistfm.add_show(band, "2026-06-03", ["Drum Solo", medley, "Guitar Solo"])

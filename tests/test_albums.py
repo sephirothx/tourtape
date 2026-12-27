@@ -130,10 +130,18 @@ def test_the_earliest_studio_album_is_offered(track_all, lidarr, band):
 
 def test_spelling_does_not_decide_which_album_is_offered(track_all, lidarr, band):
     known = lidarr.add_artist(band)
-    played = ["Hello Goodbye", "Café Song", "Tune", "Naive"]
-    first = ["Hello, Goodbye", "Cafe Song", "Tune (Remastered)", "Naïve"]
+    played = ["Hello Goodbye", "Café Song", "Tune", "Naive", "You & Me", "Epic, Part II"]
+    first = [
+        "Hello, Goodbye",
+        "Cafe Song",
+        "Tune - 2011 Remaster",
+        "Naïve",
+        "You and Me",
+        "Epic, Pt. 2",
+        "We'll Go!",
+    ]
     lidarr.add_album(known, "On Stage", [*played, "Sólo"], "1960-01-01", secondary=("Live",))
-    lidarr.add_album(known, "First", [*first, "Sòlo", "Happy (Sad)"], "1967-01-01")
+    lidarr.add_album(known, "First", [*first, "Well Go", "Sòlo", "Happy (Sad)"], "1967-01-01")
     lidarr.add_album(known, "Later", [*played, "Happy"], "1990-01-01")
 
     page = track_all((band, [*played, "Sólo", "Happy"]))
