@@ -348,6 +348,15 @@ def test_an_included_solo_does_not_make_it_another_song(
     assert marks(build()) == {played_as: "In your library"}
 
 
+@pytest.mark.parametrize("extra", ["(Live, incl. Drum Solo)", "(incl. Drum Solo, Live)"])
+def test_a_live_track_that_includes_a_solo_is_still_live(build, plex, setlistfm, band, extra):
+    plex.add_track(band, f"Old Whale {extra}", album="First", released="1990-01-01")
+    plex.add_track(band, "Old Whale (feat. Sam)", album="Second", released="2001-05-01")
+    setlistfm.add_show(band, "2026-06-01", ["Old Whale"])
+
+    assert albums(build()) == {"Old Whale": "Second"}
+
+
 def test_a_part_with_a_solo_in_it_is_still_that_part(build, plex, setlistfm, band):
     plex.add_track(band, "Old Whale (incl. Drum Solo, Part 2)")
     setlistfm.add_show(band, "2026-06-01", ["Old Whale", "Old Whale (Part 2)"])
