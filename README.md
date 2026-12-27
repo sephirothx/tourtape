@@ -164,7 +164,7 @@ htmx 2.0.11 is included in `tourtape/static/` under its Zero-Clause BSD licence.
 
 ## The image
 
-`.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, and add their licences to `licences/`. For a new script in `static/`, put its licence next to it, like that of htmx. `licences/cffi--libffi.txt` and the one of libargon2 are copies, so compare them when those packages are updated.
+`.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, and add their licences to `licences/`. For a new script in `static/`, put its licence next to it, like that of htmx. The texts in `licences/` are copies, so compare them when the package that contains the library is updated. For Python itself, a new minor version fails the build until someone looked at it, and the checks compare the notices of each patch release.
 
 Every pull request builds the image, and tests it in containers made as `unraid/tourtape.xml` says. A push to `main` also publishes the tested image as `ghcr.io/sephirothx/tourtape:latest` and `:sha-<commit>`. Security fixes of Python and Debian arrive with the next build.
 

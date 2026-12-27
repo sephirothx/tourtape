@@ -37,7 +37,8 @@ def newer_image(image):
     recipe = f"""
         FROM {image}
         USER 0
-        RUN echo 'CREATE TABLE newer (id TEXT) STRICT;' > tourtape/migrations/999-newer.sql
+        RUN echo "UPDATE library_artists SET name = 'Newer Band';" \\
+            > tourtape/migrations/999-newer.sql
         USER 99:100
     """
     subprocess.run(["docker", "build", "-q", "-t", name, "-"], input=recipe, text=True, check=True)
@@ -61,7 +62,7 @@ def test_a_newer_image_keeps_settings_tracked_artists_and_playlists(
     browser.app = updated
 
     page = browser.open("/artists")  # Still signed in.
-    assert (page.path, artist_names(page)) == ("/artists", ["Sample Band"])
+    assert (page.path, artist_names(page)) == ("/artists", ["Newer Band"])  # Its migration ran.
     assert page.one("[role=switch]")["aria-checked"] == "true"
     assert "it is saved" in browser.open(CONNECTIONS).text
     browser.http.cookies.clear()

@@ -65,8 +65,21 @@ jobs:
       - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
       - run: docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t tourtape .
       - run: pytest tests/image --image tourtape
+      # A patch release can change these too, though few do.
+      - name: Check that Python's notices are those of the version in the image
+        run: |
+          version=$(docker run --rm --entrypoint printenv tourtape PYTHON_VERSION)
+          source="https://raw.githubusercontent.com/python/cpython/v$version/Doc/license.rst"
+          kept=licences/python--incorporated-software.txt
+          if ! curl -fsS --retry 3 -o now.txt "$source"; then
+            echo "::warning::Couldn't compare the notices of Python $version."
+          elif ! diff "$kept" now.txt; then
+            echo "::error::Python $version has other notices. Replace $kept with $source"
+            exit 1
+          fi
       # Only what was tested is published.
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash # Unlike the default, it fails if any part of the line does.
         run: docker save tourtape | gzip > image.tar.gz
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,16 +114,20 @@ jobs:
       - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
+      # A package that was made public can't be made private again, so it gets no new image.
       # The second name stays with this version, to go back to it.
-      - run: |
+      - name: Publish, and check before and after that strangers can't download it
+        run: |
+          check() {
+            token=$(curl -s "https://ghcr.io/token?scope=repository:$GITHUB_REPOSITORY:pull" | jq -r '.token // empty')
+            status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+              "https://ghcr.io/v2/$GITHUB_REPOSITORY/tags/list")
+            echo "Without signing in, GitHub answers $status."
+            case "$status" in 401 | 403 | 404) ;; *) exit 1 ;; esac
+          }
+          check
           for name in latest "sha-${GITHUB_SHA::7}"; do
             docker tag tourtape "$IMAGE:$name"
             docker push "$IMAGE:$name"
           done
-      - name: Check that strangers can't download it
-        run: |
-          token=$(curl -s "https://ghcr.io/token?scope=repository:$GITHUB_REPOSITORY:pull" | jq -r '.token // empty')
-          status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-            "https://ghcr.io/v2/$GITHUB_REPOSITORY/tags/list")
-          echo "Without signing in, GitHub answers $status."
-          case "$status" in 401 | 403 | 404) ;; *) exit 1 ;; esac
+          check

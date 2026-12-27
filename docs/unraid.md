@@ -62,7 +62,11 @@ Times on the pages, and of the daily check, follow Unraid's time zone (Settings,
 
 Settings, tracked artists and playlists stay, because they are in the data folder and in Plex. So do your sign-ins.
 
-**To go back:** edit the container, replace `latest` in Repository with the earlier version, such as `sha-1a2b3c4`, and [restore](#restore) the backup from before the update. All versions are listed on the repository's package page on GitHub.
+**To go back**, in this order, so that the earlier version never starts on data that the newer one has changed:
+
+1. [Restore](#restore) the backup from before the update, but leave out the last command. Tourtape stays stopped.
+2. Edit the container and replace `latest` in Repository with the earlier version, such as `sha-1a2b3c4`. All versions are listed on the repository's package page on GitHub.
+3. Press **Apply**, which starts it.
 
 ## Backup
 
@@ -108,8 +112,8 @@ It prints a code. Open Tourtape, sign in with the code, and choose how to sign i
 - **Names:** IP addresses, short names such as `tower`, `.local`, `.lan` and `.ts.net` work. List a name of your own under **Own host names** (advanced view).
 - **A proxy hides who is visiting.** Everyone then has the address of the proxy, and shares one count of wrong passwords and one limit of unfinished Plex sign-ins. One person's typing errors can make all wait, for up to 15 minutes. Browsers that are signed in aren't affected.
 - **To prevent that**, enter the proxy's address under **Reverse proxy**, as Tourtape sees it. For Tailscale Serve or a proxy on the Unraid host itself, that is the gateway of Docker's network, usually `172.17.0.1` (tested with plain Docker, not on Unraid). A proxy in another container has its own address. Never enter `*`.
-- **To see which address counts:** the container's log (icon, **Logs**) has it in the line of each request, after `uvicorn.access:`.
-- **Without a proxy**, Docker's bridge network normally passes on the address of each device (not confirmed on Unraid). If the log shows the same address for all devices, they share those limits too.
+- **To see which address counts:** the container's log (icon, **Logs**) has it in the line of each request, after `uvicorn.access:`. Ignore the lines with `127.0.0.1`: that is the container checking itself, once a minute.
+- **Without a proxy**, Docker's bridge network normally passes on the address of each device (not confirmed on Unraid). If the log shows one other address for all devices, they share those limits too.
 
 More on this under [Names and https](../README.md#names-and-https).
 

@@ -67,7 +67,8 @@ def check_folder(data_dir: Path) -> None:
         with TemporaryFile(dir=data_dir):
             pass
         for path in data_dir.iterdir():
-            if not os.access(path, os.R_OK | os.W_OK):
+            # SQLite's -wal file can vanish meanwhile, when the running app closes the database.
+            if not os.access(path, os.R_OK | os.W_OK) and path.exists():
                 raise PermissionError(EACCES, os.strerror(EACCES))
     except OSError as error:
         raise SystemExit(

@@ -49,12 +49,18 @@ def test_the_licences_of_all_that_is_reused_are_collected():
     assert {f"{name} {version}" for name, version in needed} <= titles
     assert {"python", "htmx 2.0.11", "libffi, in cffi"} <= titles
     assert "libargon2, in argon2-cffi-bindings" in titles
+    assert {"incorporated-software, in python", "hacl-star, in python"} <= titles
     for words in (
         "Copyright © 2019, [Encode OSS Ltd]",  # httpcore2
         "Zero-Clause BSD",
         "Anthony Green, Red Hat",
         "Daniel Dinu, Dmitry Khovratovich",
         "PYTHON SOFTWARE FOUNDATION LICENSE",
+        # What is built into Python itself.
+        "Clark Cooper",  # expat
+        "Microsoft Corporation, Daan Leijen",  # mimalloc
+        "Stefan Krah",  # libmpdec
+        "HACL* Contributors",
     ):
         assert words in result.stdout
 
@@ -83,3 +89,14 @@ def test_a_new_package_with_compiled_code_has_to_be_looked_at(tmp_path, add_pack
 
     assert result.returncode == 1
     assert "fast has compiled code" in result.stderr
+
+
+def test_a_new_version_of_python_has_to_be_looked_at():
+    """Other software can be built into it. A patch release is compared in the checks."""
+    script = ROOT / "licences/collect.py"
+    pretend = f"import runpy, sys; sys.version_info = (3, 15, 0); runpy.run_path({str(script)!r}, "
+    result = subprocess.run(
+        [sys.executable, "-c", pretend + "run_name='__main__')"], capture_output=True, text=True
+    )
+    assert result.returncode == 1
+    assert "Python 3.15" in result.stderr

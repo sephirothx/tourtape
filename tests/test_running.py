@@ -130,6 +130,18 @@ def test_a_folder_it_may_not_write_to_is_explained(tmp_path, command, closed):
         assert part in result.stderr
 
 
+def test_a_file_that_vanishes_meanwhile_is_no_problem(tmp_path, browser, tourtape, plex_tv, plex):
+    """As the -wal file does when the running app closes the database. A link to nothing looks
+    the same: it is listed, but isn't there."""
+    connect_plex(browser, plex_tv)
+    (tourtape.data_dir / "vanished").symlink_to(tmp_path / "nothing")
+
+    result = run(tourtape.data_dir, "reset-sign-in")
+
+    assert "can't write" not in result.stderr
+    assert "sign in with this code" in result.stdout
+
+
 def test_a_folder_that_cannot_be_made_is_explained(tmp_path):
     tmp_path.chmod(0o500)
     try:
