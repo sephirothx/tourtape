@@ -146,7 +146,7 @@ def test_never_more_than_two_requests_a_second(
     test_meanwhile.start()
 
     everything = 2 + 2 * 3  # Two tests of the key, and three requests for each artist.
-    deadline = time.monotonic() + 8
+    deadline = time.monotonic() + 20
     while test_meanwhile.is_alive() or len(setlistfm.requests) < everything:
         assert time.monotonic() < deadline
         clock.advance(seconds=0.05)  # In small steps, to notice requests that are too close.

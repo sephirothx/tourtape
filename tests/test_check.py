@@ -484,8 +484,8 @@ def test_a_restart_goes_on_with_the_check(browser, tourtape, four, setlistfm):
 
 
 def test_only_the_newest_checks_are_kept(browser, tracked, clock):
-    for _ in range(32):
-        clock.advance(minutes=1)
+    for minute in range(1, 33):
+        clock.set(datetime(2026, 7, 1, 12, minute, tzinfo=UTC))  # Waiting moves the clock too.
         check_now(browser)
 
     page = browser.open("/activity")

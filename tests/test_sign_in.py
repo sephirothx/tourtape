@@ -622,6 +622,8 @@ def test_a_reset_on_the_server_lets_a_locked_out_user_in(
 
     code = re.search(r"[0-9A-F]{4}(-[0-9A-F]{4})+", run_reset(tourtape.data_dir))[0]
 
+    for readable in (code, code.replace("-", "")):
+        assert readable.encode() not in tourtape.stored()
     assert browser.open("/artists").path == SIGN_IN  # Everyone is signed out.
     owner, stranger = new_browser(), new_browser()
     assert stranger.open("/").path == SIGN_IN  # Setup doesn't open again.
@@ -636,7 +638,6 @@ def test_a_reset_on_the_server_lets_a_locked_out_user_in(
     assert artist_names(owner.open("/artists")) == ["Sample Band"]
     assert sign_in_with_password(stranger, "another password").path == "/artists"
     assert code not in tourtape.log
-    assert code.replace("-", "").encode() not in tourtape.stored()
 
 
 def test_an_unused_reset_code_ends_when_a_method_is_chosen(
