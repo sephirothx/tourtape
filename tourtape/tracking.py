@@ -7,6 +7,7 @@ nothing. One thread reads them one after the other.
 import logging
 import sqlite3
 import threading
+from collections.abc import Iterator
 from dataclasses import astuple, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
@@ -199,26 +200,30 @@ class Tracking:
     def _read_latest_tour(self, mbid: str) -> Tour | None:
         """Raises unless everything could be read, so half a tour is never kept."""
         today = self._today()
-        label, seen = self._find_label(mbid, today)
+        pages = self._setlistfm.shows(mbid)
+        label, seen = self._find_label(pages, mbid, today)
         if not label:
             # A known tour is still the latest one if it was more shows ago than that.
             known = self.status(mbid).tour
             if not known:
                 return None
             label = known.label
-        for page in self._setlistfm.search_tour(mbid, label):
-            seen |= {show.id: show for show in page}
-        shows = [
-            show
-            for show in seen.values()
-            if show.tour_label == label and show.artist_mbid == mbid and usable(show, today)
-        ]
+        found = {
+            show.id: show for page in self._setlistfm.search_tour(mbid, label) for show in page
+        }
+        if not _of_tour(label, mbid, today, found):
+            # The search doesn't know this label, so only the rest of the list tells the whole tour.
+            for page in pages:
+                seen |= {show.id: show for show in page}
+        shows = _of_tour(label, mbid, today, seen | found)
         return work_out(label, shows) if shows else None
 
-    def _find_label(self, mbid: str, today: date) -> tuple[str | None, dict[str, Show]]:
+    def _find_label(
+        self, pages: Iterator[list[Show]], mbid: str, today: date
+    ) -> tuple[str | None, dict[str, Show]]:
         """The label of the newest show that has one and has songs, and the shows read so far."""
         seen: dict[str, Show] = {}  # By ID, as shows can move to the next page meanwhile.
-        for page in self._setlistfm.shows(mbid):
+        for page in pages:
             seen |= {show.id: show for show in page}
             past = [s for s in seen.values() if s.day <= today and s.artist_mbid == mbid]
             past.sort(key=lambda show: show.day, reverse=True)
@@ -257,6 +262,14 @@ class Tracking:
 
     def _today(self) -> date:
         return self._clock.now().astimezone(UTC).date()
+
+
+def _of_tour(label: str, mbid: str, today: date, shows: dict[str, Show]) -> list[Show]:
+    return [
+        show
+        for show in shows.values()
+        if show.tour_label == label and show.artist_mbid == mbid and usable(show, today)
+    ]
 
 
 def _save_tour(conn: sqlite3.Connection, mbid: str, tour: Tour) -> None:

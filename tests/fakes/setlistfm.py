@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from itertools import count
+from uuid import NAMESPACE_DNS, uuid5
 
 import pytest
 
@@ -61,7 +62,8 @@ def song(name: str, *, tape: bool = False, cover: str | None = None) -> dict:
     if tape:
         row["tape"] = True
     if cover:
-        row["cover"] = {"mbid": "", "name": cover, "sortName": cover, "disambiguation": ""}
+        mbid = str(uuid5(NAMESPACE_DNS, cover))
+        row["cover"] = {"mbid": mbid, "name": cover, "sortName": cover, "disambiguation": ""}
     return row
 
 
@@ -72,6 +74,7 @@ class FakeSetlistFm(FakeService):
         self.clock = clock
         self.keys = {"made-up-key"}
         self.shows: list[Show] = []
+        self.search_misses: set[str] = set()  # Tour names that the search doesn't find.
         self.requests_left: int | None = None  # A number, for the daily limit.
         self.refuses_next = 0  # That many requests get "too many", whatever the limits say.
         self.error: Response | None = None  # The answer to everything, if set.
@@ -96,7 +99,7 @@ class FakeSetlistFm(FakeService):
             if part
         ]
         show = Show(
-            f"{next(self._ids):08x}",
+            f"5e7f{next(self._ids):04x}",
             artist.mbid,
             artist.name,
             date.fromisoformat(day),
@@ -143,6 +146,7 @@ class FakeSetlistFm(FakeService):
                         s
                         for s in self.shows
                         if s.listed_for == request.query["artistMbid"]
+                        and s.tour not in self.search_misses
                         and wanted & set((s.tour or "").lower().split())
                     ],
                 )

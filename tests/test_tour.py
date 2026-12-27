@@ -75,6 +75,19 @@ def test_a_tour_of_many_pages_is_read_as_a_whole(read_tour, setlistfm, band):
     assert shares(page) == {"Always": "100%", "Early": "20%"}
 
 
+def test_a_tour_that_the_search_does_not_find_is_still_read_as_a_whole(read_tour, setlistfm, band):
+    setlistfm.search_misses = {"Sample Tour"}
+    for number in range(45):
+        day = date(2026, 6, 30) - timedelta(days=number)
+        setlistfm.add_show(band, day.isoformat(), ["First Song"])
+    setlistfm.add_show(band, "2026-01-01", ["Old Song"], tour="Older Tour")
+
+    page = read_tour()
+
+    assert "Based on 45 shows" in page.text
+    assert shares(page) == {"First Song": "100%"}
+
+
 def test_shows_with_a_similar_label_or_none_are_left_out(read_tour, setlistfm, band, plex):
     setlistfm.add_show(band, "2026-06-05", ["Festival Song"], tour=None)
     setlistfm.add_show(band, "2026-06-01", ["Right Song"], tour="Sample Tour")
@@ -366,6 +379,29 @@ def test_a_known_tour_stays_the_latest_after_many_shows_without_a_label(
 
     page = let_time_pass(browser, page.path, lambda page: "Based on 2 shows" in page.text)
     assert state(page) == "Tour ended"
+
+
+def test_an_artist_untracked_during_the_reading_stays_untracked(
+    browser, plex_tv, plex, setlistfm, band
+):
+    other = plex.add_artist("Other Band")
+    for artist in (band, other):
+        setlistfm.add_show(artist, "2026-06-01", ["First Song"])
+    connect_plex(browser, plex_tv)
+    enter_key(browser)
+    asked = len(setlistfm.requests)
+    setlistfm.gate.clear()
+    path = track(browser, band)
+    page = let_time_pass(browser, path, lambda _: len(setlistfm.requests) > asked)
+
+    browser.submit(page, "Stop tracking")
+    track(browser, other)
+    setlistfm.gate.set()
+    tour_page(browser, other)  # Read after the first one, which is therefore finished.
+
+    page = browser.open(path)
+    assert state(page) == "Not tracked"
+    assert page.all(".sheet") == []
 
 
 def test_tracking_returns_at_once_and_the_open_page_follows(
