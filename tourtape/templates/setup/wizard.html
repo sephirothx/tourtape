@@ -12,10 +12,7 @@
     {% if wizard.back %}<a class="button" id="back" href="{{ wizard.back }}">Back</a>{% endif %}
     {% block next %}
     {% if wizard.can_go_on %}
-    <form method="post" action="/setup/next">
-      <input type="hidden" name="step" value="{{ wizard.step }}">
-      <button id="next"{% if not skips %} class="main"{% endif %}>{{ skips or "Next" }}</button>
-    </form>
+    <form method="post" action="/setup/next"><button id="next"{% if change_failed %}>Go on without this change{% else %} class="main">Next{% endif %}</button></form>
     {% endif %}
     {% endblock %}
   </footer>

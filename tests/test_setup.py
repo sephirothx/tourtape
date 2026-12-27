@@ -1,7 +1,9 @@
 """The setup wizard, from the first visit to the first check."""
 
 import shutil
+import time
 from pathlib import Path
+from threading import Thread
 
 import pytest
 
@@ -73,7 +75,7 @@ def test_a_new_user_goes_from_the_first_visit_to_the_first_playlist(
 
     page = next_step(browser, page)
     assert (page.path, step(page)) == (SIGN_IN_STEP, "Step 5 of 6")
-    page = browser.submit(page, "Save", method="either", password=PASSWORD, again=PASSWORD)
+    page = next_step(browser, page, method="either", password=PASSWORD, again=PASSWORD)
 
     assert (page.path, step(page)) == (ARTISTS_STEP, "Step 6 of 6")
     page = browser.submit(page, "Track Sample Band")
@@ -97,7 +99,7 @@ def test_going_back_keeps_what_was_entered(browser, tourtape, plex_tv, plex, set
     connect_lidarr(browser, lidarr, place=LIDARR_SETUP)
     next_step(browser, browser.open(LIDARR_SETUP))
     choose_step = browser.open(SIGN_IN_STEP)
-    browser.submit(choose_step, "Save", method="password", password=PASSWORD, again=PASSWORD)
+    next_step(browser, choose_step, method="password", password=PASSWORD, again=PASSWORD)
     tourtape.restart()
 
     page = back(browser, browser.open("/"))
@@ -124,8 +126,11 @@ def test_going_back_keeps_what_was_entered(browser, tourtape, plex_tv, plex, set
     assert address in page.one("[name=address]")["value"]
     page = back(browser, page)
     assert (page.path, "Sample User" in page.text) == (SETUP, True)
-    assert next_step(browser, page).path == SETLISTFM_SETUP
     assert back(browser, page).path == WELCOME
+    # Forward again, as those steps only have the buttons of their forms.
+    servers = browser.open(page.one("main a.button.main")["href"])
+    libraries = browser.submit(servers, "Connect")
+    assert browser.submit(libraries, "Use this library").path == SETLISTFM_SETUP
 
     seen = "".join(page.response.text for page in browser.pages)
     for secret in ("made-up-key", "made-up-lidarr-key", PASSWORD, "made-up-account-token"):
@@ -142,7 +147,7 @@ def test_what_failed_its_test_is_kept_as_well(browser, plex_tv, plex, setlistfm,
 
     libraries = browser.submit(page, "Connect", address="")
     browser.submit(libraries, "Use this library", library="1")
-    next_step(browser, browser.open("/"), "Go on without a key")
+    next_step(browser, browser.open("/"))
     lidarr.outage = "down"
     connect_lidarr(browser, lidarr, place=LIDARR_SETUP)
 
@@ -153,6 +158,91 @@ def test_what_failed_its_test_is_kept_as_well(browser, plex_tv, plex, setlistfm,
     lidarr.outage = None
     assert "Connected" in browser.submit(page, "Test and save Lidarr").text
     assert all("made-up-lidarr-key" not in page.response.text for page in browser.pages)
+
+
+def test_next_saves_what_was_entered(
+    browser, other_browser, plex_tv, plex, setlistfm, lidarr, clock
+):
+    """On a step that was done before, too. Nothing may be dropped without a word."""
+    connect_plex(browser, plex_tv)
+    page = next_step(browser, key="made-up-key")
+    assert page.path == LIDARR_SETUP
+    page = next_step(browser, page, address=lidarr.address, key="made-up-lidarr-key")
+    assert page.path == SIGN_IN_STEP
+    next_step(browser, page, method="media_server")
+
+    page = next_step(browser, browser.open(SIGN_IN_STEP), method="either")
+    assert (page.path, page.status) == (SIGN_IN_STEP, 422)
+    page = next_step(browser, page, method="either", password=PASSWORD, again=PASSWORD)
+    assert page.path == ARTISTS_STEP
+
+    assert sign_in_with_password(other_browser, PASSWORD).path == ARTISTS_STEP
+    assert "Connected" in browser.open(SETLISTFM_SETUP).text
+    assert "Connected" in browser.open(LIDARR_SETUP).text
+
+
+def test_next_without_a_change_keeps_everything(browser, other_browser, plex_tv, plex, setlistfm):
+    connect_plex(browser, plex_tv)
+    next_step(browser, key="made-up-key")
+    next_step(browser)
+    next_step(browser, method="either", password=PASSWORD, again=PASSWORD)
+    sign_in_with_password(other_browser, PASSWORD)
+    asked = len(setlistfm.requests)
+
+    for path in (SETLISTFM_SETUP, LIDARR_SETUP, SIGN_IN_STEP):
+        page = next_step(browser, browser.open(path))
+    assert page.path == ARTISTS_STEP
+
+    assert len(setlistfm.requests) == asked
+    assert other_browser.open("/artists").path == "/artists"  # Still signed in.
+    assert "Connected" in browser.open(SETLISTFM_SETUP).text
+
+
+def test_next_stays_on_a_step_whose_input_does_not_work(browser, plex_tv, plex, setlistfm, lidarr):
+    connect_plex(browser, plex_tv)
+    page = next_step(browser, key="refused-key")
+    assert page.path == SETLISTFM_SETUP
+    assert "refused this key" in page.one(".problem").get_text()
+    page = next_step(browser, page)  # It is kept aside, so nothing is lost now.
+    assert page.path == LIDARR_SETUP
+
+    page = next_step(browser, page, address=lidarr.address)
+    assert "enter the key" in page.one(".problem").get_text()
+    assert page.one("[name=address]")["value"] == lidarr.address
+    lidarr.outage = "down"
+    page = next_step(browser, page, key="made-up-lidarr-key")
+    assert "can't reach" in page.one(".problem").get_text()
+    assert next_step(browser, page).path == SIGN_IN_STEP
+
+    page = next_step(browser, browser.open(LIDARR_SETUP), address="not an address")
+    assert page.path == LIDARR_SETUP
+    assert next_step(browser, page, address="").path == SIGN_IN_STEP
+
+
+def test_the_media_server_steps_have_one_way_on_that_drops_nothing(browser, plex_tv, plex):
+    connect_plex(browser, plex_tv)
+    for path in (SETUP, f"{SETUP}/server", f"{SETUP}/library"):
+        assert browser.open(path).all("#next") == []
+
+    # Someone who can't connect now still gets back to where they were.
+    page = browser.open(f"{SETUP}/server")
+    page = browser.submit(page, "Connect", address="127.0.0.1:1")
+    page = browser.submit(page, "Go on without this change")
+    assert page.path == SETLISTFM_SETUP
+    plex_tv.outage = plex.outage = "down"
+    for path in (f"{SETUP}/server", f"{SETUP}/library"):
+        assert browser.open(path).all("#next")
+
+
+def test_the_wizard_says_when_a_step_can_wait(browser, plex_tv, plex, setlistfm):
+    connect_plex(browser, plex_tv)
+    page = browser.open(SETLISTFM_SETUP)
+    assert "No key yet?" in page.text
+    assert "have to wait" not in page.text
+
+    page = enter_key(browser, "refused-key", SETLISTFM_SETUP)
+    assert "No key yet?" not in page.text
+    assert "You don't have to wait" in page.text
 
 
 def test_setup_goes_on_after_a_restart(browser, tourtape, plex_tv, plex):
@@ -167,11 +257,11 @@ def test_setup_goes_on_after_a_restart(browser, tourtape, plex_tv, plex):
     assert reopened() == f"{SETUP}/library"
     browser.submit(browser.open(libraries.path), "Use this library", library="1")
     assert reopened() == SETLISTFM_SETUP
-    next_step(browser, button="Go on without a key")
+    next_step(browser)
     assert reopened() == LIDARR_SETUP
-    next_step(browser, button="Skip Lidarr")
+    next_step(browser)
     assert reopened() == SIGN_IN_STEP
-    browser.submit(browser.open("/"), "Save", method="media_server")
+    next_step(browser, browser.open("/"), method="media_server")
     assert reopened() == ARTISTS_STEP
 
 
@@ -193,9 +283,9 @@ def test_a_key_that_is_refused_at_first_holds_nobody_up(
     page = enter_key(browser, "brand-new-key", SETLISTFM_SETUP)
     assert "about a minute" in page.one(".problem").get_text()
 
-    page = next_step(browser, page, "Go on for now")
-    page = next_step(browser, page, "Skip Lidarr")
-    page = browser.submit(page, "Save", method="media_server")
+    page = next_step(browser, page)
+    page = next_step(browser, page)
+    page = next_step(browser, page, method="media_server")
     assert "isn't in use yet" in page.text
 
     setlistfm.keys.add("brand-new-key")
@@ -225,9 +315,9 @@ def test_setup_can_be_finished_while_the_services_are_down(
 
     enter_key(browser, place=SETLISTFM_SETUP)
     assert back(browser, browser.open(SETLISTFM_SETUP)).form("Next")
-    next_step(browser, button="Go on for now")
-    page = next_step(browser, button="Skip Lidarr")
-    page = browser.submit(page, "Save", method="password", password=PASSWORD, again=PASSWORD)
+    next_step(browser)
+    page = next_step(browser)
+    page = next_step(browser, page, method="password", password=PASSWORD, again=PASSWORD)
 
     assert browser.submit(page, "Finish setup").path == "/artists"
 
@@ -251,15 +341,15 @@ def test_other_pages_work_before_setup_is_finished_and_say_so(browser, plex_tv, 
 
 def test_setup_can_go_on_in_a_second_browser(browser, other_browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
-    next_step(browser, button="Go on without a key")
+    next_step(browser)
 
     assert other_browser.open(LIDARR_SETUP).path == "/sign-in"
     page = sign_in_with_plex(other_browser, plex_tv)
     assert page.path == LIDARR_SETUP
 
     # Once the first browser chooses a method, the second has to sign in with it.
-    page = next_step(other_browser, page, "Skip Lidarr")
-    browser.submit(page, "Save", method="password", password=PASSWORD, again=PASSWORD)
+    page = next_step(other_browser, page)
+    next_step(browser, page, method="password", password=PASSWORD, again=PASSWORD)
     assert other_browser.open("/").path == "/sign-in"
     assert sign_in_with_password(other_browser, PASSWORD).path == ARTISTS_STEP
 
@@ -287,7 +377,6 @@ def test_once_finished_the_wizard_leads_to_settings_and_needs_a_session(
         "/setup/next",
         "/setup/finish",
         SETLISTFM_SETUP,
-        f"{SETLISTFM_SETUP}/test",
         LIDARR_SETUP,
         SIGN_IN_STEP,
         f"{SETUP}/sign-in",
@@ -305,11 +394,58 @@ def test_once_finished_the_wizard_leads_to_settings_and_needs_a_session(
     assert page.all("nav.sidebar") and not page.all(".wizard-header")
 
 
+def test_a_page_that_stayed_open_leaves_the_wizard_once_it_is_finished(browser, plex_tv, plex):
+    """htmx would otherwise put the whole next page inside the list."""
+    connect_plex(browser, plex_tv)
+    finish_setup(browser)
+
+    answer = browser.http.get(
+        f"{browser.app.url}/setup/artists/list", headers={"HX-Request": "true"}
+    )
+
+    assert answer.headers["HX-Redirect"] == "/artists"
+    assert answer.text == ""
+
+
+@pytest.mark.parametrize("step", [SETLISTFM_SETUP, LIDARR_SETUP])
+def test_a_test_that_fails_after_setup_was_finished_elsewhere_says_so_in_settings(
+    browser, other_browser, tourtape, plex_tv, plex, setlistfm, lidarr, step
+):
+    tourtape.timeout_seconds = 30
+    tourtape.restart()
+    connect_plex(browser, plex_tv)
+    next_step(browser)
+    next_step(browser)
+    next_step(browser, method="media_server")
+    sign_in_with_plex(other_browser, plex_tv)
+    if step == SETLISTFM_SETUP:
+        service, fields = setlistfm, {"key": "refused-key"}
+    else:
+        service, fields = lidarr, {"address": lidarr.address, "key": "refused-key"}
+    page = browser.open(step)
+    service.gate.clear()
+    slow = Thread(target=next_step, args=[browser, page], kwargs=fields, daemon=True)
+    slow.start()
+    deadline = time.monotonic() + 8
+    while not service.requests:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+    other_browser.post("/setup/finish")
+    service.gate.set()
+    slow.join(8)
+
+    page = browser.pages[-1]
+    assert page.status == 422
+    assert "refused this key" in page.one(".problem").get_text()
+    assert page.one(".tabs [aria-current=page]").get_text() == "Connections"
+
+
 def test_the_plex_account_can_be_tested_in_the_step(browser, plex_tv, plex, clock):
     """Someone who goes on the next day has to show again that it works."""
     connect_plex(browser, plex_tv)
-    next_step(browser, button="Go on without a key")
-    next_step(browser, button="Skip Lidarr")
+    next_step(browser)
+    next_step(browser)
     clock.advance(days=1)
     assert browser.open(SIGN_IN_STEP).all("[name=method][disabled]")
 
@@ -319,15 +455,15 @@ def test_the_plex_account_can_be_tested_in_the_step(browser, plex_tv, plex, cloc
     page = browser.open(opened_with["forwardUrl"])
 
     assert page.path == SIGN_IN_STEP
-    assert browser.submit(page, "Save", method="media_server").path == ARTISTS_STEP
+    assert next_step(browser, page, method="media_server").path == ARTISTS_STEP
 
 
 def test_a_wrong_password_stays_in_the_step(browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
-    next_step(browser, button="Go on without a key")
-    page = next_step(browser, button="Skip Lidarr")
+    next_step(browser)
+    page = next_step(browser)
 
-    page = browser.submit(page, "Save", method="password", password="short", again="short")
+    page = next_step(browser, page, method="password", password="short", again="short")
 
     assert "at least 8 characters" in page.one(".problem").get_text()
     assert step(page) == "Step 5 of 6"
@@ -338,9 +474,9 @@ def test_the_switch_and_the_search_work_in_the_last_step(browser, tourtape, plex
         plex.add_artist(name)
     plex.add_artist("Unknown Band", mbid=None)
     connect_plex(browser, plex_tv)
-    next_step(browser, button="Go on without a key")
-    next_step(browser, button="Skip Lidarr")
-    page = browser.submit(browser.open("/"), "Save", method="media_server")
+    next_step(browser)
+    next_step(browser)
+    page = next_step(browser, browser.open("/"), method="media_server")
     assert "Can't be tracked" in page.text
 
     page = browser.submit(page, "Search", search="second")

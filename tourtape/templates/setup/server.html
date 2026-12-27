@@ -1,4 +1,5 @@
 {% extends "setup/wizard.html" if wizard else "base.html" %}
+{% set change_failed = problem and servers %}
 {% block title %}Choose your server{% endblock %}
 {% block main %}
 <div class="narrow">
@@ -32,3 +33,5 @@
   {% endif %}
 </div>
 {% endblock %}
+{# The form has its own button. This is for when that can't work now. #}
+{% block next %}{% if problem or not servers %}{{ super() }}{% endif %}{% endblock %}

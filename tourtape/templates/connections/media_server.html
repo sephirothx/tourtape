@@ -4,14 +4,19 @@
 {% if works == "media-server" %}
 <p role="status"><span class="chip good">Connected</span> {{ media_server_name }} answered just now, and the music library is there.</p>
 {% endif %}
-{% for id, value, link, text in [
-  ("media-server-account", chosen.connection.account.name, "/setup/media-server", "Sign in again"),
-  ("media-server-server", chosen.connection.server_name ~ " at " ~ chosen.connection.address, "/setup/media-server/server", "Change the server"),
-  ("media-server-library", chosen.library.name, "/setup/media-server/library", "Change the library"),
+{# To change the server or the library is a form, because it drops a change that was left halfway. #}
+{% for id, value, change, text in [
+  ("media-server-account", chosen.connection.account.name, none, "Sign in again"),
+  ("media-server-server", chosen.connection.server_name ~ " at " ~ chosen.connection.address, "server", "Change the server"),
+  ("media-server-library", chosen.library.name, "library", "Change the library"),
 ] %}
 {% call setting(settings[id]) %}
 <p>{{ value }}</p>
-<p><a class="button" href="{{ link }}">{{ text }}</a></p>
+{% if change %}
+<form method="post" action="/settings/connections/media-server/change"><input type="hidden" name="change" value="{{ change }}"><button>{{ text }}</button></form>
+{% else %}
+<p><a class="button" href="/setup/media-server">{{ text }}</a></p>
+{% endif %}
 {% endcall %}
 {% endfor %}
 <form method="post" action="/settings/connections/media-server"><button>Test {{ media_server_name }}</button></form>

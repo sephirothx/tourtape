@@ -34,6 +34,8 @@ def check_now(request: Request) -> Response:
 
 def _activity(request: Request) -> dict[str, Any]:
     checks = services(request).checks
+    key_missing = services(request).setlistfm.key() is None
+    trouble = services(request).tracking.trouble()
     with services(request).database.read() as conn:
         requests = services(request).albums.requests(conn)
     done = checks.newest_first()
@@ -47,6 +49,8 @@ def _activity(request: Request) -> dict[str, Any]:
             reverse=True,
         ),
         "tracked": len(services(request).tracking.statuses()),
+        "key_missing": key_missing,
+        "key_needed": key_missing or (trouble is not None and trouble.key_needed),
         "next_at": checks.next_at(),
         "zone": checks.time_zone,
     }

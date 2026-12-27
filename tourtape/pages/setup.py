@@ -15,9 +15,9 @@ from starlette.routing import Route
 
 from tourtape import settings, setup
 from tourtape.access import CONNECTION_DRAFT
-from tourtape.pages import render, services, takes_form
+from tourtape.pages import in_setup, render, services
 from tourtape.pages.artists import list_context, show_list
-from tourtape.security import WELCOME
+from tourtape.security import WELCOME, lead_to
 
 # Each step, and where its settings are once setup is finished.
 AFTERWARDS = {
@@ -37,7 +37,7 @@ class Wizard:
     number: int
     total: int
     back: str | None
-    can_go_on: bool
+    can_go_on: bool = False  # Without its form. Otherwise Next also submits that.
 
 
 def address(step: str) -> str:
@@ -49,11 +49,7 @@ def wizard(request: Request, step: str, back: str | None = None) -> Wizard | Non
     with services(request).database.read() as conn:
         if not setup.reached(conn):
             return None
-        can_go_on = {
-            "media-server": settings.get(conn, "media_server") is not None,
-            "sign-in": services(request).access.ways_in(conn).method is not None,
-            "artists": False,  # It has its own button.
-        }.get(step, True)
+        can_go_on = step == "media-server" and settings.get(conn, "media_server") is not None
     number = setup.STEPS.index(step)
     before = address(setup.STEPS[number - 1]) if number else WELCOME
     if step == "setlistfm":
@@ -83,7 +79,7 @@ def in_wizard(step: str, page: Callable[..., Response]) -> Callable[..., Respons
             finished, is_open = setup.reached(conn) is None, setup.is_open(conn, step)
         if is_open:
             return page(request, *form)
-        return RedirectResponse(AFTERWARDS[step] if finished else "/", 303)
+        return lead_to(request, AFTERWARDS[step] if finished else "/")
 
     return guarded
 
@@ -95,30 +91,32 @@ def home(request: Request) -> Response:
 def welcome(request: Request) -> Response:
     if not where_it_stands(request):
         return RedirectResponse("/artists", 303)
-    frame = Wizard(None, 1, len(setup.STEPS) + 1, None, can_go_on=False)
+    frame = Wizard(None, 1, len(setup.STEPS) + 1, None)
     return render(request, "setup/welcome.html", wizard=frame)
 
 
-@takes_form
-def go_on(request: Request, form: FormData) -> Response:
-    """Next, or skipping a step."""
-    step = str(form.get("step", ""))
-    if step not in setup.STEPS[:-1]:
-        return RedirectResponse("/", 303)
+def wants_next(request: Request, form: FormData) -> bool:
+    """Whether Next submitted the form of a step, and not the button that only tests."""
+    return in_setup(request) and "next" in form
 
-    def following(request: Request) -> Response:
-        frame = wizard(request, step)
-        if not frame or not frame.can_go_on:
-            return RedirectResponse(address(step), 303)
-        with services(request).database.write() as conn:
-            return RedirectResponse(address(setup.go_on(conn, step)), 303)
 
-    return in_wizard(step, following)(request)
+def go_on(request: Request, step: str) -> Response:
+    """Leads to the step after this one."""
+    with services(request).database.write() as conn:
+        return RedirectResponse(address(setup.go_on(conn, step)), 303)
+
+
+def leave_media_server(request: Request) -> Response:
+    """Goes on with the connection as it is, for example while the media server is down."""
+    frame = wizard(request, "media-server")
+    return go_on(request, "media-server") if frame and frame.can_go_on else home(request)
 
 
 def show_artists(request: Request) -> Response:
     services(request).library.read_if_old()
     frame = wizard(request, "artists")
+    if not frame:  # Setup was finished meanwhile, in another tab.
+        return RedirectResponse(AFTERWARDS["artists"], 303)
     context = list_context(request, in_setup=True)
     return render(request, "setup/artists.html", wizard=frame, **context)
 
@@ -135,7 +133,7 @@ def finish(request: Request) -> Response:
 routes = [
     Route("/", home),
     Route(WELCOME, welcome),
-    Route(f"{WELCOME}/next", go_on, methods=["POST"]),
+    Route(f"{WELCOME}/next", in_wizard("media-server", leave_media_server), methods=["POST"]),
     Route(address("artists"), in_wizard("artists", show_artists)),
     Route(f"{address('artists')}/list", in_wizard("artists", show_list)),
     Route(f"{WELCOME}/finish", in_wizard("artists", finish), methods=["POST"]),

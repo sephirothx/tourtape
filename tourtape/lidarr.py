@@ -137,6 +137,9 @@ class Lidarr:
                 conn, NEW_CONNECTION, {"address": connection.address, "key": connection.key}
             )
 
+    def discard_new_connection(self, conn: sqlite3.Connection) -> None:
+        settings.remove(conn, NEW_CONNECTION)
+
     def turn(self, conn: sqlite3.Connection, *, on: bool) -> None:
         settings.put(conn, ASKS, on)
 

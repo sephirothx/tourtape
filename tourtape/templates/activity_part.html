@@ -10,6 +10,12 @@
   {% else %}
   <p>You don't track any artists yet, so there is nothing to check. <a id="to-artists" href="/artists">Go to your artists</a></p>
   {% endif %}
+  {% if tracked and key_needed %}
+  <div class="problem" role="status">
+    <p>{% if key_missing %}Without a setlist.fm key, a check can't find new shows.{% else %}setlist.fm refuses your key, so a check can't find new shows.{% endif %}</p>
+    <a class="button" id="change-key" href="{{ settings["setlistfm-key"].path }}">{{ "Add your key" if key_missing else "Change your key" }}</a>
+  </div>
+  {% endif %}
   {% if entries %}
   <ul class="rows">
     {% for check in entries %}

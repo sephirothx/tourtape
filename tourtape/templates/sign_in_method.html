@@ -14,14 +14,14 @@
   </form>
 </div>
 {% endif %}
-<form method="post" action="{{ action }}" class="sign-in-method">
+<form method="post" action="{{ action }}" class="sign-in-method"{% if wizard %} id="step"{% endif %}>
   {% call setting(settings["sign-in"]) %}
   {{ choices(settings["sign-in"], "method", wanted, untested) }}
   <div class="passwords">
     <label class="field">
       <span>Password</span>
       <input type="password" name="password" autocomplete="new-password" aria-describedby="password-hint">
-      <span class="dim" id="password-hint">At least {{ shortest_password }} characters.{% if current in ("password", "either") %} Type it here even if you keep the one you have.{% endif %}</span>
+      <span class="dim" id="password-hint">At least {{ shortest_password }} characters.{% if current in ("password", "either") %} {{ "Leave both empty to keep it all as it is." if wizard else "Type it here even if you keep the one you have." }}{% endif %}</span>
     </label>
     <label class="field">
       <span>Password again</span>
@@ -29,6 +29,6 @@
     </label>
   </div>
   {% endcall %}
-  <button class="main">Save</button>
-  <p class="dim">Saving signs out every other browser.</p>
+  {% if not wizard %}<button class="main">Save</button>{% endif %}
+  <p class="dim">{{ "Saving a change" if wizard and current else "Saving" }} signs out every other browser.</p>
 </form>

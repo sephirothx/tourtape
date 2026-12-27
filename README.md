@@ -46,7 +46,7 @@ The first visit opens a wizard: Plex, setlist.fm key, Lidarr, sign-in, first art
 - **You can go on without a setlist.fm key or Lidarr**, for example while a new key doesn't work yet. Without a key, Tourtape finds no tours.
 - **Once your music library is chosen**, the other pages work too, and remind you that setup isn't finished.
 - **Afterwards everything is in Settings**, with a search. Saved keys and passwords can be replaced, but are never shown.
-- **A new key or Lidarr address that fails its test** is kept, so you can test it again. Until it passes, the earlier one stays in use.
+- **A new key or Lidarr address that fails its test** is kept, so you can test it again. Until it passes, the earlier one stays in use. You can also discard the new one.
 
 ## The daily check
 
@@ -138,7 +138,7 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **A part of a page that is replaced by itself:** give every link and control in it an `id`, so that it keeps the keyboard focus. What the user types belongs outside of it, and is sent along with each request (see `artists.html`).
 - **Setting:** define it in `tourtape/setting_list.py`, with other words that people may search for, and show it with the `setting` macro of `setting.html` on the tab's template in `templates/settings/`. The macro takes its label from the definition, so the search can't miss it. Show only settings that have an effect.
 - **Connection:** the wizard and Settings share its form (`templates/connections/`) and handler. The address decides which frame the answer gets (`in_setup`).
-- **Setup step:** the steps are in `tourtape/setup.py`, and their pages in `tourtape/pages/setup.py`. A migration must mark databases that are in use as finished if you change what finished means.
+- **Setup step:** the steps are in `tourtape/setup.py`, and their pages in `tourtape/pages/setup.py`. Next submits the form of the step (`id="step"`), so that nothing entered is dropped; empty fields change nothing. A migration must mark databases that are in use as finished if you change what finished means.
 - **Something that pages use**, such as a new connection: create it in `create_app` and add it to `Services`.
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.

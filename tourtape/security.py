@@ -51,6 +51,14 @@ HEADERS = {
 }
 
 
+def lead_to(request: Request, address: str) -> Response:
+    """Leads to another page, also from a request for only a part of one."""
+    if "hx-request" in request.headers:
+        # A plain redirect would put the whole page inside the part that was asked for.
+        return Response(status_code=401, headers={"HX-Redirect": address})
+    return RedirectResponse(address, 303)
+
+
 class Protection:
     """Refuses unknown host names, changes that another site asks for, and visitors without a
     session. Also adds the security headers.
@@ -134,10 +142,7 @@ class Protection:
             return None
         else:
             start = SIGN_IN
-        if "hx-request" in request.headers:
-            # A plain redirect would put the whole page inside the part that was asked for.
-            return Response(status_code=401, headers={"HX-Redirect": start})
-        return RedirectResponse(start, 303)
+        return lead_to(request, start)
 
     def _session(self, request: Request) -> Session | None:
         for key, _ in cookies.keys(request, SESSION_COOKIE):

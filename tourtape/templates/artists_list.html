@@ -9,7 +9,7 @@
     {% if problem.sign_in_needed %}
     <a class="button" id="sign-in-again" href="/setup/media-server">Sign in again</a>
     {% else %}
-    <p>Tourtape keeps trying. <a id="change-connection" href="/setup/media-server/server">Change the connection</a></p>
+    <p>Tourtape keeps trying. <a id="change-connection" href="{{ "/setup/media-server/server" if in_setup else settings["media-server-server"].path }}">Change the connection</a></p>
     {% endif %}
   </div>
   {% elif not was_read %}
@@ -21,7 +21,7 @@
   <div class="notice">
     {% if key_untested %}
     <p>The setlist.fm key that you entered isn't in use yet, because it didn't pass its test. Without a key, Tourtape can't find the tours of the artists you track.</p>
-    <form method="post" action="{{ "/setup/setlistfm" if in_setup else "/settings/connections/setlistfm" }}/test"><button id="test-key">Test the key again</button></form>
+    <form method="post" action="{{ "/setup/setlistfm" if in_setup else "/settings/connections/setlistfm" }}"><button id="test-key">Test the key again</button></form>
     {% else %}
     <p>Tourtape needs a setlist.fm key to find the tours of the artists you track.</p>
     <a class="button" id="add-key" href="{{ "/setup/setlistfm" if in_setup else settings["setlistfm-key"].path }}">Add your key</a>

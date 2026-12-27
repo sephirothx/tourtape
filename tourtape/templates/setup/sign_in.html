@@ -1,4 +1,5 @@
 {% extends "setup/wizard.html" if wizard else "base.html" %}
+{% set change_failed = true %}
 {% block title %}Connect your media server{% endblock %}
 {% block main %}
 <div class="narrow">
@@ -19,3 +20,4 @@
   </form>
 </div>
 {% endblock %}
+{% block next %}{% if problem or sign_in_url %}{{ super() }}{% endif %}{% endblock %}

@@ -1,10 +1,13 @@
 {% extends "setup/wizard.html" %}
 {% block title %}Your setlist.fm key{% endblock %}
-{% set skips = None if setlistfm.connected else "Go on for now" if setlistfm.untested else "Go on without a key" %}
 {% block main %}
 <h1>Your setlist.fm key</h1>
 {% with action = "/setup/setlistfm" %}{% include "connections/setlistfm.html" %}{% endwith %}
-{% if not setlistfm.connected %}
+{% if setlistfm.untested and not setlistfm.connected %}
 <p class="dim">You don't have to wait for it: go on, and test the key again at the last step or in Settings. Until it works, Tourtape finds no tours.</p>
+{% elif not setlistfm.connected %}
+<p class="dim">No key yet? Leave this empty and press Next. You can add one in Settings. Until then, Tourtape finds no tours.</p>
 {% endif %}
 {% endblock %}
+{# Next submits the form, so that nothing entered is lost. An empty field changes nothing. #}
+{% block next %}<button class="main" id="next" form="step" name="next" value="yes" formnovalidate>Next</button>{% endblock %}

@@ -83,7 +83,8 @@ def back_to_tab(_: Request) -> Response:
 
 routes = [
     Route(CONNECTIONS, show),
-    *(Route(f"{CONNECTIONS}/{form}", back_to_tab) for form in ("media-server", "setlistfm")),
-    Route(f"{CONNECTIONS}/setlistfm/test", back_to_tab),
-    Route(f"{CONNECTIONS}/lidarr", back_to_tab),
+    *(
+        Route(f"{CONNECTIONS}/{form}", back_to_tab)
+        for form in ("media-server", "setlistfm", "lidarr")
+    ),
 ]

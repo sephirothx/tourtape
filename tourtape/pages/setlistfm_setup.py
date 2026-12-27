@@ -8,7 +8,7 @@ from starlette.routing import Route
 from tourtape.access import Refused
 from tourtape.pages import in_setup, render, services, takes_form
 from tourtape.pages.connections import CONNECTIONS, connections_page, setlistfm_context, works
-from tourtape.pages.setup import address, in_wizard, wizard
+from tourtape.pages.setup import address, go_on, in_wizard, wants_next, wizard
 from tourtape.setlistfm import KeyRefused, SetlistFmError
 
 STEP = address("setlistfm")
@@ -20,21 +20,17 @@ def show(request: Request) -> Response:
 
 
 def save_key(request: Request, form: FormData) -> Response:
+    """Tests the key and puts it in use if it works. Without one, tests the saved key again."""
+    setlistfm = services(request).setlistfm
+    onward = wants_next(request, form)
+    if "discard" in form:
+        return _discard_new_key(request)
     key = str(form.get("key", "")).strip()
+    if not key and onward:
+        return go_on(request, "setlistfm")
+    key = key or setlistfm.new_key() or setlistfm.key() or ""
     if not key or not all("!" <= character <= "~" for character in key):
         return _page(request, "That doesn't look like a key. Copy the whole key and try again.")
-    return _test_and_save(request, key)
-
-
-def test_again(request: Request) -> Response:
-    """The key that was put aside, or else the one in use."""
-    setlistfm = services(request).setlistfm
-    key = setlistfm.new_key() or setlistfm.key()
-    return _test_and_save(request, key) if key else _done(request)
-
-
-def _test_and_save(request: Request, key: str) -> Response:
-    setlistfm = services(request).setlistfm
     problem = None
     in_use = key == setlistfm.key()
     try:
@@ -56,7 +52,17 @@ def _test_and_save(request: Request, key: str) -> Response:
     if problem:
         return _page(request, problem)
     services(request).tracking.go_on()
-    return _done(request)
+    return go_on(request, "setlistfm") if onward else _done(request)
+
+
+def _discard_new_key(request: Request) -> Response:
+    try:
+        with services(request).database.write() as conn:
+            services(request).access.confirm(conn, request.state.session)
+            services(request).setlistfm.discard_new_key(conn)
+    except Refused:
+        pass  # What comes next leads to the sign-in page.
+    return RedirectResponse(STEP if in_setup(request) else f"{CONNECTIONS}#setlistfm", 303)
 
 
 def _done(request: Request) -> Response:
@@ -64,13 +70,14 @@ def _done(request: Request) -> Response:
 
 
 def _page(request: Request, problem: str | None = None) -> Response:
-    if not in_setup(request):
+    frame = wizard(request, "setlistfm") if in_setup(request) else None
+    if not frame:  # Or setup was finished during the test, in another tab.
         return connections_page(request, setlistfm_problem=problem)
     return render(
         request,
         "setup/setlistfm.html",
         422 if problem else 200,
-        wizard=wizard(request, "setlistfm"),
+        wizard=frame,
         setlistfm=setlistfm_context(request, problem),
     )
 
@@ -78,7 +85,5 @@ def _page(request: Request, problem: str | None = None) -> Response:
 routes = [
     Route(STEP, in_wizard("setlistfm", show)),
     Route(STEP, takes_form(in_wizard("setlistfm", save_key)), methods=["POST"]),
-    Route(f"{STEP}/test", in_wizard("setlistfm", test_again), methods=["POST"]),
     Route(FORM, takes_form(save_key), methods=["POST"]),
-    Route(f"{FORM}/test", test_again, methods=["POST"]),
 ]

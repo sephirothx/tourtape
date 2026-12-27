@@ -269,10 +269,24 @@ def _connection(request: Request) -> Connection | None:
     return chosen and chosen.connection
 
 
-# Testing the connection in use, from Settings
+# From Settings
+
+
+@takes_form
+def change(request: Request, form: FormData) -> Response:
+    """Starts from the connection in use, and not from a change that was left halfway, which
+    may be of another account."""
+    try:
+        with services(request).database.write() as conn:
+            services(request).access.confirm(conn, request.state.session)
+            settings.remove(conn, DRAFT)
+    except Refused:
+        return RedirectResponse(START, 303)
+    return RedirectResponse(LIBRARY if form.get("change") == "library" else SERVER, 303)
 
 
 def test(request: Request) -> Response:
+    """Tests the connection in use."""
     chosen = services(request).library.chosen()
     if not chosen:
         return RedirectResponse(START, 303)
@@ -303,4 +317,5 @@ routes = [
     Route(LIBRARY, show_libraries),
     Route(LIBRARY, choose_library, methods=["POST"]),
     Route(f"{CONNECTIONS}/media-server", test, methods=["POST"]),
+    Route(f"{CONNECTIONS}/media-server/change", change, methods=["POST"]),
 ]

@@ -11,7 +11,7 @@ from tourtape.media_server import MediaServerError, SignInExpired
 from tourtape.media_server_sign_in import MediaServerSignIn, Started
 from tourtape.pages import in_setup, keep_session, render, services, takes_form
 from tourtape.pages.settings import render_tab
-from tourtape.pages.setup import address, in_wizard, wizard
+from tourtape.pages.setup import address, go_on, in_wizard, wizard
 from tourtape.security import SESSION_COOKIE, SIGN_IN
 
 MEDIA_SERVER = f"{SIGN_IN}/media-server"
@@ -178,15 +178,16 @@ def choose_method(request: Request, form: FormData) -> Response:
     except ValueError:
         return _method_page(request, "Choose a way to sign in first.", 422)
     passwords = [str(form.get(name, "")) for name in ("password", "again")]
+    if in_setup(request) and method == access.ways_in().method and not any(passwords):
+        return go_on(request, "sign-in")  # It stays as it is.
     try:
         key = access.choose(request.state.session, method, *passwords)
     except Refused as error:
         return _method_page(request, str(error), 422, wanted=method)
-    following = f"{METHOD}?saved"
     if in_setup(request):
-        with services(request).database.write() as conn:
-            following = address(setup.go_on(conn, "sign-in"))
-    response = RedirectResponse(following, 303)
+        response = go_on(request, "sign-in")
+    else:
+        response = RedirectResponse(f"{METHOD}?saved", 303)
     keep_session(response, key, https=cookies.came_over_https(request))
     return response
 
@@ -215,8 +216,8 @@ def _method_page(
         "shortest_password": SHORTEST_PASSWORD,
         "sign_in_url": started and started.url,
     }
-    if in_step or in_setup(request):
-        frame = wizard(request, "sign-in")
+    frame = wizard(request, "sign-in") if in_step or in_setup(request) else None
+    if frame:
         return render(request, "setup/method.html", status, wizard=frame, action=STEP, **context)
     return render_tab(request, "security", status=status, action=METHOD, **context)
 

@@ -9,7 +9,7 @@ from tourtape.access import Refused
 from tourtape.lidarr import Connection, LidarrError, tidy_address
 from tourtape.pages import in_setup, render, services, takes_form
 from tourtape.pages.connections import CONNECTIONS, connections_page, lidarr_context, works
-from tourtape.pages.setup import address, in_wizard, wizard
+from tourtape.pages.setup import address, go_on, in_wizard, wants_next, wizard
 
 STEP = address("lidarr")
 FORM = f"{CONNECTIONS}/lidarr"
@@ -22,7 +22,12 @@ def show(request: Request) -> Response:
 def connect(request: Request, form: FormData) -> Response:
     """Tests the connection, and puts it in use if it works."""
     lidarr, albums = services(request).lidarr, services(request).albums
+    if "discard" in form:
+        return _discard_new_connection(request)
+    onward = wants_next(request, form)
     typed, key = str(form.get("address", "")), str(form.get("key", "")).strip()
+    if onward and not key and typed.strip() in ("", lidarr_context(request)["address"]):
+        return go_on(request, "lidarr")  # Nothing new was entered.
     try:
         tidy = tidy_address(typed)
     except LidarrError as error:
@@ -56,7 +61,17 @@ def connect(request: Request, form: FormData) -> Response:
     if problem:
         return _page(request, problem, typed)
     albums.go_on()
-    return _done(request)
+    return go_on(request, "lidarr") if onward else _done(request)
+
+
+def _discard_new_connection(request: Request) -> Response:
+    try:
+        with services(request).database.write() as conn:
+            services(request).access.confirm(conn, request.state.session)
+            services(request).lidarr.discard_new_connection(conn)
+    except Refused:
+        pass  # What comes next leads to the sign-in page.
+    return RedirectResponse(STEP if in_setup(request) else f"{CONNECTIONS}#lidarr", 303)
 
 
 def _done(request: Request) -> Response:
@@ -64,13 +79,14 @@ def _done(request: Request) -> Response:
 
 
 def _page(request: Request, problem: str | None = None, typed: str | None = None) -> Response:
-    if not in_setup(request):
+    frame = wizard(request, "lidarr") if in_setup(request) else None
+    if not frame:  # Or setup was finished during the test, in another tab.
         return connections_page(request, lidarr_problem=problem, lidarr_typed=typed)
     return render(
         request,
         "setup/lidarr.html",
         422 if problem else 200,
-        wizard=wizard(request, "lidarr"),
+        wizard=frame,
         lidarr=lidarr_context(request, problem, typed),
     )
 

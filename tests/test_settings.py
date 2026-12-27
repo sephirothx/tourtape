@@ -11,6 +11,7 @@ from tests.steps import (
     connect_plex,
     enter_key,
     finish_setup,
+    sign_in_to_plex,
 )
 
 TABS = ["Connections", "Playlists", "Missing songs", "Schedule", "Security"]
@@ -170,6 +171,44 @@ def test_a_lidarr_connection_that_fails_leaves_the_earlier_one_in_use(
     page = browser.submit(browser.open(CONNECTIONS), "Test and save Lidarr")
     assert "stays in use" not in page.text
     assert page.one("[name=address]")["value"] == other_lidarr.address
+
+
+def test_a_new_lidarr_connection_that_failed_can_be_discarded(browser, lidarr, other_lidarr):
+    connect_lidarr(browser, lidarr)
+    page = connect_lidarr(browser, lidarr, key="refused-key")
+    assert "Connected" in page.one("#lidarr").get_text()
+
+    page = browser.submit(page, "Discard the new connection")
+    assert page.path == CONNECTIONS
+    assert "in use yet" not in page.text
+    assert page.one("[name=address]")["value"] == lidarr.address
+    page = browser.submit(page, "Test and save Lidarr")
+    assert "accepted the address and the key just now" in page.text
+
+    other_lidarr.outage = "down"
+    connect_lidarr(browser, other_lidarr)
+    page = browser.submit(browser.open(CONNECTIONS), "Discard the new connection")
+    assert page.one("[name=address]")["value"] == lidarr.address
+
+
+@pytest.mark.parametrize("change", ["Change the server", "Change the library"])
+def test_a_change_starts_from_the_connected_account(browser, plex_tv, plex, change):
+    """Even after someone began to connect another account and left it at that."""
+    plex_tv.accounts["a-guests-token"] = {"id": 1000009, "title": "Sample Guest"}
+    page = sign_in_to_plex(browser, plex_tv, "a-guests-token")
+    assert "Sample Guest" in page.text
+    browser.submit(page, "Connect", server="sample-machine-1")
+    page = browser.open(CONNECTIONS)
+    assert "Sample User" in media_server_part(page)
+
+    page = browser.submit(page, change)
+
+    assert "another Plex account" not in page.text
+    assert "Sample Guest" not in page.text
+    if change == "Change the server":
+        page = browser.submit(page, "Connect", server="sample-machine-1")
+    page = browser.submit(page, "Use this library", library="1")
+    assert "Sample User" in media_server_part(page)
 
 
 # The other tabs

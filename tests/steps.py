@@ -201,13 +201,14 @@ def connect_lidarr(
     return browser.submit(page, "Test and save Lidarr", address=address, key=key)
 
 
-def next_step(browser: Browser, page: Page | None = None, button: str = "Next") -> Page:
-    return browser.submit(page or browser.open("/"), button)
+def next_step(browser: Browser, page: Page | None = None, **fields: str) -> Page:
+    """Presses Next on a step of the wizard, which also saves what was entered."""
+    return browser.submit(page or browser.open("/"), "Next", **fields)
 
 
 def finish_setup(browser: Browser, method: str = "media_server", password: str = "") -> Page:
     """Goes through what is left of the wizard after the media server, and skips the rest."""
-    lidarr = next_step(browser, browser.open(SETLISTFM_SETUP), "Go on without a key")
-    sign_in = next_step(browser, lidarr, "Skip Lidarr")
-    artists = browser.submit(sign_in, "Save", method=method, password=password, again=password)
+    lidarr = next_step(browser, browser.open(SETLISTFM_SETUP))
+    sign_in = next_step(browser, lidarr)
+    artists = next_step(browser, sign_in, method=method, password=password, again=password)
     return browser.submit(artists, "Finish setup")

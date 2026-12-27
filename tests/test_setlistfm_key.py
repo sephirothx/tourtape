@@ -58,7 +58,7 @@ def test_a_new_key_that_is_refused_can_be_tested_again_without_typing_it(
     setlistfm.keys.add("brand-new-key")
     clock.advance(minutes=1)
     tourtape.restart()
-    page = browser.submit(browser.open(place), "Test again")
+    page = browser.submit(browser.open(place), "Test and save the key")
     assert "Connected" in key_part(page)
     assert page.all(".problem") == []
 
@@ -180,19 +180,45 @@ def test_a_key_is_not_saved_if_the_session_ended_during_its_test(
     assert other_browser.pages[-1].path == "/sign-in"
     page = browser.open(SETLISTFM_SETUP)
     assert "Connected" not in key_part(page)
-    assert "Test again" not in page.text
+    assert "isn't in use yet" not in page.text
 
 
 def test_the_saved_key_can_be_tested_without_typing_it(browser, plex_tv, plex, setlistfm, clock):
     enter_key(browser)
     clock.advance(seconds=5)
-    page = browser.submit(browser.open(CONNECTIONS), "Test the saved key")
+    page = browser.submit(browser.open(CONNECTIONS), "Test and save the key")
     assert "accepted your key just now" in key_part(page)
 
     setlistfm.keys.clear()
     clock.advance(seconds=5)
-    page = browser.submit(page, "Test the saved key")
+    page = browser.submit(page, "Test and save the key")
     assert "refused this key" in page.one("#setlistfm .problem").get_text()
 
     # It stays the key in use, for when setlist.fm accepts it again.
-    assert "Test again" not in browser.open(CONNECTIONS).text
+    assert "isn't in use yet" not in browser.open(CONNECTIONS).text
+
+
+def test_reloading_after_a_failed_test_shows_the_form_again(browser, setlistfm, clock, place):
+    enter_key(browser, "brand-new-key", place)
+    clock.advance(seconds=5)
+    page = browser.submit(browser.open(place), "Test and save the key")
+    assert page.status == 422
+
+    page = browser.open(page.path)
+    assert (page.status, page.path) == (200, place)
+
+
+def test_a_new_key_that_failed_can_be_discarded(browser, setlistfm, clock, place):
+    enter_key(browser, place=place)
+    clock.advance(seconds=5)
+    page = enter_key(browser, "mistyped-key", place)
+    assert "Connected" in key_part(page)  # The earlier one is still there.
+
+    page = browser.submit(page, "Discard the new key")
+
+    assert page.path == place
+    assert "isn't in use yet" not in key_part(page)
+    assert "Connected" in key_part(page)
+    clock.advance(seconds=5)
+    page = browser.submit(page, "Test and save the key")
+    assert "Connected" in key_part(page)
