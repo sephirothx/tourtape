@@ -137,7 +137,7 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .choice input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
 .field { display: grid; gap: 6px; width: 100%; font-weight: 600; }
 .field .dim { font-weight: 400; }
-.field input, .setting-control > input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--text); font: inherit; font-weight: 400; }
+.field input, .setting-control > input, .setting-control > select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--text); font: inherit; font-weight: 400; }
 
 ::placeholder { color: var(--dim); opacity: 1; }
 
@@ -148,6 +148,11 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .setting:target { background: var(--card); box-shadow: 0 0 0 8px var(--card), 0 0 0 10px var(--accent); border-radius: 1px; }
 .setting-name { font-weight: 600; }
 .setting-name .dim { font-weight: 400; }
+.setting-rows { width: 100%; }
+/* The arrow is drawn here, because the browser's own one leaves no say over the height. */
+.setting-control > select { padding-right: 36px; appearance: none; background: linear-gradient(45deg, transparent 50%, var(--dim) 50%) right 18px center / 6px 6px no-repeat, linear-gradient(-45deg, transparent 50%, var(--dim) 50%) right 12px center / 6px 6px no-repeat, var(--page); text-overflow: ellipsis; cursor: pointer; }
+.setting-control > select option { background: var(--page); color: var(--text); }
+@media (forced-colors: active) { .setting-control > select { appearance: auto; } }
 .setting-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
 
 .problem, .notice, .unfinished { display: grid; gap: 8px; justify-items: start; padding: 14px 16px; border: 1px solid var(--warning); border-radius: 8px; background: var(--card); overflow-wrap: anywhere; }

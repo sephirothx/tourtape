@@ -56,6 +56,8 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
                 continue
             setting = control.find_parent(class_="setting")
             assert setting, f"{control} isn't part of a setting"
+            if control.name == "select":
+                assert setting.select_one(f"label[for='{control['id']}']")
         for setting in page.all(".setting"):
             is_theme = setting["id"] == "setting-theme"
             address = f"{CONNECTIONS if is_theme else tab['href']}#{setting['id']}"
@@ -63,10 +65,11 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
             names = [setting.select_one(".setting-name").find(["label", "p"])]
             names += setting.select(".field > span:first-child, button[name]")
             names += [choice.find(string=True) for choice in setting.select(".choice > span")]
+            names += setting.select("option")
             for name in names:
                 assert address in found(browser, name.get_text(strip=True)), name
 
-    assert len(seen) == 12
+    assert len(seen) == 16
 
 
 @pytest.mark.parametrize(
@@ -86,6 +89,11 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
         ("change password", "sign-in"),
         ("grid", "artists-view"),
         ("song table", "tour-view"),
+        ("rarities", "other-songs"),
+        ("typical set", "other-songs"),
+        ("original artist", "covers"),
+        ("remaster", "version"),
+        ("rename playlist", "playlist-name"),
     ],
 )
 def test_a_setting_is_found_by_other_words(browser, search, setting):

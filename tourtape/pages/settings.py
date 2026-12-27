@@ -12,11 +12,12 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import look
+from tourtape import look, playlist_choices
 from tourtape.pages import SidebarEntry, render, services, takes_form
 from tourtape.setting_list import TABS, find, settings_for
 
 SETTINGS = "/settings"
+PLAYLISTS = f"{SETTINGS}/playlists"
 LOOK = f"{SETTINGS}/look"
 MISSING_SONGS = f"{SETTINGS}/missing-songs"
 SCHEDULE = f"{SETTINGS}/schedule"
@@ -50,7 +51,35 @@ def search(request: Request) -> Response:
 
 
 def show_playlists(request: Request) -> Response:
-    return render_tab(request, "playlists")
+    with services(request).database.read() as conn:
+        chosen, name = playlist_choices.chosen(conn), playlist_choices.name(conn)
+    saved = "saved" in request.query_params
+    return _playlists_tab(request, chosen=chosen, name=name, saved=saved)
+
+
+def _playlists_tab(request: Request, **context: Any) -> Response:
+    longest_name = playlist_choices.LONGEST_NAME
+    return render_tab(request, "playlists", longest_name=longest_name, **context)
+
+
+@takes_form
+def choose_playlists(request: Request, form: FormData) -> Response:
+    """Saves everything or, if the name doesn't work, nothing."""
+    library, playlists = services(request).library, services(request).playlists
+    with services(request).database.write() as conn:
+        name = str(form.get(playlist_choices.NAME, playlist_choices.name(conn)))
+        problem = playlist_choices.problem_with(name)
+        if not problem:
+            playlist_choices.choose_name(conn, name)
+            if playlist_choices.choose(conn, form):
+                library.ask(conn)
+                playlists.ask(conn)
+        chosen = playlist_choices.chosen(conn)
+    if problem:
+        entered = {id: str(form.get(id, value)) for id, value in chosen.items()}
+        return _playlists_tab(request, status=422, problem=problem, chosen=entered, name=name)
+    playlists.go_on()
+    return RedirectResponse(f"{PLAYLISTS}?saved", 303)
 
 
 @takes_form
@@ -119,7 +148,8 @@ def choose_time(request: Request, form: FormData) -> Response:
 routes = [
     Route(SETTINGS, show),
     Route(f"{SETTINGS}/search", search),
-    Route(f"{SETTINGS}/playlists", show_playlists),
+    Route(PLAYLISTS, show_playlists),
+    Route(PLAYLISTS, choose_playlists, methods=["POST"]),
     Route(LOOK, choose_look, methods=["POST"]),
     Route(MISSING_SONGS, show_missing_songs),
     Route(MISSING_SONGS, choose_mode, methods=["POST"]),
