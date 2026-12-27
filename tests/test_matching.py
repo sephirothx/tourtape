@@ -126,6 +126,8 @@ def test_a_song_with_only_a_similar_title_is_missing(play_titles):
         ("!!!", "..."),
         ("(Untitled)", "(Unnamed)"),
         ("[Demo]", "(Live)"),
+        ("Loud", "!!! (Loud)"),
+        ("Rehearsal", "??? (Rehearsal)"),
         ("かき", "がき"),
         ("Мой", "Мои"),
         ("เสือ", "เสื่อ"),

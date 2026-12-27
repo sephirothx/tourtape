@@ -123,7 +123,10 @@ class Title:
         plain = GUESTS.sub(" ", PART.sub(r"part\1 ", plain))
         # Bracketed parts that may be left out: with them, without them, and they alone.
         full, short, extras, end = "", "", set(), 0
-        if _words(BRACKETED.sub(" ", plain)):  # Otherwise the brackets hold the title itself.
+        outside_all = BRACKETED.sub("", plain).strip()
+        if outside_all and not _words(outside_all):
+            plain = ""  # Only signs, as in "!!! (Live)". The rest alone isn't the title.
+        elif outside_all:  # Otherwise the brackets hold the title itself.
             for found in BRACKETED.finditer(plain):
                 outside, inside = plain[end : found.start()], found[1]
                 kept, may_go = self._judge(inside, plain[: found.start()], plain[found.end() :])
