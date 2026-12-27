@@ -56,14 +56,17 @@ class Show:
         return row
 
 
-def song(name: str, *, tape: bool = False, cover: str | None = None) -> dict:
-    """A song as setlist.fm gives it. What doesn't apply is left out, never false."""
+def song(name: str, *, tape: bool = False, cover: str | None = None, by_name: bool = False) -> dict:
+    """A song as setlist.fm gives it. What doesn't apply is left out, never false. `by_name` if
+    it doesn't say which MusicBrainz ID the original artist has."""
     row: dict = {"name": name}
     if tape:
         row["tape"] = True
     if cover:
         mbid = str(uuid5(NAMESPACE_DNS, cover))
         row["cover"] = {"mbid": mbid, "name": cover, "sortName": cover, "disambiguation": ""}
+        if by_name:
+            del row["cover"]["mbid"]
     return row
 
 

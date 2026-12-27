@@ -1,5 +1,6 @@
 """Medleys, solos and jams: what counts as a song of a tour."""
 
+import contextlib
 import sqlite3
 
 import pytest
@@ -153,6 +154,15 @@ def test_solos_and_jams_are_left_out(build, plex, setlistfm, band):
         "Drum Solo [Neil Sample]",
         "Drum Solo!",
         "Keytar Solo",
+        "The Edge Guitar Solo",
+        "Drum Solo Blues",
+        "Drum Solo by the River",
+        "Drum Solo - A Song About Nothing at All",
+        "This Is Not a Drum Solo",
+        "Old Whale with Drum Solo",
+        "Old Whale (Drum Solo)",
+        "Old Whale [Drum] (Solo)",
+        "Old Whale / The Edge Guitar Solo / Drum Solo",
         "Jam",
         "Jam 2",
         "Band Jam",
@@ -160,12 +170,14 @@ def test_solos_and_jams_are_left_out(build, plex, setlistfm, band):
         "Improvisation",
         "Improv",
     ]
-    setlistfm.add_show(band, "2026-06-01", ["Opener", *not_songs, "Closer"])
+    setlistfm.add_show(
+        band, "2026-06-01", ["Opener", *not_songs, "Closer", song("Bass Solo Blues", cover="X")]
+    )
 
     page = build()
 
-    assert marks(page) == {"Opener": "Missing", "Closer": "Missing"}
-    assert "0 of 2 songs" in page.text
+    assert marks(page) == {"Opener": "Missing", "Old Whale": "Missing", "Closer": "Missing"}
+    assert "0 of 3 songs" in page.text
 
 
 def test_songs_that_only_contain_such_a_word_are_kept(build, setlistfm, band):
@@ -184,17 +196,13 @@ def test_songs_that_only_contain_such_a_word_are_kept(build, setlistfm, band):
         "Improvisation on a Theme",
         "Drums",
         "Guitar Man",
-        "Drum Solo Blues",
-        "Drum Solo by the River",
-        "Drum Solo - A Song About Nothing at All",
-        "Drum Solo (Once) Old Whale (Twice)",
-        "This Is Not a Drum Solo",
-        "Old Whale with Drum Solo",
         "Neil Guitar Jam",
         "Solo Jam",
         "Jam!",
-        "Old Whale (Drum Solo)",
         "Solo Piano",
+        "Drums for a Solo",
+        "Conundrum Solo",
+        "Guitar Soloist",
     ]
     setlistfm.add_show(
         band, "2026-06-01", [*songs, song("Jam", cover="Pop Star"), "Slow / Jam Tonight"]
@@ -222,7 +230,8 @@ def test_an_odd_long_title_does_not_hold_up_the_reading(build, setlistfm, band):
     odd += ["jam and drum solo " * 40 + "x"]
     setlistfm.add_show(band, "2026-06-01", odd)
 
-    assert len(played(build(), "main")) == len(odd)
+    # Those with a drum solo aren't songs.
+    assert played(build(), "main") == [title.strip() for title in odd[:2]]
 
 
 def test_the_typical_set_is_as_long_as_a_show_without_its_solos(build, setlistfm, band):
@@ -272,6 +281,20 @@ def test_a_solo_that_the_library_has_is_a_song(browser, build, plex, setlistfm, 
     built_page(browser, band)
     assert marks(page) == {"One": "In your library", "Drum Solo": "In your library"}
     assert plex.playlists[0].songs == ["One", "Drum Solo"]
+
+
+def test_a_title_with_a_solo_is_matched_only_exactly(browser, build, plex, setlistfm, band):
+    title = "The Edge Guitar Solo"
+    plex.add_track(band, "One")
+    plex.add_track(band, title.upper(), album="Studio")
+    setlistfm.add_show(band, "2026-06-01", ["One", title])
+    assert marks(build()) == {"One": "In your library"}
+    assert "Edge" not in browser.open("/missing").text
+
+    plex.add_track(band, title, album="On Stage", subformats=("Live",))
+    until_played(browser, rebuild(browser, band), ["One", title])
+
+    assert albums(built_page(browser, band)) == {"One": "Sample Album", title: "On Stage"}
 
 
 def test_a_solo_follows_the_library(browser, build, plex, setlistfm, band):
@@ -388,6 +411,45 @@ def test_a_tour_from_before_these_rules_is_worked_out_again(
     tourtape.start()
 
     until_played(browser, browser.open(page.path), ["One", "Two"])
+
+
+def test_a_tour_from_before_solos_were_told_by_a_part_of_the_title_changes_by_itself(
+    browser, tourtape, build, plex, setlistfm, band
+):
+    tune = song("Tune", cover="The Original", by_name=True)
+    setlistfm.add_show(band, "2026-06-01", ["One", "The Edge Guitar Solo", "Held Bass Solo", tune])
+    for title in ("One", "Held Bass Solo"):
+        plex.add_track(band, title)
+    plex.add_track(plex.add_artist("The Original"), "Tune")
+    page = until_played(browser, build(), ["One", "Held Bass Solo", "Tune"])
+    built_page(browser, band)
+    [playlist] = plex.playlists
+    held = next(track for _, track in playlist.items if track.title == "Held Bass Solo")
+    # The data folder of the version before, for which both were songs. It didn't look for names.
+    tourtape.stop()
+    with contextlib.closing(sqlite3.connect(tourtape.data_dir / "tourtape.db")) as database:
+        database.executescript(f"""
+            DROP TABLE original_artists;
+            DELETE FROM migrations WHERE name = '032-original-artists';
+            DELETE FROM solos;
+            INSERT INTO tour_songs SELECT id, 99, 'The Edge Guitar Solo', NULL, NULL, 1, 0.4, 0, 1
+                FROM tours;
+            INSERT INTO matches (tour_id, title, original_artist, original_artist_mbid)
+                SELECT id, 'The Edge Guitar Solo', '', '' FROM tours;
+            UPDATE matches SET track_id = NULL, by_original_artist = 0 WHERE title = 'Tune';
+            UPDATE matches SET track_id = '{held.key}' WHERE title = 'Held Bass Solo';
+        """)
+    playlist.items = [item for item in playlist.items if item[1].title != "Tune"]
+    asked = len(plex.requests)
+
+    tourtape.start()
+
+    until_played(browser, page, ["One", "Held Bass Solo", "Tune"])
+    assert set(marks(built_page(browser, band)).values()) == {"In your library"}
+    assert playlist.songs == ["One", "Held Bass Solo", "Tune"]
+    assert "Edge" not in browser.open("/missing").text
+    # What was in the playlist stayed there meanwhile.
+    assert not [r for r in plex.requests[asked:] if r.method == "DELETE"]
 
 
 def until_played(browser, page, songs):

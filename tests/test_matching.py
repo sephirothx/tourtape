@@ -434,15 +434,3 @@ def test_a_cover_uses_the_original_artists_recording_if_there_is_no_own_one(
         assert albums(page) == {"Tune": "Original Album", "Other Tune": "On Stage"}
         rows = page.all(".sheet li, .song-table tbody tr")
         assert ["Recording by The Original" in row.get_text() for row in rows] == [True, False]
-
-
-def test_a_name_alone_does_not_tell_who_the_original_artist_is(play, plex, band):
-    tune, nameless = song("Tune", cover="The Original"), song("Nameless", cover="The Original")
-    del nameless["cover"]["mbid"]
-    namesake = plex.add_artist("The Original")
-    plex.add_track(namesake, "Tune")
-    plex.add_track(namesake, "Nameless")
-
-    page = play(tune, nameless)
-
-    assert marks(page) == {"Tune": "Missing", "Nameless": "Missing"}

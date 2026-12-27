@@ -13,6 +13,7 @@
         {{ mark(playlist.in_library.get(song.id)) }}
         {% if song.original_artist %}<span class="under dim">Original by {{ song.original_artist }}</span>{% endif %}
         {% if recording %}<span class="under dim narrow-only">{{ source(song, recording) }}</span>{% endif %}
+        {{ choice(song) }}
       </td>
       <td class="wide source">{{ source(song, recording) }}</td>
       <td class="played">{{ share_bar(song, tour) }}</td>
