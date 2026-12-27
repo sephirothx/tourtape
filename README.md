@@ -166,7 +166,7 @@ htmx 2.0.11 is included in `tourtape/static/` under its Zero-Clause BSD licence.
 So are two fonts, both from [google/fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317) at commit `d50d12f162ef`. They were only converted to WOFF2, with [fontTools](https://pypi.org/project/fonttools/), so they have all their characters. What they lack comes from the device's own fonts.
 
 - **Figtree** 2.002, for all text: `ofl/figtree/Figtree[wght].ttf`, under the SIL Open Font License 1.1. It has the letters of most European languages in Latin script.
-- **Permanent Marker** 1.001, for the setlist sheet: `apache/permanentmarker/PermanentMarker-Regular.ttf`, under the Apache License 2.0. It has few letters beyond those of Western Europe: "ř" or "ł" looks different from the rest of a title.
+- **Permanent Marker** 1.001, for the setlist sheet: `apache/permanentmarker/PermanentMarker-Regular.ttf`, under the Apache License 2.0. It has few letters beyond those of Western Europe: "ř" or "ě" looks different from the rest of a title.
 
 ## The image
 
