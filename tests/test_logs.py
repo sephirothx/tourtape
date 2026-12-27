@@ -32,7 +32,7 @@ def band(plex, setlistfm):
 
 
 @pytest.fixture
-def followed(browser, plex_tv, band):
+def tracked(browser, plex_tv, band):
     connect_plex(browser, plex_tv)
     enter_key(browser, KEY)
     track(browser, band)
@@ -53,7 +53,7 @@ def assert_hidden(browser, tourtape, *secrets):
 
 @pytest.mark.parametrize("restarts", [False, True])
 def test_a_key_in_an_answer_of_setlistfm_is_not_logged(
-    browser, tourtape, followed, setlistfm, restarts
+    browser, tourtape, tracked, setlistfm, restarts
 ):
     if restarts:
         tourtape.restart()
@@ -80,7 +80,7 @@ def test_a_key_in_an_answer_of_setlistfm_is_not_logged(
         r"made-up\\/key\u002B1",
     ],
 )
-def test_a_key_is_recognised_however_it_is_written(browser, tourtape, followed, setlistfm, written):
+def test_a_key_is_recognised_however_it_is_written(browser, tourtape, tracked, setlistfm, written):
     show = {**setlistfm.shows[0].row(), "eventDate": f"before {written} after"}
     setlistfm.error = Response.json(
         {"type": "setlists", "itemsPerPage": 20, "page": 1, "total": 1, "setlist": [show]}
@@ -93,9 +93,9 @@ def test_a_key_is_recognised_however_it_is_written(browser, tourtape, followed, 
         assert "before [hidden] after" in text
 
 
-def test_names_that_end_like_a_key_stay_readable(browser, followed, plex, setlistfm):
+def test_names_that_end_like_a_key_stay_readable(browser, tracked, plex, setlistfm):
     band = plex.add_artist("Mickey")
-    setlistfm.add_show(followed, "2026-06-20", ["One"], tour="Turkey: Part Two")
+    setlistfm.add_show(tracked, "2026-06-20", ["One"], tour="Turkey: Part Two")
     setlistfm.add_show(band, "2026-06-01", ["One"], tour="Skeleton Key: Live")
     browser.app.clock.advance(minutes=6)
     artists_page(browser)
@@ -125,7 +125,7 @@ def test_a_long_address_does_not_hold_up_other_pages(browser, tourtape):
     assert browser.open("/setup/media-server").status == 200
 
 
-def test_a_token_in_an_answer_of_plex_is_not_logged(browser, tourtape, followed, plex):
+def test_a_token_in_an_answer_of_plex_is_not_logged(browser, tourtape, tracked, plex):
     plex.sections["1"].tracks[0].year = f"{plex.token} /a?X-Plex-Token={plex.token}"
 
     assert "Failed" in activity(check_now(browser))[0]
@@ -133,15 +133,15 @@ def test_a_token_in_an_answer_of_plex_is_not_logged(browser, tourtape, followed,
     assert_hidden(browser, tourtape, plex.token)
 
 
-def test_a_key_in_the_address_of_a_page_is_not_logged(browser, tourtape, followed):
+def test_a_key_in_the_address_of_a_page_is_not_logged(browser, tourtape, tracked):
     browser.open(f"/artists?search={ENCODED}")
 
     assert "/artists?search=[hidden]" in tourtape.log
     assert "GET /artists" not in browser.open("/logs").text  # Page views only fill it up.
 
 
-def test_logs_show_what_a_check_did_and_why_something_failed(browser, followed, setlistfm):
-    setlistfm.errors[followed.mbid] = Response(500, b"", "text/html")
+def test_logs_show_what_a_check_did_and_why_something_failed(browser, tracked, setlistfm):
+    setlistfm.errors[tracked.mbid] = Response(500, b"", "text/html")
     check_now(browser)
 
     page = browser.open("/logs")
@@ -152,7 +152,7 @@ def test_logs_show_what_a_check_did_and_why_something_failed(browser, followed, 
     assert "error 500" in page.text
 
 
-def test_only_the_newest_entries_are_kept(browser, tourtape, followed):
+def test_only_the_newest_entries_are_kept(browser, tourtape, tracked):
     address = urlsplit(tourtape.url)
     for _ in range(510):
         with socket.create_connection((address.hostname, address.port)) as connection:

@@ -17,7 +17,7 @@ def other(plex):
 
 
 @pytest.fixture
-def follow(browser, plex_tv):
+def track_all(browser, plex_tv):
     """Connects everything, tracks the artists and waits until their songs were looked for."""
 
     def run(*artists):
@@ -53,7 +53,9 @@ def count(page) -> str:
     return page.one(".sidebar #missing-count").get_text(strip=True)
 
 
-def test_missing_songs_are_listed_with_the_most_played_first(follow, plex, setlistfm, band, other):
+def test_missing_songs_are_listed_with_the_most_played_first(
+    track_all, plex, setlistfm, band, other
+):
     plex.add_track(band, "Owned")
     setlistfm.add_show(band, "2026-06-01", ["Owned", "Rare", "Often"], tour="Long Tour")
     setlistfm.add_show(band, "2026-06-02", ["Owned", "Often"], tour="Long Tour")
@@ -62,7 +64,7 @@ def test_missing_songs_are_listed_with_the_most_played_first(follow, plex, setli
     # Played less often than the band's, but at every show.
     setlistfm.add_show(other, "2026-06-01", ["Always"], tour="Short Tour")
 
-    page = follow(band, other)
+    page = track_all(band, other)
 
     assert entries(page) == [
         ("Always", "Other Band", "Short Tour", "100%"),
@@ -75,7 +77,7 @@ def test_missing_songs_are_listed_with_the_most_played_first(follow, plex, setli
 
 
 def test_after_a_tie_comes_the_song_played_at_more_shows_and_then_the_artists_by_name(
-    follow, plex, setlistfm, band, other
+    track_all, plex, setlistfm, band, other
 ):
     accented = plex.add_artist("Élan Trio")
     for day in ("2026-06-01", "2026-06-02"):
@@ -83,26 +85,26 @@ def test_after_a_tie_comes_the_song_played_at_more_shows_and_then_the_artists_by
     setlistfm.add_show(other, "2026-06-01", ["Middle"])
     setlistfm.add_show(accented, "2026-06-01", ["Last"])
 
-    page = follow(band, other, accented)
+    page = track_all(band, other, accented)
 
     # The artist's songs in concert order.
     assert missing_songs(page) == ["Zebra", "Apple", "Last", "Middle"]
 
 
-def test_a_missing_cover_names_the_original_artist(follow, setlistfm, band):
+def test_a_missing_cover_names_the_original_artist(track_all, setlistfm, band):
     setlistfm.add_show(band, "2026-06-01", ["Own Song", song("Borrowed", cover="First Singer")])
 
-    own, cover = follow(band).all(".missing-song")
+    own, cover = track_all(band).all(".missing-song")
 
     assert "Original by" not in text(own)
     assert "Original by First Singer" in text(cover)
 
 
-def test_the_same_song_of_two_artists_is_two_entries(follow, setlistfm, band, other):
+def test_the_same_song_of_two_artists_is_two_entries(track_all, setlistfm, band, other):
     for artist in (band, other):
         setlistfm.add_show(artist, "2026-06-01", [song("Borrowed", cover="First Singer")])
 
-    page = follow(band, other)
+    page = track_all(band, other)
 
     assert [entry[:2] for entry in entries(page)] == [
         ("Borrowed", "Other Band"),
@@ -112,17 +114,17 @@ def test_the_same_song_of_two_artists_is_two_entries(follow, setlistfm, band, ot
     assert count(page) == "2"
 
 
-def test_every_page_shows_how_many_songs_are_missing(browser, follow, setlistfm, band):
+def test_every_page_shows_how_many_songs_are_missing(browser, track_all, setlistfm, band):
     setlistfm.add_show(band, "2026-06-01", ["One", "Two", "Three"])
-    follow(band)
+    track_all(band)
 
     for path in ("/artists", f"/artists/{band.mbid}", "/tours", "/missing", "/no-such-page"):
         assert count(browser.open(path)) == "3", path
 
 
-def test_the_count_can_be_asked_for_by_itself(browser, new_browser, follow, setlistfm, band):
+def test_the_count_can_be_asked_for_by_itself(browser, new_browser, track_all, setlistfm, band):
     setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
-    asks = follow(band).one("#missing-count")
+    asks = track_all(band).one("#missing-count")
     assert asks["hx-get"].startswith("/missing/count")
     assert browser.open(asks["hx-get"]).status == 204  # Nothing new.
 
@@ -141,9 +143,9 @@ def test_the_count_can_be_asked_for_by_itself(browser, new_browser, follow, setl
 # Leaving the list
 
 
-def test_a_song_that_is_matched_later_leaves_the_list(browser, follow, plex, setlistfm, band):
+def test_a_song_that_is_matched_later_leaves_the_list(browser, track_all, plex, setlistfm, band):
     setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
-    page = follow(band)
+    page = track_all(band)
     stays = page.all(".missing-song")[1]["id"]
     asks = page.one("#missing")["hx-get"]
     assert browser.open(asks).status == 204  # Nothing new.
@@ -158,10 +160,10 @@ def test_a_song_that_is_matched_later_leaves_the_list(browser, follow, plex, set
     assert count(page) == "1"
 
 
-def test_the_songs_of_an_artist_leave_with_them(browser, follow, setlistfm, band, other):
+def test_the_songs_of_an_artist_leave_with_them(browser, track_all, setlistfm, band, other):
     setlistfm.add_show(band, "2026-06-01", ["One"])
     setlistfm.add_show(other, "2026-06-01", ["Two"])
-    follow(band, other)
+    track_all(band, other)
 
     browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
 
@@ -170,9 +172,9 @@ def test_the_songs_of_an_artist_leave_with_them(browser, follow, setlistfm, band
     assert count(page) == "1"
 
 
-def test_only_the_latest_tour_counts(browser, follow, setlistfm, band):
+def test_only_the_latest_tour_counts(browser, track_all, setlistfm, band):
     setlistfm.add_show(band, "2026-05-01", ["Old", "Both"], tour="Winter Tour")
-    page = follow(band)
+    page = track_all(band)
     assert missing_songs(page) == ["Old", "Both"]
 
     setlistfm.add_show(band, "2026-06-01", ["New", "Both"], tour="Summer Tour")
@@ -190,11 +192,11 @@ def test_only_the_latest_tour_counts(browser, follow, setlistfm, band):
 # Nothing to list
 
 
-def test_the_page_says_so_when_nothing_is_missing(follow, plex, setlistfm, band):
+def test_the_page_says_so_when_nothing_is_missing(track_all, plex, setlistfm, band):
     plex.add_track(band, "One")
     setlistfm.add_show(band, "2026-06-01", ["One"])
 
-    page = follow(band)
+    page = track_all(band)
 
     assert "Nothing is missing" in page.text
     assert entries(page) == []
@@ -210,8 +212,8 @@ def test_without_tracked_artists_the_page_leads_to_them(browser, plex_tv, band):
     assert "You don't track any artists yet" in page.text
 
 
-def test_without_any_tour_nothing_was_looked_for(follow, band):
-    page = follow(band)  # setlist.fm has no shows.
+def test_without_any_tour_nothing_was_looked_for(track_all, band):
+    page = track_all(band)  # setlist.fm has no shows.
 
     assert "Nothing is missing" not in page.text
     assert "No tour" in page.one("#missing").get_text()
@@ -235,13 +237,13 @@ def test_nothing_is_said_to_be_complete_before_the_shows_were_read(
 
 
 def test_songs_that_were_not_looked_for_are_not_missing(
-    browser, follow, plex, setlistfm, band, other
+    browser, track_all, plex, setlistfm, band, other
 ):
     plex.add_track(band, "One").year = "not a year"  # Reading the band's tracks fails.
     setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
     setlistfm.add_show(other, "2026-06-01", ["Three"])
 
-    page = follow(band, other)
+    page = track_all(band, other)
 
     assert missing_songs(page) == ["Three"]
     assert count(page) == "1"
@@ -255,10 +257,10 @@ def test_songs_that_were_not_looked_for_are_not_missing(
 
 
 def test_another_library_starts_without_missing_songs(
-    browser, plex_tv, follow, plex, setlistfm, band
+    browser, plex_tv, track_all, plex, setlistfm, band
 ):
     setlistfm.add_show(band, "2026-06-01", ["One"])
-    assert count(follow(band)) == "1"
+    assert count(track_all(band)) == "1"
     plex.add_library("3", "More music")
     same_band = plex.add_artist("Sample Band", band.mbid, library="3")
     plex.add_track(same_band, "One", library="3").year = "not a year"  # Reading it fails.
