@@ -18,6 +18,9 @@ from starlette.responses import Response
 from starlette.routing import BaseRoute
 from starlette.templating import Jinja2Templates
 
+from tourtape import cookies
+from tourtape.access import SESSION_TIME
+from tourtape.security import SESSION_COOKIE
 from tourtape.services import Services
 
 
@@ -48,6 +51,7 @@ def _shared_context(request: Request) -> dict[str, Any]:
     return {
         "sidebar": request.app.state.sidebar,
         "media_server_name": services(request).media_server.name,
+        "signed_in": request.state.session is not None,
     }
 
 
@@ -58,6 +62,11 @@ _templates = Jinja2Templates(
 
 def render(request: Request, template: str, status_code: int = 200, **context: Any) -> Response:
     return _templates.TemplateResponse(request, template, context, status_code=status_code)
+
+
+def keep_session(response: Response, key: str, *, https: bool) -> None:
+    """Signs the browser in: hands it the key of its new session."""
+    cookies.put(response, SESSION_COOKIE, key, SESSION_TIME, https=https)
 
 
 def takes_form(

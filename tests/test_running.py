@@ -15,7 +15,12 @@ def test_the_documented_command_starts_the_app_and_keeps_its_data_in_one_folder(
     process = subprocess.Popen(
         [sys.executable, "-m", "tourtape", "--data", "my-data", "--port", "0"],
         cwd=tmp_path,
-        env={"PATH": os.environ["PATH"], "PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1"},
+        env={
+            "PATH": os.environ["PATH"],
+            "PYTHONPATH": str(ROOT),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "TOURTAPE_HOSTNAMES": "music.example.com, tour.example.com",
+        },
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
@@ -23,12 +28,17 @@ def test_the_documented_command_starts_the_app_and_keeps_its_data_in_one_folder(
     try:
         url = re.search(r"http://\S+", process.stdout.readline())[0]
         page = httpx2.get(url, follow_redirects=True, timeout=10, trust_env=False)
+        answers = [
+            httpx2.get(url, headers={"Host": name}, trust_env=False).status_code
+            for name in ("music.example.com", "tour.example.com", "other.example.com")
+        ]
     finally:
         process.terminate()
         process.wait()
         process.stdout.close()
 
     assert "Connect your media server" in page.text
+    assert answers == [303, 303, 421]
     assert [path.name for path in tmp_path.iterdir()] == ["my-data"]
 
 
