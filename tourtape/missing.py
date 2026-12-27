@@ -28,6 +28,7 @@ class MissingSong:
     id: str  # Stays the same as long as this artist plays this song on their latest tour.
     title: str
     original_artist: str | None  # Of a cover.
+    is_cover: bool
     artist_mbid: str
     artist: str
     tour_label: str
@@ -86,6 +87,7 @@ def songs(conn: sqlite3.Connection) -> list[MissingSong]:
             id=_id(row),
             title=row["title"],
             original_artist=row["original_artist"],
+            is_cover=bool(row["original_artist"] or row["original_artist_mbid"]),
             artist_mbid=row["mbid"],
             artist=row["name"],
             tour_label=row["label"],

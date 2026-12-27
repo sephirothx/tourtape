@@ -14,9 +14,11 @@ from starlette.staticfiles import StaticFiles
 
 from tourtape import logs, pages, settings
 from tourtape.access import Access
+from tourtape.albums import Albums
 from tourtape.checks import Checks
 from tourtape.database import Database
 from tourtape.library import Library
+from tourtape.lidarr import Lidarr
 from tourtape.media_server.plex import Plex
 from tourtape.playlists import Playlists
 from tourtape.runtime import Runtime
@@ -39,6 +41,8 @@ def create_app(runtime: Runtime) -> Starlette:
     time_zone = server_time_zone(os.environ)
     playlists = Playlists(database, library, media_server, runtime.clock, wake)
     tracking = Tracking(database, setlistfm, playlists, runtime.clock, wake)
+    lidarr = Lidarr(runtime, database)
+    albums = Albums(database, lidarr, runtime.clock, wake)
     routes, sidebar = pages.discover()
     access = Access(database, runtime.clock)
     static = StaticFiles(directory=Path(__file__).parent / "static")
@@ -56,7 +60,9 @@ def create_app(runtime: Runtime) -> Starlette:
         setlistfm=setlistfm,
         playlists=playlists,
         tracking=tracking,
-        checks=Checks(database, tracking, playlists, runtime.clock, time_zone, wake),
+        lidarr=lidarr,
+        albums=albums,
+        checks=Checks(database, tracking, playlists, albums, runtime.clock, time_zone, wake),
         logs=kept_logs,
         access=access,
     )

@@ -1,6 +1,30 @@
 {% from "tour_words.html" import count, share_bar %}
+{# How things stand with the album of a song. #}
+{% macro album(song, offer) %}
+<div class="offer">
+  {% if offer.can_ask %}
+  <div>
+    {% if offer.state == "unsearched" %}
+    <span class="dim">Lidarr is set to get {{ offer.title }}</span>
+    {% else %}
+    <span class="dim">On {{ offer.title }}</span>
+    {% endif %}
+    {% if offer.problem %}<span class="under request-problem">{{ offer.problem }}</span>{% endif %}
+  </div>
+  <a class="button" id="{{ song.id }}-add" href="/missing/{{ song.id }}/album">{{ "Search again" if offer.state == "unsearched" else "Add album" }}<span class="unseen"> {{ offer.title }}</span></a>
+  {% elif offer.state == "sending" %}
+  <span class="dim">Asking Lidarr for {{ offer.title }}</span>
+  {% elif offer.state == "searching" %}
+  <span><span class="chip good">Requested</span> <span class="dim">Lidarr is set to get {{ offer.title }}</span></span>
+  {% elif offer.state == "has_song" %}
+  <span class="dim">Lidarr already has this song, on {{ offer.title }}</span>
+  {% else %}
+  <span class="dim">Lidarr is already set to get {{ offer.title }}</span>
+  {% endif %}
+</div>
+{% endmacro %}
 <div id="missing" class="block" hx-get="/missing/list?seen={{ version }}" hx-swap="outerHTML"
-     hx-trigger="every {{ '3s' if waiting and not trouble and not playlist_trouble else '60s' }}">
+     hx-trigger="every {{ '3s' if waiting or sending or lidarr.waiting else '60s' }}">
   {% if waiting %}
   <div class="notice">
     <p>Tourtape still has to check {% if waiting|length > 3 %}{{ count(waiting|length, "artist") }}{% else %}
@@ -20,8 +44,21 @@
     {% endif %}
   </div>
   {% endif %}
+  {% if songs and lidarr.trouble %}
+  <div class="problem lidarr-trouble" role="status">
+    <p>{{ lidarr.trouble }}</p>
+    <p>Tourtape tries again by itself. <a id="check-lidarr" href="/settings/lidarr">Check the connection</a></p>
+  </div>
+  {% endif %}
   {% if songs %}
   <p class="dim">{{ count(songs|length, "song") }} of your tracked artists' latest tours {{ "is" if songs|length == 1 else "are" }} not in your library. The most-played come first.</p>
+  {% if lidarr.asks %}
+  <p class="dim">{% if lidarr.waiting %}Tourtape is asking Lidarr which albums have these songs.{% else %}A song gets a button if Lidarr knows its album. Covers don't get one.{% endif %} <a id="to-lidarr" href="/settings/lidarr">Lidarr settings</a></p>
+  {% elif lidarr.connected %}
+  <p class="dim">Lidarr is turned off. <a id="to-lidarr" href="/settings/lidarr">Lidarr settings</a></p>
+  {% else %}
+  <p class="dim">If you use Lidarr, it can add albums that have these songs. <a id="to-lidarr" href="/settings/lidarr">Connect Lidarr</a></p>
+  {% endif %}
   {# A narrow screen has no room for all columns, so their contents move under the song there. #}
   <table class="table">
     <thead><tr><th>Song</th><th class="wide">Artist</th><th class="wide">Tour</th><th class="played">Played</th></tr></thead>
@@ -32,6 +69,7 @@
           <span class="song">{{ song.title }}</span>
           {% if song.original_artist %}<span class="under dim">Original by {{ song.original_artist }}</span>{% endif %}
           <p class="dim narrow-only"><a id="{{ song.id }}-artist-below" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a><br>{{ song.tour_label }}</p>
+          {% if lidarr.offers and lidarr.offers[song.id] %}{{ album(song, lidarr.offers[song.id]) }}{% endif %}
         </td>
         <td class="wide artist"><a id="{{ song.id }}-artist" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a></td>
         <td class="wide tour">{{ song.tour_label }}</td>

@@ -1,0 +1,313 @@
+"""The connection to Lidarr: its address and key, which albums it knows, and asking for one."""
+
+import logging
+import sqlite3
+import ssl
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx2
+
+from tourtape import settings
+from tourtape.database import Database
+from tourtape.media_server import AlbumKind
+from tourtape.outside import http_client
+from tourtape.redaction import redact
+from tourtape.runtime import Runtime
+
+log = logging.getLogger(__name__)
+
+CONNECTION = "lidarr"
+ASKS = "lidarr_asks"  # Whether the user is asked about albums. Otherwise Lidarr is off.
+PORT = 8686
+EARLIEST_YEAR = "1860"  # An unknown date can arrive as the year 1.
+
+
+class LidarrError(Exception):
+    """Something went wrong. The message is meant for the user."""
+
+
+class NotAnAddress(LidarrError):
+    def __init__(self) -> None:
+        super().__init__(
+            "That doesn't look like an address. Type a name or number, such as "
+            f"tower.example.ts.net or http://192.0.2.10:{PORT}/lidarr."
+        )
+
+
+class NotUsable(LidarrError):
+    """It is of no use to go on asking until the connection works again."""
+
+
+class Unreachable(NotUsable):
+    pass
+
+
+class KeyRefused(NotUsable):
+    def __init__(self) -> None:
+        super().__init__("Lidarr refused this key. You find it in Lidarr under Settings, General.")
+
+
+class NotLidarr(NotUsable):
+    def __init__(self, address: str) -> None:
+        super().__init__(f"Something answers at {address}, but it isn't Lidarr.")
+
+
+class NotUnderstood(LidarrError):
+    def __init__(self) -> None:
+        super().__init__("Tourtape doesn't understand the answer of Lidarr.")
+
+
+@dataclass(frozen=True)
+class Connection:
+    address: str  # With the URL base, if there is one.
+    key: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class Artist:
+    id: int
+    monitored: bool
+
+
+@dataclass(frozen=True)
+class Album:
+    id: int
+    mbid: str  # Unlike the ID, no other album ever gets the same one.
+    title: str
+    kind: AlbumKind
+    types: str  # What Lidarr calls it, such as "Album, Live".
+    released: str | None  # A day, such as "1997-05-21".
+    monitored: bool  # Whether Lidarr is set to get it.
+
+
+@dataclass(frozen=True)
+class Track:
+    id: int
+    title: str
+    album_id: int
+    in_lidarr: bool  # Whether Lidarr has a file of it.
+
+
+class Lidarr:
+    def __init__(self, runtime: Runtime, database: Database):
+        self._database = database
+        self._http = http_client(runtime.timeout_seconds, {"Accept": "application/json"})
+
+    # The connection
+
+    def connection(self, conn: sqlite3.Connection) -> Connection | None:
+        """The saved one, even if Lidarr is off. Never show or log its key."""
+        saved = settings.get(conn, CONNECTION)
+        return Connection(**saved) if saved else None
+
+    def asks(self, conn: sqlite3.Connection) -> bool:
+        return settings.get(conn, ASKS, True)
+
+    def in_use(self, conn: sqlite3.Connection) -> Connection | None:
+        """None if Lidarr is off or not connected. Then nothing may be sent to it."""
+        return self.connection(conn) if self.asks(conn) else None
+
+    def test(self, connection: Connection) -> None:
+        """Raises unless Lidarr is at the address and accepts the key."""
+        try:
+            status = self._get(connection, "/system/status")
+        except NotUnderstood as error:
+            raise NotLidarr(connection.address) from error
+        if not isinstance(status, dict) or status.get("appName") != "Lidarr":
+            raise NotLidarr(connection.address)
+
+    def save(self, conn: sqlite3.Connection, connection: Connection) -> None:
+        settings.put(conn, CONNECTION, {"address": connection.address, "key": connection.key})
+
+    def turn(self, conn: sqlite3.Connection, *, on: bool) -> None:
+        settings.put(conn, ASKS, on)
+
+    # What it knows
+
+    def artist(self, connection: Connection, mbid: str) -> Artist | None:
+        """None if Lidarr doesn't have this artist."""
+        rows = self._get(connection, "/artist", mbId=mbid)
+        with _understanding():
+            for row in rows:
+                if row["foreignArtistId"].lower() == mbid.lower():
+                    return Artist(_id(row["id"]), _flag(row["monitored"]))
+        return None
+
+    def albums(self, connection: Connection, artist: Artist) -> list[Album]:
+        rows = self._get(connection, "/album", artistId=artist.id)
+        with _understanding():
+            return [_album(row) for row in rows]
+
+    def tracks(self, connection: Connection, artist: Artist) -> list[Track]:
+        """Of the edition of each album that Lidarr would get."""
+        rows = self._get(connection, "/track", artistId=artist.id)
+        with _understanding():
+            return [
+                Track(
+                    _id(row["id"]),
+                    _text(row["title"]),
+                    _id(row["albumId"]),
+                    bool(row.get("hasFile")),
+                )
+                for row in rows
+                if row.get("title")
+            ]
+
+    def album(self, connection: Connection, album_id: int) -> Album | None:
+        """None if Lidarr doesn't have it any more."""
+        row = self._get(connection, f"/album/{album_id}")
+        with _understanding():
+            return _album(row) if row is not None else None
+
+    # Asking for an album
+
+    def monitor(self, connection: Connection, album_id: int) -> None:
+        """Sets Lidarr to get this album."""
+        self._ask(
+            connection, "PUT", "/album/monitor", json={"albumIds": [album_id], "monitored": True}
+        )
+
+    def search(self, connection: Connection, album_id: int) -> None:
+        """Has Lidarr search for the album now. That says nothing about what it will find."""
+        self._ask(
+            connection, "POST", "/command", json={"name": "AlbumSearch", "albumIds": [album_id]}
+        )
+
+    # Requests
+
+    def _get(self, connection: Connection, path: str, **params: Any) -> Any:
+        """The answer, or None for "not found"."""
+        response = self._ask(connection, "GET", path, params=params)
+        if response.status_code == 404:
+            return None
+        try:
+            return response.json()
+        except ValueError as error:
+            raise NotUnderstood from error
+
+    def _ask(
+        self, connection: Connection, method: str, path: str, **options: Any
+    ) -> httpx2.Response:
+        """A usable answer. Only a GET can also give a "not found"."""
+        address = connection.address
+        try:
+            response = self._http.request(
+                method, f"{address}/api/v1{path}", headers={"X-Api-Key": connection.key}, **options
+            )
+        except (httpx2.HTTPError, httpx2.InvalidURL) as error:
+            if _is_about_certificate(error):
+                raise Unreachable(
+                    f"Tourtape doesn't trust the certificate of {address}. A self-signed one "
+                    "can't be used, so type Lidarr's http address."
+                ) from error
+            raise Unreachable(f"Tourtape can't reach Lidarr at {address}.") from error
+        status = response.status_code
+        if response.is_success or (status == 404 and method == "GET"):
+            return response
+        if response.is_redirect:
+            raise Unreachable(
+                f"{address} leads to another address, and Tourtape doesn't send your key there. "
+                "If Lidarr has a URL base, add it to the address, "
+                f"such as http://tower:{PORT}/lidarr."
+            )
+        if status in (401, 403):
+            raise KeyRefused
+        # It can hold names of files and the like, so it is only for the logs. Shortened after
+        # the key is removed, as half a key isn't recognised.
+        log.warning(
+            "Lidarr answered %s with error %s: %s", path, status, redact(response.text)[:300]
+        )
+        if status in (502, 503, 504):  # Of a proxy in front of it.
+            raise Unreachable(f"Tourtape can't reach Lidarr at {address}. It gave error {status}.")
+        raise LidarrError(f"Lidarr answered with error {status}.")
+
+
+@contextmanager
+def _understanding() -> Iterator[None]:
+    """Around code that reads an answer."""
+    try:
+        yield
+    except (AttributeError, LookupError, TypeError, ValueError) as error:
+        log.exception("Unexpected answer of Lidarr")
+        raise NotUnderstood from error
+
+
+def tidy_address(typed: str) -> str:
+    """The address to use for what the user typed, such as `tower:8686` or a full URL."""
+    typed = typed.strip()
+    try:
+        url = urlsplit(typed if "://" in typed else f"http://{typed}")
+        port = url.port
+    except ValueError as error:
+        raise NotAnAddress from error
+    if (
+        url.scheme not in ("http", "https")
+        or not url.hostname
+        or url.username is not None
+        or "?" in typed
+        or "#" in typed
+        or not typed.isprintable()
+        or any(c.isspace() or c == "\\" for c in typed)
+    ):
+        raise NotAnAddress
+    host = url.netloc.rstrip(":").lower()
+    if port is None and "://" not in typed:
+        host = f"{host}:{PORT}"
+    return f"{url.scheme}://{host}{url.path.rstrip('/')}"
+
+
+def _album(row: dict) -> Album:
+    secondary = [_text(kind) for kind in row.get("secondaryTypes") or [] if kind != "Studio"]
+    released = _text(row.get("releaseDate") or "")[:10]
+    return Album(
+        id=_id(row["id"]),
+        mbid=_text(row["foreignAlbumId"]),
+        title=_text(row["title"]),
+        kind=_kind(row.get("albumType"), secondary),
+        types=", ".join([_text(row.get("albumType") or "Unknown"), *secondary]),
+        released=released if released > EARLIEST_YEAR else None,
+        monitored=_flag(row["monitored"]),
+    )
+
+
+def _id(value: Any) -> int:
+    if type(value) is not int or not 0 < value < 2**63:
+        raise ValueError("Not an ID")
+    return value
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise TypeError("Not text")
+    value.encode()  # Raises if it holds half a character, which can't be kept.
+    return value
+
+
+def _flag(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError("Neither true nor false")
+    return value
+
+
+def _kind(primary: str | None, secondary: list[str]) -> AlbumKind:
+    if "Live" in secondary:
+        return AlbumKind.LIVE
+    if "Compilation" in secondary:
+        return AlbumKind.COMPILATION
+    if secondary:
+        return AlbumKind.OTHER
+    if primary == "Album":
+        return AlbumKind.STUDIO_ALBUM
+    return AlbumKind.EP_OR_SINGLE if primary in ("EP", "Single") else AlbumKind.OTHER
+
+
+def _is_about_certificate(error: BaseException | None) -> bool:
+    while error:
+        if isinstance(error, ssl.SSLCertVerificationError):
+            return True
+        error = error.__cause__ or error.__context__
+    return False

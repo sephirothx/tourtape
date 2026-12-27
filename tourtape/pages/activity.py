@@ -1,4 +1,4 @@
-"""What each check did, starting one, and when the daily one runs."""
+"""What each check did, the album requests, starting a check, and when the daily one runs."""
 
 import re
 from datetime import time
@@ -10,6 +10,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
+from tourtape.albums import AlbumRequest
 from tourtape.pages import SidebarEntry, render, services, takes_form
 
 ACTIVITY = "/activity"
@@ -37,8 +38,18 @@ def check_now(request: Request) -> Response:
 
 def _activity(request: Request) -> dict[str, Any]:
     checks = services(request).checks
+    with services(request).database.read() as conn:
+        requests = services(request).albums.requests(conn)
+    done = checks.newest_first()
     shown = {
-        "checks": checks.newest_first(),
+        "running": next((check for check in done if check.running), None),
+        "entries": sorted(
+            [*done, *requests],
+            key=lambda entry: (
+                entry.asked_at if isinstance(entry, AlbumRequest) else entry.started_at
+            ),
+            reverse=True,
+        ),
         "tracked": len(services(request).tracking.statuses()),
         "next_at": checks.next_at(),
         "zone": checks.time_zone,

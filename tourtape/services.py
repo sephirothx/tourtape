@@ -3,9 +3,11 @@
 from dataclasses import dataclass
 
 from tourtape.access import Access
+from tourtape.albums import Albums
 from tourtape.checks import Checks
 from tourtape.database import Database
 from tourtape.library import Library
+from tourtape.lidarr import Lidarr
 from tourtape.logs import Logs
 from tourtape.media_server import MediaServer
 from tourtape.playlists import Playlists
@@ -23,6 +25,8 @@ class Services:
     setlistfm: SetlistFm
     playlists: Playlists
     tracking: Tracking
+    lidarr: Lidarr
+    albums: Albums
     checks: Checks
     logs: Logs
     access: Access

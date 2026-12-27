@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from urllib.parse import parse_qs, urlsplit
 
+from tests.fakes.lidarr import KEY
 from tests.fakes.plex import FakePlexTv
 from tests.harness import Browser, Page
 
@@ -175,3 +176,13 @@ def albums(page: Page) -> dict[str, str | None]:
         )
         for row in page.all(".sheet li, .song-table tbody tr")
     }
+
+
+LIDARR = "/settings/lidarr"
+
+
+def connect_lidarr(browser: Browser, lidarr, address: str | None = None, key: str = KEY) -> Page:
+    """Enters the address and the key of a fake Lidarr."""
+    if address is None:
+        address = lidarr.address
+    return browser.submit(browser.open(LIDARR), "Test and save", address=address, key=key)
