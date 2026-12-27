@@ -49,8 +49,10 @@ def service_urls(request):
 
 
 @pytest.fixture
-def tourtape(tmp_path, clock, service_urls):
+def tourtape(request, tmp_path, clock, service_urls):
     app = Tourtape(tmp_path, clock, service_urls)
+    if "hanging" in getattr(getattr(request.node, "callspec", None), "params", {}).values():
+        app.timeout_seconds = 2.0  # The test has to sit it out.
     app.start()
     yield app
     app.stop()
