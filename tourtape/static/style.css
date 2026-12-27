@@ -1,3 +1,11 @@
+/* One file with all weights. Characters that it lacks, such as Greek ones, come from the next font. */
+@font-face {
+  font-family: Figtree;
+  src: url("/static/figtree-2.002.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
   --page: light-dark(#ffffff, #19161d);

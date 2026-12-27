@@ -163,9 +163,14 @@ done
 
 htmx 2.0.11 is included in `tourtape/static/` under its Zero-Clause BSD licence.
 
+So are two fonts, both from [google/fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317) at commit `d50d12f162ef`. They were only converted to WOFF2, with [fontTools](https://pypi.org/project/fonttools/), so they have all their characters. What they lack comes from the device's own fonts.
+
+- **Figtree** 2.002, for all text: `ofl/figtree/Figtree[wght].ttf`, under the SIL Open Font License 1.1. It has the letters of most European languages in Latin script.
+- **Permanent Marker** 1.001, for the setlist sheet: `apache/permanentmarker/PermanentMarker-Regular.ttf`, under the Apache License 2.0. It has few letters beyond those of Western Europe: "ř" or "ě" looks different from the rest of a title.
+
 ## The image
 
-`.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, and add their licences to `licences/`. For a new script in `static/`, put its licence next to it, like that of htmx. The texts in `licences/` are copies, so compare them when the package that contains the library is updated. For Python itself, a new minor version fails the build until someone looked at it, and the checks compare the notices of each patch release.
+`.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, and add their licences to `licences/`. For a new script or font in `static/`, put its licence next to it, like that of htmx. The texts in `licences/` are copies, so compare them when the package that contains the library is updated. For Python itself, a new minor version fails the build until someone looked at it, and the checks compare the notices of each patch release.
 
 Every pull request builds the image, and tests it in containers made as `unraid/tourtape.xml` says. A push to `main` also publishes the tested image as `ghcr.io/sephirothx/tourtape:latest` and `:sha-<commit>`. Security fixes of Python and Debian arrive with the next build.
 
