@@ -176,6 +176,7 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .narrow-only { display: none; }
 
 .played { width: 200px; }
+.mark.missing { color: var(--warning); font-size: 14px; font-weight: 600; }
 .table .share { font-size: 14px; }
 .bar { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--line); fill: var(--good); }
 

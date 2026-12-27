@@ -115,3 +115,28 @@ def played(page: Page, part: str) -> list[str]:
 def choose_look(browser: Browser, path: str, button: str) -> Page:
     """Presses one of the buttons that change how pages look, and returns where that leads."""
     return browser.submit(browser.open(path), button)
+
+
+def built_page(browser: Browser, artist) -> Page:
+    """The page of a tracked artist, once Tourtape has also dealt with the tour playlist."""
+    tour_page(browser, artist)
+    return let_time_pass(browser, f"/artists/{artist.mbid}", lambda page: not is_building(page))
+
+
+def is_building(page: Page) -> bool:
+    return "every 2s" in page.one("#tour")["hx-trigger"]
+
+
+def rebuild(browser: Browser, artist) -> Page:
+    browser.submit(browser.open(f"/artists/{artist.mbid}"), "Rebuild now")
+    return built_page(browser, artist)
+
+
+def marks(page: Page) -> dict[str, str]:
+    """What the tour page says about each song: "In your library", "Missing" or nothing yet."""
+    return {
+        row.select_one(".song").get_text(strip=True): " ".join(
+            mark.get_text(strip=True) for mark in row.select(".mark")
+        )
+        for row in page.all(".sheet li, .song-table tbody tr, .opened li")
+    }

@@ -28,6 +28,11 @@
 .sheet li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .sheet .song { min-width: 0; font-size: clamp(18px, 2.4vw, 24px); line-height: 1.45; }
 .sheet .about { flex: none; max-width: 45%; color: #5b5560; font-size: 14px; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.sheet li.missing .song { color: #5b5560; text-decoration: line-through; text-decoration-thickness: 1px; }
+.sheet .mark.missing { color: #a3283d; font-weight: 600; }
+
+.tour-playlist { display: grid; gap: 10px; }
+.tour-playlist .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 @media (max-width: 760px) {
   .tour-header { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: start; }

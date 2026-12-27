@@ -69,6 +69,7 @@ def list_context(request: Request, asked: ImmutableMultiDict | None = None) -> d
         "in_library": len(artists),
         "tracked": sum(artist.mbid in statuses for artist in artists),
         "statuses": statuses,
+        "matches": services(request).playlists.in_library(),
         "waiting": any(status.waiting for status in statuses.values()),
         "trouble": tracking.trouble(),
         "key_missing": services(request).setlistfm.key() is None,

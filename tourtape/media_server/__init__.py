@@ -75,6 +75,28 @@ class LibraryArtist:
 
 
 @dataclass(frozen=True)
+class Track:
+    id: str
+    title: str
+    album_id: str | None
+    album: str | None
+    year: int | None  # Of the album.
+
+
+@dataclass(frozen=True)
+class Playlist:
+    id: str
+    guid: str | None  # Unlike the ID, no other playlist ever gets the same one.
+
+
+@dataclass(frozen=True)
+class Link:
+    label: str
+    url: str
+    hint: str = ""  # What the user should know before opening it.
+
+
+@dataclass(frozen=True)
 class Picture:
     content: bytes = field(repr=False)
     content_type: str
@@ -102,4 +124,33 @@ class MediaServer(Protocol):
 
     def artists(self, connection: Connection, library_id: str) -> list[LibraryArtist]: ...
 
+    def tracks(self, connection: Connection, library_id: str, artist_id: str) -> list[Track]:
+        """The tracks on an artist's own albums. `artist_id` is a LibraryArtist's media_id."""
+
     def picture(self, connection: Connection, picture: str) -> Picture | None: ...
+
+    # Playlists, which belong to the account that connected the server
+
+    def create_playlist(
+        self, connection: Connection, name: str, track_ids: list[str]
+    ) -> Playlist: ...
+
+    def find_playlist(self, connection: Connection, name: str) -> Playlist | None:
+        """The playlist with exactly this name. Only safe with a name that nobody else uses."""
+
+    def has_playlist(self, connection: Connection, playlist: Playlist) -> bool:
+        """False only if the server says that it is gone."""
+
+    def rename_playlist(self, connection: Connection, playlist: Playlist, name: str) -> None: ...
+
+    def fill_playlist(
+        self, connection: Connection, playlist: Playlist, track_ids: list[str]
+    ) -> None:
+        """Makes these the playlist's tracks, each once, if they aren't already.
+
+        The playlist is never empty on the way: old tracks are removed only when all the new
+        ones are there. After a failure, doing it again puts it right.
+        """
+
+    def playlist_links(self, connection: Connection, playlist: Playlist) -> list[Link]:
+        """Where the user can open the playlist, the best way first. Asks nobody."""

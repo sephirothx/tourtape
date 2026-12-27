@@ -12,3 +12,8 @@
 <span class="share">{{ share(song, tour) }}</span>
 <svg class="bar" aria-hidden="true"><rect width="{{ share(song, tour) }}" height="100%"/></svg>
 {% endmacro %}
+{# Whether a song is in the library. Nothing if Tourtape hasn't looked for it yet. #}
+{% macro mark(in_library) %}
+{%- if in_library is false %}<span class="mark missing">Missing</span>
+{%- elif in_library %}<span class="mark unseen">In your library</span>{% endif -%}
+{% endmacro %}

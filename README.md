@@ -2,7 +2,7 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists to see the typical set of their latest tour. You can show artists as cards or a table, a tour as a setlist sheet or a song table, and everything in a dark or light theme.
+**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists. Each one's latest tour then gets a tour playlist in Plex. You can show artists as cards or a table, a tour as a setlist sheet or a song table, and everything in a dark or light theme.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
@@ -35,6 +35,16 @@ Then start it, and open the address that it prints:
 Tourtape is meant for a home network and Tailscale, not for the public internet.
 
 All data is in the one data folder: `tourtape.db` (settings, artists, tours, the Plex token and the setlist.fm key, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
+
+## Tour playlists
+
+Each tracked artist's latest tour gets one playlist in your Plex account, named like `Sample Band – Sample Tour (2026)`: the typical set, then the other songs.
+
+- **Tourtape owns it.** A rebuild replaces its contents, so copy it before you edit it. You can rename it.
+- Tourtape never changes a playlist that it didn't create, not even one with the same name.
+- If you delete it in Plex, it comes back at the next rebuild. Stop tracking the artist to prevent that; the playlist then stays as it is.
+- For now, a song is found only if its title in your library is exactly the same.
+- **Open in Plexamp** uses a link that Plex doesn't document. It is meant for a phone with Plexamp and starts playing. Open in Plex works anywhere.
 
 ## Sign in
 
@@ -94,6 +104,8 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.
 - **setlist.fm:** ask it only through the one `SetlistFm` in `Services`, which keeps to two requests a second and 1,440 a day. A tour is worked out in `tourtape/tours.py` and nowhere else. To have an artist's shows read again, set `read_at` to NULL in `tracked_artists`, for example in a migration.
+- **Tour playlist:** `tourtape/playlists.py` keeps it, and `tourtape/matching.py` alone chooses the track for a song. To rebuild, call `ask` in a transaction and `go_on` after it, or `rebuild` with what `Library.reach` returned if you want to wait for it. None of these asks setlist.fm.
+- **Media server:** what Plex can do for the rest of the app is listed in `tourtape/media_server/__init__.py`. Every request to the server goes through `Plex._request`, which checks the server before it sends the token.
 - **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`. Use `let_time_pass` for a page that waits for setlist.fm.
 - **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`. After `connect_plex` the browser is signed in, for 90 days on the test's clock; use `sign_in_with_plex` for another browser.
 

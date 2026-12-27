@@ -4,12 +4,12 @@ import pytest
 
 from tests.steps import (
     artist_names,
+    built_page,
     choose_look,
     connect_plex,
     enter_key,
     sign_in_with_plex,
     state,
-    tour_page,
     track,
 )
 
@@ -28,7 +28,7 @@ def tour(browser, plex_tv, setlistfm, band):
     connect_plex(browser, plex_tv)
     enter_key(browser)
     track(browser, band)
-    return tour_page(browser, band).path
+    return built_page(browser, band).path
 
 
 def theme(page) -> tuple[str, str]:
@@ -128,10 +128,10 @@ def test_a_tour_is_a_setlist_sheet_until_the_song_table_is_chosen(
         for row in page.all(".song-table tbody tr")
     ]
     assert rows == [
-        ["1", "Opener", "100%"],
-        ["2", "Closer", "67%"],
-        ["3", "Goodbye Encore", "100%"],
-        ["4", "Rarity", "33%"],
+        ["1", "Opener Missing", "100%"],
+        ["2", "Closer Missing", "67%"],
+        ["3", "Goodbye Encore Missing", "100%"],
+        ["4", "Rarity Missing", "33%"],
     ]
 
     tourtape.restart()

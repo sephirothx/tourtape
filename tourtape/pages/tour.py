@@ -44,6 +44,17 @@ def set_tracking(request: Request, form: FormData) -> Response:
     return RedirectResponse(f"/artists/{mbid}", 303)
 
 
+def rebuild(request: Request) -> Response:
+    """Only asks for it. This never waits for the media server, so the session can't end
+    meanwhile."""
+    mbid = request.path_params["mbid"]
+    playlists = services(request).playlists
+    with services(request).database.write() as conn:
+        playlists.ask(conn, mbid)
+    playlists.go_on(mbid)
+    return RedirectResponse(f"/artists/{mbid}", 303)
+
+
 def _tour(request: Request) -> dict[str, Any] | None:
     mbid = request.path_params["mbid"]
     tracking = services(request).tracking
@@ -62,6 +73,7 @@ def _tour(request: Request) -> dict[str, Any] | None:
         "in_library": artist is not None,
         "status": status,
         "trouble": trouble if status.waiting else None,
+        "playlist": services(request).playlists.show(mbid),
         "key_missing": services(request).setlistfm.key() is None,
     }
     return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
@@ -79,5 +91,6 @@ def _unknown(request: Request) -> Response:
 routes = [
     Route("/artists/{mbid}", show),
     Route("/artists/{mbid}/tour", show_part),
+    Route("/artists/{mbid}/rebuild", rebuild, methods=["POST"]),
     Route("/artists/{mbid}/tracking", set_tracking, methods=["POST"]),
 ]

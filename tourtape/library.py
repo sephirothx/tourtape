@@ -8,7 +8,7 @@ import contextlib
 import logging
 import sqlite3
 import threading
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -23,6 +23,8 @@ from tourtape.media_server import (
     MusicLibrary,
     Picture,
     SignInNeeded,
+    Track,
+    Unreachable,
 )
 from tourtape.runtime import Clock
 
@@ -101,6 +103,7 @@ class Library:
         before = _chosen(conn)
         if before and before.place != chosen.place:
             conn.execute("DELETE FROM library_artists")
+            conn.execute("DELETE FROM matches")
             settings.remove(conn, "library_read_at")
         _save(conn, chosen)
         return before
@@ -182,6 +185,35 @@ class Library:
             _save(conn, Chosen(connection, chosen.library))
             _replace_artists(conn, artists)
             settings.put(conn, "library_read_at", self._clock.now().isoformat())
+
+    # For work in the background: these wait for the media server and raise MediaServerError.
+
+    def reach(self) -> Chosen | None:
+        """The chosen library, at the address where its server answers now. The copy of the
+        artists is renewed first if it is old."""
+        if self._is_old():
+            self._read()
+        chosen = self.chosen()
+        if not chosen:
+            return None
+        return replace(chosen, connection=self._media_server.reconnect(chosen.connection))
+
+    def tracks(self, chosen: Chosen, mbid: str) -> list[Track]:
+        """An artist's tracks, as they are now. `chosen` comes from `reach`."""
+        with self._database.read() as conn:
+            now = _chosen(conn)
+            if not now or now.place != chosen.place or not settings.get(conn, "library_read_at"):
+                raise Unreachable("Another music library was chosen just now.")
+            rows = conn.execute(
+                "SELECT media_id FROM library_artists WHERE mbid = ? ORDER BY position", [mbid]
+            ).fetchall()
+        return [
+            track
+            for row in rows
+            for track in self._media_server.tracks(
+                chosen.connection, chosen.library.id, row["media_id"]
+            )
+        ]
 
     # Pictures
 

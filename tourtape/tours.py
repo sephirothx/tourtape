@@ -3,8 +3,18 @@
 from dataclasses import dataclass
 from datetime import date
 from statistics import mean, median
+from typing import NamedTuple
 
 from tourtape.setlistfm import Show, SongPlayed
+
+
+class SongId(NamedTuple):
+    """Tells the songs of a tour apart. Two songs with the same title are different if they are
+    by different artists. What doesn't apply is ''."""
+
+    title: str
+    original_artist: str  # Of a cover.
+    original_artist_mbid: str
 
 
 @dataclass(frozen=True)
@@ -16,6 +26,10 @@ class Song:
     position: float  # Its average place in a show, from 0 (the start) to 1 (the end).
     encore_share: float  # How many of those times it was in an encore, from 0 to 1.
     typical: bool  # Whether it is in the typical set.
+
+    @property
+    def id(self) -> SongId:
+        return SongId(self.title, self.original_artist or "", self.original_artist_mbid or "")
 
     @property
     def encore(self) -> bool:
@@ -40,7 +54,7 @@ def usable(show: Show, today: date) -> bool:
 def work_out(label: str, shows: list[Show]) -> Tour:
     """The tour that these shows make up. All must be usable, and there must be at least one."""
     shows = sorted(shows, key=lambda show: (show.day, show.id))
-    played: dict[tuple, list[tuple[Show, float, bool]]] = {}
+    played: dict[SongId, list[tuple[Show, float, bool]]] = {}
     lengths = []
     for show in shows:
         # A song that was played twice counts once, where it came first.
@@ -53,7 +67,7 @@ def work_out(label: str, shows: list[Show]) -> Tour:
 
     # The most-played first. After a tie comes the song played more recently, and then an order
     # that stays the same each time.
-    def rank(identity: tuple) -> tuple:
+    def rank(identity: SongId) -> tuple:
         times = played[identity]
         last = times[-1][0]
         return -len(times), -last.day.toordinal(), mean(place for _, place, _ in times), identity
@@ -87,6 +101,5 @@ def work_out(label: str, shows: list[Show]) -> Tour:
     )
 
 
-def _identity(song: SongPlayed) -> tuple[str, str, str]:
-    """Two songs with the same title are different if they are by different artists."""
-    return song.title, song.original_artist or "", song.original_artist_mbid or ""
+def _identity(song: SongPlayed) -> SongId:
+    return SongId(song.title, song.original_artist or "", song.original_artist_mbid or "")

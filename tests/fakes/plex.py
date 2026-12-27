@@ -11,12 +11,13 @@ from zlib import compress, crc32
 
 import pytest
 
-from tests.fakes.base import FakeService, Request, Response
+from tests.fakes.base import NO_ANSWER, FakeService, Request, Response
 
 # Which outside service each fixture stands in for.
 SERVICES = {"plex_tv": "plex_tv", "plex_resources": "plex_tv", "plex_app": "plex_tv"}
 
 NOT_FOUND = Response(404, b"<html><h1>404 Not Found</h1></html>", "text/html")
+FAILED = Response(500, b"<html><h1>500 Internal Server Error</h1></html>", "text/html")
 UNAUTHORIZED = Response(401, b"<html><h1>401 Unauthorized</h1></html>", "text/html")
 
 
@@ -57,11 +58,64 @@ class Artist:
 
 
 @dataclass
+class Track:
+    key: str
+    title: str
+    artist: Artist
+    album: str
+    year: int | None
+
+    def row(self) -> dict:
+        row = {
+            "ratingKey": self.key,
+            "key": f"/library/metadata/{self.key}",
+            "type": "track",
+            "title": self.title,
+            "guid": f"plex://track/{int(self.key):024x}",
+            "parentRatingKey": f"9{self.artist.key}",
+            "parentTitle": self.album,
+            "grandparentRatingKey": self.artist.key,
+            "grandparentTitle": self.artist.name,
+            "duration": 45035,
+        }
+        if self.year:
+            row["parentYear"] = self.year
+        return row
+
+
+@dataclass
+class Playlist:
+    key: str
+    title: str
+    guid: str
+    items: list[tuple[int, Track]]  # Each with its playlistItemID.
+    was_empty: bool = False  # At any time.
+
+    def row(self) -> dict:
+        return {
+            "ratingKey": self.key,
+            "key": f"/playlists/{self.key}/items",
+            "guid": self.guid,
+            "type": "playlist",
+            "title": self.title,
+            "summary": "",
+            "smart": False,
+            "playlistType": "audio",
+            "leafCount": len(self.items),
+        }
+
+    @property
+    def songs(self) -> list[str]:
+        return [track.title for _, track in self.items]
+
+
+@dataclass
 class Section:
     key: str
     title: str
     type: str = "artist"
     artists: list[Artist] = field(default_factory=list)
+    tracks: list[Track] = field(default_factory=list)
 
 
 class FakePlexServer(FakeService):
@@ -74,13 +128,20 @@ class FakePlexServer(FakeService):
         self.machine_id = machine_id
         self.token = "made-up-server-token"
         self.maintenance = False
+        self.ignores_artist_filter = False  # A listing of tracks then has those of everyone.
         self.repeats_rows = False  # As when the library changes between two pages.
         self.redirects_to: str | None = None  # Another address, for all but /identity.
         self.sections = {
             "1": Section("1", "Music"),
             "2": Section("2", "Films", type="movie"),
         }
+        self.playlists: list[Playlist] = []
+        # What goes wrong with changes, by method. A number: how many still work before the
+        # others get an error.
+        self.changes_left: dict[str, int] = {}
+        self.loses_answers_to: set[str] = set()  # These are carried out all the same.
         self._keys = count(17)
+        self._item_ids = count(5001)
         super().__init__()
 
     @property
@@ -108,6 +169,31 @@ class FakePlexServer(FakeService):
         self.sections[library].artists.append(artist)
         return artist
 
+    def add_track(
+        self,
+        artist: Artist,
+        title: str,
+        *,
+        album: str = "Sample Album",
+        year: int | None = 1997,
+        library: str = "1",
+    ) -> Track:
+        track = Track(str(next(self._keys)), title, artist, album, year)
+        self.sections[library].tracks.append(track)
+        return track
+
+    def add_playlist(self, title: str, tracks: list[Track], key: str | None = None) -> Playlist:
+        taken = {playlist.key for playlist in self.playlists}
+        key = key or next(new for new in map(str, self._keys) if new not in taken)
+        items = [(next(self._item_ids), track) for track in tracks]
+        guid = f"com.plexapp.agents.none://made-up-{self.machine_id}-{next(self._item_ids)}"
+        self.playlists.append(Playlist(key, title, guid, items))
+        return self.playlists[-1]
+
+    @property
+    def playlist_names(self) -> list[str]:
+        return [playlist.title for playlist in self.playlists]
+
     def handle(self, request: Request) -> Response:
         if self.maintenance:
             error = {"code": 503, "title": "Maintenance", "state": "databaseMigration"}
@@ -120,6 +206,16 @@ class FakePlexServer(FakeService):
             return Response(302, headers={"Location": self.redirects_to + request.path})
         if request.headers.get("x-plex-token") != self.token:
             return UNAUTHORIZED
+        if request.method != "GET":
+            assert "+" not in request.raw_query  # The real one doesn't read it as a space.
+            left = self.changes_left.get(request.method)
+            if left == 0:
+                return FAILED
+            if left:
+                self.changes_left[request.method] -= 1
+        if request.path.startswith("/playlists"):
+            answer = self._playlist_request(request)
+            return NO_ANSWER if request.method in self.loses_answers_to else answer
         match request.path.strip("/").split("/"):
             case ["library", "sections"]:
                 return _container(
@@ -146,20 +242,73 @@ class FakePlexServer(FakeService):
                     )
         return NOT_FOUND
 
+    def _playlist_request(self, request: Request) -> Response:
+        path = request.path.strip("/").split("/")[1:]
+        if not path:
+            if request.method == "GET":
+                assert request.query.get("playlistType") == "audio"
+                return self._page(request, [playlist.row() for playlist in self.playlists])
+            assert (request.query["type"], request.query["smart"]) == ("audio", "0")
+            playlist = self.add_playlist(request.query["title"], self._tracks_of(request))
+            return _container(Metadata=[playlist.row()])
+        playlist = next((p for p in self.playlists if p.key == path[0]), None)
+        if not playlist:
+            return NOT_FOUND
+        ids = [item_id for item_id, _ in playlist.items]
+        match request.method, path[1:]:
+            case "GET", []:
+                return _container(Metadata=[playlist.row()])
+            case "PUT", []:
+                playlist.title = request.query["title"]
+                return Response()
+            case "GET", ["items"]:
+                rows = [{**track.row(), "playlistItemID": i} for i, track in playlist.items]
+                return self._page(request, rows)
+            case "PUT", ["items"]:
+                playlist.items += [(next(self._item_ids), t) for t in self._tracks_of(request)]
+            case "DELETE", ["items", item_id] if int(item_id) in ids:
+                del playlist.items[ids.index(int(item_id))]
+            case "PUT", ["items", item_id, "move"] if int(item_id) in ids:
+                item = playlist.items.pop(ids.index(int(item_id)))
+                after = request.query.get("after")
+                ids = [i for i, _ in playlist.items]
+                playlist.items.insert(ids.index(int(after)) + 1 if after else 0, item)
+            case _:
+                return NOT_FOUND
+        playlist.was_empty |= not playlist.items
+        return _container(Metadata=[playlist.row()])
+
+    def _tracks_of(self, request: Request) -> list[Track]:
+        root = f"server://{self.machine_id}/com.plexapp.plugins.library/library/metadata/"
+        assert request.query["uri"].startswith(root)
+        keys = request.query["uri"].removeprefix(root).split(",")
+        tracks = {track.key: track for s in self.sections.values() for track in s.tracks}
+        return [tracks[key] for key in keys if key in tracks]
+
     def _listing(self, request: Request, section: Section) -> Response:
-        assert request.query["type"] == "8", "only artists so far"
+        if request.query["type"] == "10":
+            of_artist = request.query["artist.id"]
+            tracks = [
+                track
+                for track in section.tracks
+                if self.ignores_artist_filter or track.artist.key == of_artist
+            ]
+            return self._page(request, [track.row() for track in tracks])
+        assert request.query["type"] == "8", "only artists and tracks so far"
         artists = sorted(section.artists, key=lambda artist: artist.name.lower())
+        if self.repeats_rows and request.headers.get("x-plex-container-start", "0") != "0":
+            artists = [artists[0], *artists]
+        with_ids = request.query.get("includeGuids") == "1"
+        return self._page(request, [a.row(with_ids and a.id_in_listing) for a in artists])
+
+    def _page(self, request: Request, rows: list[dict]) -> Response:
         start = int(request.headers.get("x-plex-container-start", 0))
         size = int(request.headers.get("x-plex-container-size", self.largest_page))
-        if self.repeats_rows and start:
-            artists = [artists[0], *artists]
-        part = artists[start : start + min(size, self.largest_page)]
-        with_ids = request.query.get("includeGuids") == "1"
-        paging = {"size": len(part), "totalSize": len(artists), "offset": start}
+        part = rows[start : start + min(size, self.largest_page)]
+        paging = {"size": len(part), "totalSize": len(rows), "offset": start}
         if not part:
             return _container(**paging)  # Without "Metadata", like the real one.
-        rows = [artist.row(with_ids and artist.id_in_listing) for artist in part]
-        return _container(**paging, Metadata=rows)
+        return _container(**paging, Metadata=part)
 
 
 class FakePlexTv(FakeService):

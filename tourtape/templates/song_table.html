@@ -1,4 +1,4 @@
-{% from "tour_words.html" import share_bar %}
+{% from "tour_words.html" import mark, share_bar %}
 {% macro song_table(songs, first_number) %}
 <table class="table song-table">
   <thead><tr><th class="number"><span class="unseen">Number</span></th><th>Song</th><th class="played">Played</th></tr></thead>
@@ -9,6 +9,7 @@
       <td>
         <span class="song">{{ song.title }}</span>
         {% if song.typical and song.encore %}<span class="chip quiet">Encore</span>{% endif %}
+        {{ mark(playlist.in_library.get(song.id)) }}
         {% if song.original_artist %}<span class="under dim">Original by {{ song.original_artist }}</span>{% endif %}
       </td>
       <td class="played">{{ share_bar(song, tour) }}</td>
