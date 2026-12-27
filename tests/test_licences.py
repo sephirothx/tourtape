@@ -20,7 +20,10 @@ def add_package(tmp_path):
 
     def add(name: str, files: dict[str, str], declared: str = "") -> None:
         info = f"{name}-1.0.dist-info"
-        files = {f"{info}/METADATA": f"Metadata-Version: 2.4\nName: {name}\n{declared}", **files}
+        files = {
+            f"{info}/METADATA": f"Metadata-Version: 2.4\nName: {name}\nVersion: 1.0\n{declared}",
+            **files,
+        }
         for path, text in files.items():
             (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / path).write_text(text)
