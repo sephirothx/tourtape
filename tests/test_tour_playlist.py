@@ -104,7 +104,11 @@ def test_the_year_is_that_of_the_first_show(build, plex, setlistfm, band):
     assert plex.playlist_names == ["Sample Band – Sample Tour (2025)"]
 
 
-def test_only_the_artists_own_tracks_with_the_exact_title_match(build, plex, setlistfm, band):
+@pytest.mark.parametrize("filter_works", [True, False])
+def test_only_the_artists_own_tracks_with_the_exact_title_match(
+    build, plex, setlistfm, band, filter_works
+):
+    plex.ignores_artist_filter = not filter_works
     other = plex.add_artist("Other Band")
     plex.add_track(other, "One")
     plex.add_track(band, "Two (Live)")
@@ -399,6 +403,20 @@ def test_another_library_changes_the_same_playlist(browser, plex_tv, built, plex
     assert plex.playlists == [built]
     assert built.songs == ["Three"]
     assert not built.was_empty
+
+
+def test_what_another_library_held_is_not_shown_for_the_new_one(
+    browser, plex_tv, built, plex, band
+):
+    plex.add_library("3", "More music")
+    same_band = plex.add_artist("Sample Band", band.mbid, library="3")
+    plex.add_track(same_band, "Three", library="3").year = "not a year"  # Reading it fails.
+
+    connect_plex(browser, plex_tv, library="3")
+    page = built_page(browser, band)
+
+    assert page.all(".problem")
+    assert set(marks(page).values()) == {""}
 
 
 # Trouble

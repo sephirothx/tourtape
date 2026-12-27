@@ -128,6 +128,7 @@ class FakePlexServer(FakeService):
         self.machine_id = machine_id
         self.token = "made-up-server-token"
         self.maintenance = False
+        self.ignores_artist_filter = False  # A listing of tracks then has those of everyone.
         self.repeats_rows = False  # As when the library changes between two pages.
         self.redirects_to: str | None = None  # Another address, for all but /identity.
         self.sections = {
@@ -287,7 +288,11 @@ class FakePlexServer(FakeService):
     def _listing(self, request: Request, section: Section) -> Response:
         if request.query["type"] == "10":
             of_artist = request.query["artist.id"]
-            tracks = [track for track in section.tracks if track.artist.key == of_artist]
+            tracks = [
+                track
+                for track in section.tracks
+                if self.ignores_artist_filter or track.artist.key == of_artist
+            ]
             return self._page(request, [track.row() for track in tracks])
         assert request.query["type"] == "8", "only artists and tracks so far"
         artists = sorted(section.artists, key=lambda artist: artist.name.lower())

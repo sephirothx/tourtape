@@ -103,6 +103,7 @@ class Library:
         before = _chosen(conn)
         if before and before.place != chosen.place:
             conn.execute("DELETE FROM library_artists")
+            conn.execute("DELETE FROM matches")
             settings.remove(conn, "library_read_at")
         _save(conn, chosen)
         return before

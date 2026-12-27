@@ -250,7 +250,7 @@ class Plex:
             )
             for row in rows
             # In case a server ignores the filter: a wrong song is worse than a missing one.
-            if row.get("title") and str(row.get("grandparentRatingKey")) == artist_id
+            if row.get("title") and str(row.get("grandparentRatingKey", artist_id)) == artist_id
         ]
 
     def picture(self, connection: Connection, picture: str) -> Picture | None:
