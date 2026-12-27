@@ -14,6 +14,7 @@ RUN --mount=type=bind,source=requirements.txt,target=/requirements.txt \
     TMPDIR=/tmp pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
         --require-hashes --only-binary=:all: -r /requirements.txt
 
+COPY LICENSE ./
 COPY tourtape tourtape
 # Fails if something has no licence.
 RUN --mount=type=bind,target=/source \
@@ -29,4 +30,5 @@ ENTRYPOINT ["python", "-m", "tourtape"]
 
 LABEL org.opencontainers.image.title="Tourtape" \
       org.opencontainers.image.description="Keeps one playlist per tour of the artists in your music library" \
-      org.opencontainers.image.source="https://github.com/sephirothx/tourtape"
+      org.opencontainers.image.source="https://github.com/sephirothx/tourtape" \
+      org.opencontainers.image.licenses="GPL-3.0-only"

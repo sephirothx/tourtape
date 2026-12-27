@@ -1,5 +1,6 @@
 # Only this gets into the build, so no test, note or data can end up in the image.
 *
+!LICENSE
 !licences
 !requirements.txt
 !tourtape
