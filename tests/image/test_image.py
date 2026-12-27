@@ -41,7 +41,7 @@ def newer_image(image):
     """
     subprocess.run(["docker", "build", "-q", "-t", name, "-"], input=recipe, text=True, check=True)
     yield name
-    docker("rmi", name)
+    docker("rmi", "--force", name)
 
 
 def test_a_newer_image_keeps_settings_tracked_artists_and_playlists(
@@ -90,7 +90,8 @@ def test_it_runs_without_root_and_writes_only_to_its_folder(
     status = container.run("cat", "/proc/1/status")
     assert re.search(r"^Uid:\s+99\s+99\s+99\s+99$", status, re.M)
     assert re.search(r"^Gid:\s+100\s+100\s+100\s+100$", status, re.M)
-    assert docker("diff", container.id) == ""
+    # Docker itself made the place for the file that is mounted by the tests.
+    assert docker("diff", container.id) == "A /authority.pem"
     names = {name.split("/")[0] for name, _ in map(str.split, container.files()[1:])}
     assert {"tourtape.db", "pictures"} <= names
     assert {owner for _, owner in map(str.split, container.files()[1:])} == {"99:100"}
@@ -129,7 +130,7 @@ def test_sign_in_is_reset_in_the_console(tourtape, browser, plex_tv, plex, band)
     code = re.search(r"code: (\S+)", told)[1]
     page = browser.open("/")
     assert page.path == "/sign-in"
-    assert sign_in_with_password(browser, code).path != "/sign-in"
+    assert browser.submit(page, "Sign in with the code", code=code).path != "/sign-in"
     assert artist_names(browser.open("/artists")) == ["Sample Band"]
 
 
