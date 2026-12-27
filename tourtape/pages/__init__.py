@@ -1,0 +1,72 @@
+"""The web pages. Each module in this folder is found by itself, so adding a page is adding a file.
+
+A module sets `routes`, and `sidebar` if the page has an entry there.
+"""
+
+import importlib
+import pkgutil
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from functools import wraps
+from pathlib import Path
+from typing import Any
+
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import FormData
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import BaseRoute
+from starlette.templating import Jinja2Templates
+
+from tourtape.services import Services
+
+
+@dataclass(frozen=True)
+class SidebarEntry:
+    label: str
+    path: str
+    icon: str  # A file in templates/icons, without .svg.
+    # Artists 10, Tours 20, Missing 30, Activity 40, Settings 50, Logs 60
+    position: int
+
+
+def discover() -> tuple[list[BaseRoute], list[SidebarEntry]]:
+    modules = [
+        importlib.import_module(f"{__name__}.{module.name}")
+        for module in pkgutil.iter_modules(__path__)
+    ]
+    routes = [route for module in modules for route in module.routes]
+    sidebar = [module.sidebar for module in modules if hasattr(module, "sidebar")]
+    return routes, sorted(sidebar, key=lambda entry: entry.position)
+
+
+def services(request: Request) -> Services:
+    return request.app.state.services
+
+
+def _shared_context(request: Request) -> dict[str, Any]:
+    return {
+        "sidebar": request.app.state.sidebar,
+        "media_server_name": services(request).media_server.name,
+    }
+
+
+_templates = Jinja2Templates(
+    directory=Path(__file__).parent.parent / "templates", context_processors=[_shared_context]
+)
+
+
+def render(request: Request, template: str, status_code: int = 200, **context: Any) -> Response:
+    return _templates.TemplateResponse(request, template, context, status_code=status_code)
+
+
+def takes_form(
+    page: Callable[[Request, FormData], Response],
+) -> Callable[[Request], Awaitable[Response]]:
+    """For a page that reads a submitted form. Pages are plain functions, run in threads."""
+
+    @wraps(page)
+    async def endpoint(request: Request) -> Response:
+        return await run_in_threadpool(page, request, await request.form())
+
+    return endpoint

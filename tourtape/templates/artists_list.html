@@ -1,0 +1,39 @@
+<div id="artists" hx-get="/artists/list?seen={{ version }}" hx-swap="outerHTML"
+     hx-trigger="every {{ '1s' if reading else '60s' }}">
+  <header class="page-header">
+    <h1>Artists</h1>
+    {% if was_read %}<p class="dim">{{ artists|length }} in your library</p>{% endif %}
+  </header>
+  {% if problem %}
+  <div class="problem" role="status">
+    <p>{{ problem.message }}</p>
+    {% if was_read %}<p>These are the artists from the last time it worked.</p>{% endif %}
+    {% if problem.sign_in_needed %}
+    <a class="button" href="/setup/media-server">Sign in again</a>
+    {% else %}
+    <p>Tourtape keeps trying. <a href="/setup/media-server/server">Change the connection</a></p>
+    {% endif %}
+  </div>
+  {% elif not was_read %}
+  <p role="status">Reading your library…</p>
+  {% elif not artists %}
+  <p>This music library has no artists yet.</p>
+  {% endif %}
+  <ul class="cards">
+    {% for artist in artists %}
+    <li class="card">
+      <div class="picture">
+        <span aria-hidden="true">{{ artist.initials }}</span>
+        {% if artist.picture_version %}
+        <img src="/pictures/artists/{{ artist.media_id|urlencode }}?v={{ artist.picture_version }}" alt="" loading="lazy">
+        {% endif %}
+      </div>
+      <h2>{{ artist.name }}</h2>
+      {% if not artist.trackable %}
+      <p class="chip warning">Can't be tracked</p>
+      <p class="dim">{{ media_server_name }} has no MusicBrainz ID for this artist.</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>

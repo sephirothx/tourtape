@@ -1,0 +1,243 @@
+"""The artists in the media server's music library.
+
+Pages show the copy in the database, so they never wait for the media server. The copy is
+renewed in the background.
+"""
+
+import contextlib
+import logging
+import sqlite3
+import threading
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+
+from tourtape import settings
+from tourtape.database import Database
+from tourtape.media_server import (
+    Connection,
+    LibraryArtist,
+    MediaServer,
+    MediaServerError,
+    MusicLibrary,
+    Picture,
+    SignInNeeded,
+)
+from tourtape.runtime import Clock
+
+log = logging.getLogger(__name__)
+
+READ_AGAIN_AFTER = timedelta(minutes=5)
+TRY_AGAIN_AFTER = timedelta(minutes=1)
+EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
+
+
+@dataclass(frozen=True)
+class Chosen:
+    """The server and music library that the user chose."""
+
+    connection: Connection
+    library: MusicLibrary
+
+    @property
+    def place(self) -> tuple[str, str]:
+        return self.connection.server_id, self.library.id
+
+
+@dataclass(frozen=True)
+class Artist:
+    media_id: str
+    mbid: str | None
+    name: str
+    picture_version: str | None  # Changes with the picture. None if there is none.
+
+    @property
+    def trackable(self) -> bool:
+        return self.mbid is not None
+
+    @property
+    def initials(self) -> str:
+        words = [word for word in self.name.split() if word[0].isalnum()] or [self.name]
+        return "".join(word[0] for word in words[:2]).upper()
+
+
+@dataclass(frozen=True)
+class Problem:
+    message: str
+    sign_in_needed: bool
+
+
+class Library:
+    def __init__(self, database: Database, media_server: MediaServer, clock: Clock, pictures: Path):
+        self._database = database
+        self._media_server = media_server
+        self._clock = clock
+        self._pictures = pictures
+        self._lock = threading.Lock()  # Guards the fields below.
+        self._reading = False
+        self._read_once_more = False
+        self._tried_at: datetime | None = None
+        self._problem: Problem | None = None
+
+    @property
+    def reading(self) -> bool:
+        return self._reading
+
+    @property
+    def problem(self) -> Problem | None:
+        """Why the last attempt to read the library failed, if it did."""
+        return self._problem
+
+    def chosen(self) -> Chosen | None:
+        with self._database.read() as conn:
+            return _chosen(conn)
+
+    def choose(self, connection: Connection, library: MusicLibrary) -> None:
+        chosen = Chosen(connection, library)
+        with self._database.write() as conn:
+            before = _chosen(conn)
+            if before and before.place != chosen.place:
+                conn.execute("DELETE FROM library_artists")
+                settings.remove(conn, "library_read_at")
+            _save(conn, chosen)
+        self.read_in_background()
+
+    def artists(self) -> list[Artist]:
+        """Every artist once, even if the library has two entries with the same MusicBrainz ID."""
+        with self._database.read() as conn:
+            rows = conn.execute("SELECT * FROM library_artists ORDER BY position").fetchall()
+        artists: dict[str, Artist] = {}
+        for row in rows:
+            artist = Artist(
+                row["media_id"], row["mbid"], row["name"], _picture_version(row["picture"])
+            )
+            artists.setdefault(row["mbid"] or f"media:{row['media_id']}", artist)
+        return list(artists.values())
+
+    def was_read(self) -> bool:
+        with self._database.read() as conn:
+            return settings.get(conn, "library_read_at") is not None
+
+    # Reading
+
+    def read_if_old(self) -> None:
+        """Starts reading the library if the copy is old. Returns at once."""
+        if self._is_old():
+            self._start(even_if_reading=False)
+
+    def read_in_background(self) -> None:
+        """Starts reading the library, and again if it is being read already."""
+        self._start(even_if_reading=True)
+
+    def _is_old(self) -> bool:
+        with self._database.read() as conn:
+            read_at = settings.get(conn, "library_read_at")
+        with self._lock:
+            if self._problem:
+                last, wait = self._tried_at, TRY_AGAIN_AFTER
+            else:
+                last, wait = read_at and datetime.fromisoformat(read_at), READ_AGAIN_AFTER
+        # A time in the future means that the clock was set back.
+        return not last or not timedelta(0) <= self._clock.now() - last < wait
+
+    def _start(self, even_if_reading: bool) -> None:
+        with self._lock:
+            if self._reading:
+                self._read_once_more |= even_if_reading
+                return
+            self._reading = True
+        threading.Thread(target=self._read_until_done, name="library", daemon=True).start()
+
+    def _read_until_done(self) -> None:
+        while True:
+            problem = None
+            try:
+                self._read()
+            except MediaServerError as error:
+                log.warning("Could not read the library: %s", error)
+                problem = Problem(str(error), isinstance(error, SignInNeeded))
+            except Exception:
+                log.exception("Could not read the library")
+                problem = Problem("Something went wrong while reading the library.", False)
+            with self._lock:
+                self._tried_at = self._clock.now()
+                self._problem = problem
+                if not self._read_once_more:
+                    self._reading = False
+                    return
+                self._read_once_more = False
+
+    def _read(self) -> None:
+        chosen = self.chosen()
+        if not chosen:
+            return
+        connection = self._media_server.reconnect(chosen.connection)
+        artists = self._media_server.artists(connection, chosen.library.id)
+        with self._database.write() as conn:
+            if _chosen(conn) != chosen:
+                return  # The user chose something else meanwhile, which is read next.
+            _save(conn, Chosen(connection, chosen.library))
+            _replace_artists(conn, artists)
+            settings.put(conn, "library_read_at", self._clock.now().isoformat())
+
+    # Pictures
+
+    def picture(self, media_id: str) -> Picture | None:
+        """An artist's picture, kept in the data folder after it was first needed."""
+        with self._database.read() as conn:
+            row = conn.execute(
+                "SELECT picture FROM library_artists WHERE media_id = ?", [media_id]
+            ).fetchone()
+            chosen = _chosen(conn)
+        if not row or not row["picture"] or not chosen:
+            return None
+        # The name covers the server too: another one may use the same IDs.
+        entry = sha256(f"{chosen.place} {media_id}".encode()).hexdigest()[:16]
+        name = f"{entry}-{_picture_version(row['picture'])}"
+        for content_type, extension in EXTENSIONS.items():
+            file = self._pictures / f"{name}.{extension}"
+            with contextlib.suppress(FileNotFoundError):
+                return Picture(file.read_bytes(), content_type)
+        if self._problem:
+            return None  # Don't let every picture wait for a server that is away.
+        try:
+            picture = self._media_server.picture(chosen.connection, row["picture"])
+        except MediaServerError as error:
+            log.warning("Could not get a picture: %s", error)
+            return None
+        if picture:
+            self._keep(picture, entry, name)
+        return picture
+
+    def _keep(self, picture: Picture, entry: str, name: str) -> None:
+        self._pictures.mkdir(exist_ok=True)
+        for old in self._pictures.glob(f"{entry}-*"):
+            old.unlink(missing_ok=True)
+        new = self._pictures / f"new-{threading.get_ident()}"
+        new.write_bytes(picture.content)
+        new.replace(self._pictures / f"{name}.{EXTENSIONS[picture.content_type]}")
+
+
+def _chosen(conn: sqlite3.Connection) -> Chosen | None:
+    saved = settings.get(conn, "media_server")
+    if not saved:
+        return None
+    return Chosen(Connection.from_saved(saved["connection"]), MusicLibrary(**saved["library"]))
+
+
+def _save(conn: sqlite3.Connection, chosen: Chosen) -> None:
+    settings.put(conn, "media_server", asdict(chosen))
+
+
+def _replace_artists(conn: sqlite3.Connection, artists: list[LibraryArtist]) -> None:
+    conn.execute("DELETE FROM library_artists")
+    conn.executemany(
+        "INSERT INTO library_artists (media_id, mbid, name, picture, position)"
+        " VALUES (?, ?, ?, ?, ?)",
+        [(a.media_id, a.mbid, a.name, a.picture, n) for n, a in enumerate(artists)],
+    )
+
+
+def _picture_version(picture: str | None) -> str | None:
+    return sha256(picture.encode()).hexdigest()[:16] if picture else None

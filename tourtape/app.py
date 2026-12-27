@@ -1,0 +1,45 @@
+"""Puts the app together."""
+
+import uuid
+from pathlib import Path
+
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.routing import Mount
+from starlette.staticfiles import StaticFiles
+
+from tourtape import pages, settings
+from tourtape.database import Database
+from tourtape.library import Library
+from tourtape.media_server.plex import Plex
+from tourtape.runtime import Runtime
+from tourtape.security import Protection
+from tourtape.services import Services
+
+
+def create_app(runtime: Runtime) -> Starlette:
+    database = Database(runtime.data_dir / "tourtape.db", runtime.migrations_dir)
+    media_server = Plex(runtime, _installation_id(database))
+    routes, sidebar = pages.discover()
+    static = StaticFiles(directory=Path(__file__).parent / "static")
+    app = Starlette(
+        routes=[*routes, Mount("/static", static, name="static")],
+        middleware=[Middleware(Protection)],
+    )
+    app.state.sidebar = sidebar
+    app.state.services = Services(
+        clock=runtime.clock,
+        database=database,
+        media_server=media_server,
+        library=Library(database, media_server, runtime.clock, runtime.data_dir / "pictures"),
+    )
+    return app
+
+
+def _installation_id(database: Database) -> str:
+    """How outside services recognise this Tourtape. Made once and kept."""
+    with database.write() as conn:
+        if not (known := settings.get(conn, "installation_id")):
+            known = str(uuid.uuid4())
+            settings.put(conn, "installation_id", known)
+    return known

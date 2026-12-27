@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Choose your music library{% endblock %}
+{% block main %}
+<div class="narrow">
+  <h1>Choose your music library</h1>
+  <p><span class="chip good">Connected</span> {{ connection.server_name }} at {{ connection.address }}. <a href="/setup/media-server/server">Change the server</a></p>
+  {% include "setup/problem.html" %}
+  {% if libraries %}
+  <form method="post" action="/setup/media-server/library">
+    <fieldset>
+      <legend>Music library</legend>
+      {% for library in libraries %}
+      <label class="choice">
+        <input type="radio" name="library" value="{{ library.id }}" required {% if libraries|length == 1 %}checked{% endif %}>
+        <span>{{ library.name }}</span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <button class="main">Use this library</button>
+  </form>
+  {% elif problem %}
+  <p><a class="button" href="/setup/media-server/library">Try again</a></p>
+  {% else %}
+  <p>This server has no music library.</p>
+  {% endif %}
+</div>
+{% endblock %}

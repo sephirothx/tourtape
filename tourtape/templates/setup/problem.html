@@ -1,0 +1,6 @@
+{% if problem %}
+<div class="problem" role="alert">
+  <p>{{ problem }}</p>
+  {% if sign_in_needed %}<a class="button" href="/setup/media-server">Sign in again</a>{% endif %}
+</div>
+{% endif %}

@@ -1,0 +1,177 @@
+"""What tests use to run Tourtape and to visit it as a browser would."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+
+import httpx2
+from bs4 import BeautifulSoup, Tag
+
+ROOT = Path(__file__).parent.parent
+
+
+class Clock:
+    """The app's clock. It stands still until a test moves it."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.set(datetime(2026, 7, 1, 12, tzinfo=UTC))
+
+    def set(self, moment: datetime) -> None:
+        self.moment = moment
+        # Replaced in one step, so that the app never reads half a file.
+        new = self.path.with_suffix(".new")
+        new.write_text(str(moment.timestamp()))
+        new.replace(self.path)
+
+    def advance(self, **duration: float) -> None:
+        self.set(self.moment + timedelta(**duration))
+
+
+class Tourtape:
+    """The app in its own process, on its own port, with its own data folder."""
+
+    def __init__(self, folder: Path, clock: Clock, service_urls: dict[str, str]):
+        self.data_dir = folder / "data"
+        self.log_file = folder / "log.txt"
+        self.clock = clock
+        self.service_urls = service_urls
+        self.migrations_dir: Path | None = None
+        self.timeout_seconds = 1.0
+        self.process: subprocess.Popen | None = None
+        self.url = ""
+
+    def start(self) -> None:
+        options = {
+            "data_dir": str(self.data_dir),
+            "clock": str(self.clock.path),
+            "service_urls": self.service_urls,
+            "timeout_seconds": self.timeout_seconds,
+            "migrations_dir": str(self.migrations_dir) if self.migrations_dir else None,
+        }
+        with self.log_file.open("a") as log:
+            self.process = subprocess.Popen(
+                [sys.executable, "-m", "tests.serve", json.dumps(options)],
+                cwd=ROOT,
+                env={"PATH": os.environ["PATH"]},
+                stdout=subprocess.PIPE,
+                stderr=log,
+                text=True,
+            )
+        port = self.process.stdout.readline().strip()
+        assert port, f"Tourtape did not start:\n{self.log}"
+        self.url = f"http://127.0.0.1:{port}"
+
+    def stop(self) -> None:
+        if self.process:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+            self.process.stdout.close()
+            self.process = None
+
+    def restart(self) -> None:
+        self.stop()
+        self.start()
+
+    @property
+    def log(self) -> str:
+        return self.log_file.read_text()
+
+
+class Page:
+    def __init__(self, response: httpx2.Response):
+        self.response = response
+        self.status = response.status_code
+        self.url = str(response.url)
+        self.path = urlsplit(self.url).path
+        self.html = BeautifulSoup(response.text, "html.parser")
+
+    @property
+    def text(self) -> str:
+        return " ".join(self.html.get_text(" ").split())
+
+    @property
+    def title(self) -> str:
+        return self.html.h1.get_text(" ", strip=True)
+
+    def all(self, selector: str) -> list[Tag]:
+        return self.html.select(selector)
+
+    def one(self, selector: str) -> Tag:
+        found = self.all(selector)
+        assert len(found) == 1, f"{len(found)} of {selector} on {self.url}: {self.text}"
+        return found[0]
+
+    def form(self, button: str) -> Tag:
+        """The form that the button with this text belongs to."""
+        forms = [
+            form
+            for form in self.all("form")
+            if any(b.get_text(" ", strip=True) == button for b in form.select("button"))
+        ]
+        assert len(forms) == 1, f"{len(forms)} forms with {button!r} on {self.url}: {self.text}"
+        return forms[0]
+
+
+class Browser:
+    """Keeps cookies, follows redirects within Tourtape and sends an Origin with each form."""
+
+    def __init__(self, app: Tourtape):
+        self.app = app
+        self.http = httpx2.Client(timeout=10, trust_env=False)
+        self.pages: list[Page] = []
+
+    def _send(self, method: str, url: str, **options) -> Page:
+        response = self.http.request(method, url, **options)
+        self.pages.append(Page(response))
+        while response.is_redirect:
+            target = urljoin(url, response.headers["location"])
+            if not target.startswith(self.app.url):
+                break  # Another site: the test decides what happens there.
+            response = self.http.get(target)
+            self.pages.append(Page(response))
+        return self.pages[-1]
+
+    def open(self, path: str) -> Page:
+        return self._send("GET", urljoin(self.app.url, path))
+
+    def submit(self, page: Page, button: str, **fields: str) -> Page:
+        """Fills in the form with this button and presses it, as far as a browser would allow."""
+        form = page.form(button)
+        data = {}
+        for control in form.select("input[name]"):
+            kind = control.get("type", "text")
+            if kind not in ("radio", "checkbox") or control.has_attr("checked"):
+                data[control["name"]] = control.get("value", "")
+        for name, value in fields.items():
+            controls = form.select(f"[name='{name}']")
+            assert controls, f"no field {name!r} in the form with {button!r}"
+            if controls[0].get("type") == "radio":
+                assert value in [c["value"] for c in controls], f"no choice {value!r}"
+            data[name] = value
+        return self._send(
+            form["method"].upper(),
+            urljoin(page.url, form.get("action", "")),
+            data=data,
+            headers={"Origin": self.app.url},
+        )
+
+    def wait_for(self, path: str, condition: Callable[[Page], bool]) -> Page:
+        """Reopens a page until work in the background shows on it."""
+        deadline = time.monotonic() + 8
+        while True:
+            page = self.open(path)
+            if condition(page):
+                return page
+            assert time.monotonic() < deadline, f"still waiting for {path}: {page.text}"
+            time.sleep(0.02)
