@@ -3,7 +3,9 @@
 import argparse
 import os
 import socket
+from errno import EACCES
 from pathlib import Path
+from tempfile import TemporaryFile
 
 from tourtape import access
 from tourtape.app import create_app
@@ -45,12 +47,35 @@ def main() -> None:
         reset_sign_in(data_dir)
         return
 
+    check_folder(data_dir)
     names = [name.strip() for name in options.hostnames.split(",") if name.strip()]
     app = create_app(Runtime(data_dir=data_dir, host_names=names))
     family = socket.AF_INET6 if ":" in options.host else socket.AF_INET
     listener = socket.create_server((options.host, options.port), family=family)
-    print(f"Tourtape is at http://{options.host}:{listener.getsockname()[1]}", flush=True)
+    port = listener.getsockname()[1]
+    if options.host in ("0.0.0.0", "::"):  # noqa: S104
+        print(f"Tourtape listens at every address, on port {port}", flush=True)
+    else:
+        print(f"Tourtape is at http://{options.host}:{port}", flush=True)
     serve(app, listener)
+
+
+def check_folder(data_dir: Path) -> None:
+    """Says what is wrong when the folder belongs to another user, as a mounted one easily does."""
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        with TemporaryFile(dir=data_dir):
+            pass
+        for path in data_dir.iterdir():
+            # SQLite's -wal file can vanish meanwhile, when the running app closes the database.
+            if not os.access(path, os.R_OK | os.W_OK) and path.exists():
+                raise PermissionError(EACCES, os.strerror(EACCES))
+    except OSError as error:
+        raise SystemExit(
+            f"Tourtape can't write to {data_dir} ({error.strerror}). It runs as user {os.getuid()} "
+            f"and group {os.getgid()}, which must be allowed to write to the folder and to "
+            "everything in it."
+        ) from error
 
 
 def reset_sign_in(data_dir: Path) -> None:
@@ -58,6 +83,7 @@ def reset_sign_in(data_dir: Path) -> None:
     file = data_dir / "tourtape.db"
     if not file.exists():
         raise SystemExit(f"There is no Tourtape data in {data_dir}. Give its folder with --data.")
+    check_folder(data_dir)
     code = access.reset(Database(file, Runtime(data_dir).migrations_dir))
     if not code:
         raise SystemExit("Setup isn't finished, so there is nothing to reset. Open Tourtape.")

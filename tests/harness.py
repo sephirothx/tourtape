@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -88,6 +89,14 @@ class Tourtape:
         self.stop()
         self.start()
 
+    def replace_data(self, database: Path) -> None:
+        """Goes on with this database, as after copying one back."""
+        self.stop()
+        shutil.rmtree(self.data_dir)
+        self.data_dir.mkdir()
+        shutil.copy(database, self.data_dir / "tourtape.db")
+        self.start()
+
     @property
     def log(self) -> str:
         return self.log_file.read_text()
@@ -140,6 +149,7 @@ class Browser:
         self.app = app
         self.http = httpx2.Client(timeout=10, trust_env=False)
         self.pages: list[Page] = []
+        self.patience_seconds = 8  # For work in the background.
 
     def _send(self, method: str, url: str, **options) -> Page:
         response = self.http.request(method, url, **options)
@@ -187,7 +197,7 @@ class Browser:
 
     def wait_for(self, path: str, condition: Callable[[Page], bool]) -> Page:
         """Reopens a page until work in the background shows on it."""
-        deadline = time.monotonic() + 8
+        deadline = time.monotonic() + self.patience_seconds
         while True:
             page = self.open(path)
             if condition(page):
