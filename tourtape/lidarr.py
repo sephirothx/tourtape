@@ -134,7 +134,7 @@ class Lidarr:
         with _understanding():
             for row in rows:
                 if row["foreignArtistId"].lower() == mbid.lower():
-                    return Artist(int(row["id"]), bool(row["monitored"]))
+                    return Artist(_id(row["id"]), _flag(row["monitored"]))
         return None
 
     def albums(self, connection: Connection, artist: Artist) -> list[Album]:
@@ -147,7 +147,12 @@ class Lidarr:
         rows = self._get(connection, "/track", artistId=artist.id)
         with _understanding():
             return [
-                Track(int(row["id"]), row["title"], int(row["albumId"]), bool(row.get("hasFile")))
+                Track(
+                    _id(row["id"]),
+                    _text(row["title"]),
+                    _id(row["albumId"]),
+                    bool(row.get("hasFile")),
+                )
                 for row in rows
                 if row.get("title")
             ]
@@ -256,17 +261,36 @@ def tidy_address(typed: str) -> str:
 
 
 def _album(row: dict) -> Album:
-    secondary = [str(kind) for kind in row.get("secondaryTypes") or [] if kind != "Studio"]
-    released = str(row.get("releaseDate") or "")[:10]
+    secondary = [_text(kind) for kind in row.get("secondaryTypes") or [] if kind != "Studio"]
+    released = _text(row.get("releaseDate") or "")[:10]
     return Album(
-        id=int(row["id"]),
-        mbid=row["foreignAlbumId"],
-        title=row["title"],
+        id=_id(row["id"]),
+        mbid=_text(row["foreignAlbumId"]),
+        title=_text(row["title"]),
         kind=_kind(row.get("albumType"), secondary),
-        types=", ".join([str(row.get("albumType") or "Unknown"), *secondary]),
+        types=", ".join([_text(row.get("albumType") or "Unknown"), *secondary]),
         released=released if released > EARLIEST_YEAR else None,
-        monitored=bool(row["monitored"]),
+        monitored=_flag(row["monitored"]),
     )
+
+
+def _id(value: Any) -> int:
+    if type(value) is not int or not 0 < value < 2**63:
+        raise ValueError("Not an ID")
+    return value
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise TypeError("Not text")
+    value.encode()  # Raises if it holds half a character, which can't be kept.
+    return value
+
+
+def _flag(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError("Neither true nor false")
+    return value
 
 
 def _kind(primary: str | None, secondary: list[str]) -> AlbumKind:

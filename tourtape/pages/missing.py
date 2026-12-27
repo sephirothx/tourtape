@@ -85,6 +85,10 @@ def request_album(request: Request, form: FormData) -> Response:
         problem = "Tourtape can't ask Lidarr for this album any more, so nothing was sent."
     elif form.get("album") != offer.album_mbid:
         problem = "Lidarr offers another album for this song now, so nothing was sent."
+    elif offer.state in (State.SENDING, State.SEARCHING):
+        return _back_to(song)  # It was pressed twice.
+    elif offer.state == State.HAS_SONG:
+        problem = f"Lidarr already has this song, on {offer.title}, so nothing was sent."
     else:
         access, session = services(request).access, request.state.session
         try:

@@ -47,21 +47,61 @@ def _titled(tracks: list[Track]) -> list[tuple[Title, Track]]:
     return [(Title(track.title), track) for track in tracks]
 
 
-def _best(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
+def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | None]:
+    """For each title of a song, the track on the best album: the kind and the date of the album
+    decide before the spelling. Which tracks count as the song at all is the same as in `match`,
+    and so is the choice if no title has it without leaving out a bracketed part."""
+    titled = _titled(tracks)
+    return {song: _earliest(Title(song), titled) for song in songs}
+
+
+def _earliest(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
+    found = _found(wanted, tracks)
+    best = _best(wanted, tracks)
+    if not best or max(found) <= Likeness.LOOSE:
+        return best  # All candidates are equally close, so the album decided already.
+    same = found.get(Likeness.EXACT, []) + found.get(Likeness.CAPITALS, [])
+    loose = [
+        candidate
+        for candidate in found.get(Likeness.LOOSE, [])
+        if not candidate[0].clashes_with(wanted)
+    ]
+    if not _clash(loose):
+        same += loose
+    return min(
+        same,
+        key=lambda candidate: (
+            *_preference(candidate)[:3],  # The kind of album and its date.
+            -(wanted.likeness(candidate[0]) or 0),
+            _preference(candidate),
+        ),
+    )[1]
+
+
+def _found(
+    wanted: Title, tracks: list[tuple[Title, Track]]
+) -> dict[Likeness, list[tuple[Title, Track]]]:
     found: dict[Likeness, list[tuple[Title, Track]]] = {}
     for title, track in tracks:
         if likeness := wanted.likeness(title):
             found.setdefault(likeness, []).append((title, track))
+    return found
+
+
+def _best(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
+    found = _found(wanted, tracks)
     if not found:
         return None
     closest = max(found)
-    candidates = found[closest]
-    if closest <= Likeness.LOOSE:
-        # They all resemble the title, but they can still be different songs.
-        titles = list({title.text: title for title, _ in candidates}.values())
-        if any(one.clashes_with(other) for one, other in combinations(titles, 2)):
-            return None
-    return min(candidates, key=_preference)[1]
+    if closest <= Likeness.LOOSE and _clash(found[closest]):
+        return None
+    return min(found[closest], key=_preference)[1]
+
+
+def _clash(candidates: list[tuple[Title, Track]]) -> bool:
+    """Whether they can be different songs, although they all resemble the same title."""
+    titles = list({title.text: title for title, _ in candidates}.values())
+    return any(one.clashes_with(other) for one, other in combinations(titles, 2))
 
 
 def _preference(candidate: tuple[Title, Track]) -> tuple:

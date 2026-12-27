@@ -29,6 +29,7 @@ CREATE TABLE album_requests (
     song TEXT NOT NULL,
     album_mbid TEXT NOT NULL,
     album_title TEXT NOT NULL,
+    address TEXT NOT NULL, -- Of the Lidarr that was asked.
     state TEXT NOT NULL, -- sending, searching (Lidarr accepted it) or unfinished
     problem TEXT -- Why it is unfinished, in words for the user.
 ) STRICT;

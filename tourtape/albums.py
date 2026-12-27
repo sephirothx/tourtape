@@ -20,15 +20,11 @@ from tourtape.lidarr import Album, Artist, Connection, Lidarr, LidarrError, NotU
 from tourtape.missing import MissingSong
 from tourtape.redaction import redact
 from tourtape.runtime import Clock
-from tourtape.spelling import without_capitals
-from tourtape.tours import SongId
 
 log = logging.getLogger(__name__)
 
 TRY_AGAIN_AFTER = timedelta(minutes=15)
 KEPT = 100
-# MusicBrainz writes the first signs, and people mostly type the second ones.
-TYPED = str.maketrans("‘’ʼ“”‐‑–", "'''\"\"---")  # noqa: RUF001
 
 
 class State(StrEnum):
@@ -117,6 +113,10 @@ class Albums:
         self._failed: dict[str, _Trouble] = {}  # It stops one artist, by MusicBrainz ID.
         self._tried: dict[str, datetime] = {}  # Only for the thread that asks.
         with database.write() as conn:
+            for row in conn.execute(
+                "SELECT artist_mbid FROM album_requests WHERE state = 'sending'"
+            ).fetchall():
+                self.ask_again(conn, row["artist_mbid"])  # Lidarr may have done it.
             conn.execute(
                 "UPDATE album_requests SET state = 'unfinished',"
                 " problem = 'Tourtape was stopped before Lidarr had answered.'"
@@ -215,6 +215,10 @@ class Albums:
                         return
                 albums = self._lidarr.albums(connection, found)
             chosen = _choose(artist.songs, tracks, albums)
+            with self._database.write() as conn:
+                if not counts(conn):
+                    return
+                _save(conn, artist, found, chosen)
         except Exception as error:
             if isinstance(error, LidarrError):
                 log.warning("Could not ask Lidarr about %s: %s", artist.name, error)
@@ -225,11 +229,10 @@ class Albums:
             trouble = _Trouble(message, self._clock.now())
             stops_all = isinstance(error, NotUsable)
         with self._lock:
-            with self._database.write() as conn:
-                if not counts(conn):
-                    return
-                if not trouble:
-                    _save(conn, artist, found, chosen)
+            if trouble:
+                with self._database.read() as conn:
+                    if not counts(conn):
+                        return
             self._trouble = trouble if trouble and stops_all else None
             self._failed.pop(artist.mbid, None)
             if trouble and not stops_all:
@@ -239,7 +242,8 @@ class Albums:
 
     def show(self, conn: sqlite3.Connection, songs: list[MissingSong]) -> Shown:
         connected = self._lidarr.connection(conn) is not None
-        if not self._lidarr.in_use(conn):
+        connection = self._lidarr.in_use(conn)
+        if not connection:
             return Shown(connected, asks=False)
         now = self._clock.now()
         due = _due(conn)
@@ -259,7 +263,7 @@ class Albums:
             asks=True,
             waiting=not trouble and len(stuck) < len(due),
             trouble=message,
-            offers=_offers(conn, songs),
+            offers=_offers(conn, connection, songs),
         )
 
     def requests(self, conn: sqlite3.Connection) -> list[AlbumRequest]:
@@ -298,7 +302,8 @@ class Albums:
             # Taken before Lidarr is asked, so that a second click can't get the same answer.
             taken = conn.execute(
                 "INSERT INTO album_requests (asked_at, artist_mbid, artist_name, song,"
-                " album_mbid, album_title, state) VALUES (?, ?, ?, ?, ?, ?, 'sending')"
+                " album_mbid, album_title, address, state)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 'sending')"
                 " ON CONFLICT DO NOTHING",
                 [
                     self._clock.now().isoformat(),
@@ -307,15 +312,16 @@ class Albums:
                     song.title,
                     offer.album_mbid,
                     offer.title,
+                    connection.address,
                 ],
             )
             if not taken.rowcount:
                 return
             number = taken.lastrowid
             earlier = conn.execute(
-                "SELECT state FROM album_requests WHERE album_mbid = ? AND id < ?"
-                " ORDER BY id DESC LIMIT 1",
-                [offer.album_mbid, number],
+                "SELECT state FROM album_requests WHERE album_mbid = ? AND address = ?"
+                " AND id < ? ORDER BY id DESC LIMIT 1",
+                [offer.album_mbid, connection.address, number],
             ).fetchone()
         try:
             album = self._look_at(connection, offer)
@@ -408,14 +414,14 @@ def _due(conn: sqlite3.Connection) -> list[_Due]:
 def _choose(
     songs: tuple[str, ...], tracks: list[Track], albums: list[Album]
 ) -> dict[str, tuple[Album, Track]]:
-    """The album to offer for each song, by the same rules as the matches in the library: the
-    earliest studio album if there is one, and nothing if it isn't clear."""
+    """The album to offer for each song: the earliest studio album if there is one, however it
+    spells the title. Nothing if it isn't clear."""
     by_id = {album.id: album for album in albums}
     of = {str(track.id): track for track in tracks if track.album_id in by_id}
     candidates = [
         media_server.Track(
             id=number,
-            title=_typed(track.title),
+            title=track.title,
             album_id=str(track.album_id),
             album=by_id[track.album_id].title,
             album_kind=by_id[track.album_id].kind,
@@ -423,20 +429,12 @@ def _choose(
         )
         for number, track in of.items()
     ]
-    # Titles that differ only in capitals and in how a sign is typed are the same here. Otherwise
-    # a live album that happens to write it like the setlist would come before the studio album.
-    ids = {song: SongId(_typed(song), "", "") for song in songs}
-    matches = matching.match(set(ids.values()), candidates, lambda _: [])
     chosen = {}
-    for song, song_id in ids.items():
-        if found := matches[song_id]:
-            track = of[found.track.id]
+    for song, found in matching.earliest(songs, candidates).items():
+        if found:
+            track = of[found.id]
             chosen[song] = by_id[track.album_id], track
     return chosen
-
-
-def _typed(title: str) -> str:
-    return without_capitals(title.translate(TYPED))
 
 
 def _save(
@@ -473,9 +471,14 @@ def _is_set(conn: sqlite3.Connection, album: Album) -> None:
     conn.execute("UPDATE lidarr_albums SET monitored = 1 WHERE album_mbid = ?", [album.mbid])
 
 
-def _offers(conn: sqlite3.Connection, songs: list[MissingSong]) -> dict[str, Offer]:
-    newest = {  # The last request for each album.
-        row["album_mbid"]: row for row in conn.execute("SELECT * FROM album_requests ORDER BY id")
+def _offers(
+    conn: sqlite3.Connection, connection: Connection, songs: list[MissingSong]
+) -> dict[str, Offer]:
+    newest = {  # The last request to this Lidarr for each album.
+        row["album_mbid"]: row
+        for row in conn.execute(
+            "SELECT * FROM album_requests WHERE address = ? ORDER BY id", [connection.address]
+        )
     }
     known = {
         (row["artist_mbid"], row["song"]): row
