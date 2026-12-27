@@ -135,6 +135,13 @@ def test_a_solo_does_not_stand_in_for_the_song(track_all, lidarr, band):
     assert albums(track_all((band, ["Old Whale"]))) == {"Old Whale": ""}
 
 
+def test_a_track_that_includes_a_solo_is_the_song(track_all, lidarr, band):
+    known = lidarr.add_artist(band)
+    lidarr.add_album(known, "On Stage", ["Old Whale (incl. Drum Solo)"])
+
+    assert "On Stage" in albums(track_all((band, ["Old Whale"])))["Old Whale"]
+
+
 def test_spelling_does_not_decide_which_album_is_offered(track_all, lidarr, band):
     known = lidarr.add_artist(band)
     played = ["Hello Goodbye", "Café Song", "Tune", "Naive", "You & Me", "Epic, Part II"]

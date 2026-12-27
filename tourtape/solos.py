@@ -31,16 +31,24 @@ SOLOS = {"solo", "solos"}
 # Wherever it is in a title: "The Edge Guitar Solo", "Drum Solo by Neil Sample", "Old Whale (Drum
 # Solo)", "Drumsolo". Some of these are songs, which only the exact title in the library tells.
 SOLO = re.compile(rf"\b(?:{'|'.join(sorted(INSTRUMENTS))})\W*solos?\b")
+# What a song only includes, in brackets: "Old Whale (incl. Drum Solo)", "Old Whale (Live, with Drum
+# Solo)". The rest of the title tells whether it is a solo.
+_INCLUDED = r"(?<!\w)(?:(?:incl|including|includes|with|feat|ft|featuring)\b|w/)[^()\[\]{}]*"
+INCLUDED = re.compile(rf"[(\[{{]\s*{_INCLUDED}[)\]}}]|{_INCLUDED}(?=[)\]}}])")
 JAMS = {"jam", "jams", "improvisation", "improvisations", "improv"}
 
 
 def is_solo(title: str, cover: bool) -> bool:
     """Whether this is, or may be, the title of a solo or jam."""
-    text = normalize("NFKC", title).casefold().strip()
+    text = INCLUDED.sub(_without_solo, normalize("NFKC", title).casefold()).strip()
     if SOLO.search(text) or _names_jam(text, INSTRUMENTS | KINDS_OF_INSTRUMENT | SOLOS):
         return True
     # "Jam" is also the name of a song. If someone else recorded it first, it is that one.
     return not cover and _names_jam(text, set())
+
+
+def _without_solo(included: re.Match) -> str:
+    return "" if SOLO.search(included[0]) else included[0]
 
 
 def _names_jam(text: str, others: set[str]) -> bool:

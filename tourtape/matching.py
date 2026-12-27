@@ -56,7 +56,7 @@ def match(
 
 
 def _titled(tracks: list[Track]) -> list[tuple[Title, Track]]:
-    """Without solos and jams: "Song (Drum Solo)" isn't "Song"."""
+    """Without solos and jams: "Song (Drum Solo)" isn't "Song", but "Song (incl. Drum Solo)" is."""
     return [(Title(track.title), track) for track in tracks if not is_solo(track.title, cover=True)]
 
 
