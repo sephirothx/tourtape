@@ -35,7 +35,6 @@ Decided with Stefano on 2026-12-26. A spec issue will expand this. The terms are
 ## How it runs
 
 - Written in Python, in one container on Stefano's home server.
-- The image is private. Only a push to `main` publishes it, after its tests.
 
 ## First version
 

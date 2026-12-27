@@ -116,7 +116,7 @@ Over plain http, others on the same network could read your password and session
 
 - It must pass on the `Host` header as the browser sent it, including the port if there is one. Otherwise every change is refused.
 - Cookies are marked `Secure` whenever the browser uses https. This needs no setting.
-- If the proxy runs on another computer or in another container, set `FORWARDED_ALLOW_IPS` to its address. Otherwise all devices share one count of wrong passwords, and one limit of 20 unfinished Plex sign-ins. Never set it to `*`.
+- If the proxy runs on another computer or in another container, or if Tourtape itself runs in a container, set `FORWARDED_ALLOW_IPS` to the proxy's address as Tourtape sees it. The [guide for Unraid](docs/unraid.md#tailscale-or-a-reverse-proxy) says how to find it. Otherwise all devices share one count of wrong passwords, and one limit of 20 unfinished Plex sign-ins. Never set it to `*`.
 - It must set `X-Forwarded-For` to the visitor's address, or append that address to it. If it passes on what the visitor sent, a visitor can avoid the wait after wrong passwords by making up addresses.
 
 ## Work on it
@@ -146,7 +146,7 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Work in the background** with tours and tour playlists, and asking Lidarr which albums it knows, happens in one thread, in `tourtape/checks.py`, so nothing overlaps. Pages only store what is wanted and wake it. Say what a check changed with `results.tell`, in the same transaction as the change.
 - **setlist.fm:** ask it only through the one `SetlistFm` in `Services`, which keeps to two requests a second and 1,440 a day. A tour is worked out in `tourtape/tours.py` and nowhere else. To have an artist's shows read again, set `read_at` to NULL in `tracked_artists`, for example in a migration.
 - **Solos and jams:** `tourtape/solos.py` recognises them by their title. They count as songs only while the library has a track with that exact title, which each rebuild looks up. If that changed, the rebuild has the artist's shows read again.
-- **Tour playlist:** `tourtape/playlists.py` keeps it, and `tourtape/matching.py` alone chooses the track for a song. To rebuild, call `ask` in a transaction and `go_on` after it. Neither asks setlist.fm.
+- **Tour playlist:** `tourtape/playlists.py` keeps it, and `tourtape/matching.py` alone chooses the track for a song. To rebuild, call `ask` in a transaction and `go_on` after it. Neither asks setlist.fm. When the user starts it, call `library.ask` in that transaction too, so that artists who arrived a moment ago count.
 - **Missing songs:** `tourtape/missing.py` alone says which songs are missing: a rebuild looked for them and found nothing. The number in the sidebar asks for itself again after every part of a page that is replaced, so new pages don't have to care.
 - **Lidarr:** `tourtape/lidarr.py` talks to it. `tourtape/albums.py` keeps which album it could add for each missing song, and alone sends album requests, after the user confirmed.
 - **Media server:** what Plex can do for the rest of the app is listed in `tourtape/media_server/__init__.py`. Every request to the server goes through `Plex._request`, which checks the server before it sends the token. Only `Plex.picture` does that check itself, because a page waits for it.
