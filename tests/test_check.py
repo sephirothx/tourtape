@@ -116,6 +116,21 @@ def test_a_song_that_arrived_joins_without_reading_the_tour_again(
     assert setlistfm.whole_readings == readings
 
 
+def test_after_a_check_a_playlist_does_not_need_the_list_of_artists_again(
+    browser, tracked, plex, setlistfm
+):
+    other = plex.add_artist("Other Band")
+    plex.add_track(other, "One")
+    setlistfm.add_show(other, "2026-06-01", ["One"])
+    check_now(browser)
+    plex.fails_listings = True
+
+    track(browser, other)
+
+    assert built_page(browser, other).all(".problem") == []
+    assert "Other Band – Sample Tour (2026)" in plex.playlist_names
+
+
 def test_a_solo_that_arrived_joins_in_the_same_check(browser, track_all, plex, setlistfm, band):
     plex.add_track(band, "One")
     setlistfm.add_show(band, "2026-06-01", ["One", "Drum Solo", "Two"])

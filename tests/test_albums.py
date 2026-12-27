@@ -516,6 +516,23 @@ def test_off_means_that_lidarr_is_never_asked(browser, tourtape, one_album, lida
     assert "Add album" in albums(missing_page(browser))["Missing Song"]
 
 
+def test_nothing_more_arrives_at_lidarr_once_it_is_turned_off(browser, tourtape, one_album, lidarr):
+    tourtape.timeout_seconds = 30
+    tourtape.restart()
+    missing_page(browser)
+    before = len(lidarr.requests)
+    lidarr.gate.clear()
+    browser.submit(browser.open(LIDARR_MODE), "Save", mode="ask")  # It asks Lidarr again.
+    browser.wait_for("/missing", lambda _: len(lidarr.requests) > before)
+
+    browser.submit(browser.open(LIDARR_MODE), "Save", mode="off")
+    arrived = list(lidarr.requests)
+    lidarr.gate.set()
+    check_now(browser)
+
+    assert lidarr.requests == arrived
+
+
 def test_without_lidarr_missing_songs_are_only_listed(browser, track_all, lidarr, band):
     page = track_all((band, ["Missing Song"]), connected=False)
 
