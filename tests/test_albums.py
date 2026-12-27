@@ -566,6 +566,7 @@ def test_everything_else_works_while_lidarr_is_away(
     # What Lidarr said before still shows.
     assert "Add album" in albums(page)["Missing Song"]
     assert "Failed" not in check_now(browser).text
+    missing_page(browser)  # Lidarr is asked after the check.
 
     lidarr.outage = None
     lidarr.add_album(lidarr.add_artist(other), "Other Album", ["New One"])

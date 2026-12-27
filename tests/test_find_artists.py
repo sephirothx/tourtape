@@ -2,7 +2,15 @@
 
 import pytest
 
-from tests.steps import artist_names, choose_look, connect_plex, enter_key, tour_page, track
+from tests.steps import (
+    artist_names,
+    built_page,
+    choose_look,
+    connect_plex,
+    enter_key,
+    tour_page,
+    track,
+)
 
 NAMES = ["Björk Tribute", "Sample Band", "Sample Trio", "The Others"]
 
@@ -131,7 +139,7 @@ def test_the_way_back_from_an_artist_leads_to_the_same_list(browser, artists, se
     assert page.path == "/artists"
     page = find(browser, search="sample", show="tracked")
     setlistfm.add_show(artists["Sample Trio"], "2026-06-01", ["One"])
-    tour_page(browser, artists["Sample Trio"])
+    built_page(browser, artists["Sample Trio"])
 
     page = browser.open(page.one(".card h2 a")["href"])
     page = browser.submit(page, "Song table")
