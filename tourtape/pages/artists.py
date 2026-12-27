@@ -1,6 +1,5 @@
 """The library artists, and their pictures."""
 
-from hashlib import sha256
 from typing import Any
 from urllib.parse import urlencode
 
@@ -10,7 +9,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from tourtape import look
-from tourtape.pages import SidebarEntry, in_setup, render, services
+from tourtape.pages import SidebarEntry, in_setup, render, render_part, services, with_version
 from tourtape.spelling import simple
 
 SHOW = {"all": "All", "tracked": "Tracked", "untracked": "Not tracked"}
@@ -27,9 +26,7 @@ def show_list(request: Request) -> Response:
     """The changing part of the page. The page asks for it again and again."""
     services(request).library.read_if_old()
     context = list_context(request, in_setup=in_setup(request))
-    if request.query_params.get("seen") == context["version"]:
-        return Response(status_code=204)  # Nothing new, so the page is left as it is.
-    return render(request, "artists_list.html", **context)
+    return render_part(request, "artists_list.html", context)
 
 
 def list_context(
@@ -71,8 +68,7 @@ def list_context(
         "looking_for": looking_for(asked),
     }
     return {
-        **shown,
-        "version": sha256(repr(shown).encode()).hexdigest()[:16],
+        **with_version(shown),
         # The page shows and hides songs by itself, so this alone is no reason for a new list.
         "opened": set(asked.getlist("open")),
         "page": "/setup/artists" if in_setup else "/artists",

@@ -1,6 +1,5 @@
 """What each check did, the album requests, and starting a check."""
 
-from hashlib import sha256
 from typing import Any
 
 from starlette.requests import Request
@@ -8,7 +7,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from tourtape.albums import AlbumRequest
-from tourtape.pages import SidebarEntry, render, services
+from tourtape.pages import SidebarEntry, render, render_part, services, with_version
 
 ACTIVITY = "/activity"
 
@@ -22,9 +21,7 @@ def show(request: Request) -> Response:
 def show_part(request: Request) -> Response:
     """The changing part of the page. The page asks for it again and again."""
     context = _activity(request)
-    if request.query_params.get("seen") == context["version"]:
-        return Response(status_code=204)  # Nothing new, so the page is left as it is.
-    return render(request, "activity_part.html", **context)
+    return render_part(request, "activity_part.html", context)
 
 
 def check_now(request: Request) -> Response:
@@ -54,7 +51,7 @@ def _activity(request: Request) -> dict[str, Any]:
         "next_at": checks.next_at(),
         "zone": checks.time_zone,
     }
-    return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
+    return with_version(shown)
 
 
 routes = [

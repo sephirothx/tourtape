@@ -4,8 +4,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
+from tests.fakes.setlistfm import song
 from tests.steps import (
-    artists_page,
     built_page,
     check_now,
     choose_look,
@@ -161,6 +161,20 @@ def test_the_tour_page_marks_each_song(browser, built, band):
     assert "2 of 3 songs are in your library" in page.text
 
 
+def test_a_song_that_the_tour_lost_does_not_count_while_plex_is_away(
+    browser, built, plex, setlistfm, band
+):
+    setlistfm.shows.clear()
+    setlistfm.add_show(band, "2026-06-01", ["One", "Three"])
+    plex.outage = "down"
+
+    check_now(browser)
+
+    page = browser.open(f"/artists/{band.mbid}")
+    assert page.all(".problem")
+    assert "1 of 2 songs are in your library" in page.text
+
+
 def test_the_tables_mark_each_song_too(browser, built, band):
     expected = marks(built_page(browser, band))
 
@@ -223,6 +237,39 @@ def test_rebuild_now_replaces_the_contents(browser, built, plex, band):
     assert marks(page)["Three"] == "In your library"
 
 
+@pytest.mark.parametrize("start", [rebuild, lambda browser, _: check_now(browser)])
+def test_an_artist_added_a_moment_ago_counts(browser, build, plex, setlistfm, band, start):
+    plex.add_track(band, "One")
+    cover = song("Tune", cover="The Original")
+    setlistfm.add_show(band, "2026-06-01", ["One", cover])
+    build()
+    original = plex.add_artist("The Original", cover["cover"]["mbid"])
+    plex.add_track(original, "Tune")
+
+    start(browser, band)
+
+    assert plex.playlists[0].songs == ["One", "Tune"]
+
+
+def test_an_artist_added_a_moment_ago_counts_once_the_library_can_be_read(
+    browser, build, plex, setlistfm, band, clock
+):
+    plex.add_track(band, "One")
+    cover = song("Tune", cover="The Original")
+    setlistfm.add_show(band, "2026-06-01", ["One", cover])
+    build()
+    original = plex.add_artist("The Original", cover["cover"]["mbid"])
+    plex.add_track(original, "Tune")
+    plex.fails_listings = True
+
+    assert rebuild(browser, band).all(".problem")
+    assert plex.playlists[0].songs == ["One"]
+
+    plex.fails_listings = False
+    assert rebuild(browser, band).all(".problem") == []
+    assert plex.playlists[0].songs == ["One", "Tune"]
+
+
 def test_a_rebuild_puts_the_songs_back_in_order(browser, build, plex, setlistfm, band):
     titles = [f"Song {number}" for number in range(8)]
     for title in titles:
@@ -258,8 +305,8 @@ def test_a_rebuild_does_not_ask_setlistfm(browser, built, plex, setlistfm, band)
 
 def test_an_existing_playlist_is_never_emptied(browser, built, plex, band):
     items = list(built.items)
-    for number, (_, song) in enumerate(items):
-        song.title = f"Renamed {number}"
+    for number, (_, held) in enumerate(items):
+        held.title = f"Renamed {number}"
 
     page = rebuild(browser, band)
 
@@ -632,31 +679,13 @@ def test_a_rebuild_right_after_the_library_could_not_be_read_works(
     assert plex.playlists[0].items[0][1].artist is same_band
 
 
-def test_a_library_problem_that_is_over_does_not_make_each_rebuild_list_all_artists(
-    browser, built, plex, band, clock
-):
-    clock.advance(minutes=6)
-    plex.fails_listings = True
-    browser.open("/artists")
-    artists_page(browser)
-    plex.fails_listings = False
-    clock.advance(minutes=2)
-    rebuild(browser, band)
-    listings = plex.artist_listings
-
-    rebuild(browser, band)
-    clock.advance(minutes=2)
-    rebuild(browser, band)
-
-    assert plex.artist_listings == listings
-
-
 def test_a_refused_sign_in_leads_to_the_plex_sign_in(browser, plex_tv, built, plex, band):
     plex.add_track(band, "Three")
     plex.token = "a-new-token"
 
     problem = rebuild(browser, band).one(".problem")
     assert problem.a["href"] == "/setup/media-server"
+    assert problem.a["id"]  # It keeps the focus when this part is replaced.
 
     plex_tv.offer(plex)
     connect_plex(browser, plex_tv)

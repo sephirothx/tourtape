@@ -306,7 +306,8 @@ class Tracking:
                 pass
         shows = [
             show
-            for show in (listed.shows | found).values()
+            # The artist's own list comes last, so it wins: the search can be behind.
+            for show in (found | listed.shows).values()
             if show.tour_label == label
             and show.artist_mbid == listed.mbid
             and usable(show, listed.today)

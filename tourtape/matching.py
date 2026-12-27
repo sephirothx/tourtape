@@ -58,15 +58,17 @@ def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | Non
 def _earliest(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
     found = _found(wanted, tracks)
     best = _best(wanted, tracks)
-    if not best or max(found) <= Likeness.LOOSE:
-        return best  # All candidates are equally close, so the album decided already.
+    if not best or max(found) == Likeness.BRACKETS:
+        return best
     same = found.get(Likeness.EXACT, []) + found.get(Likeness.CAPITALS, [])
     loose = [
         candidate
         for candidate in found.get(Likeness.LOOSE, [])
         if not candidate[0].clashes_with(wanted)
     ]
-    if not _clash(loose):
+    if not same:
+        same = found[Likeness.LOOSE]  # They don't clash, or there would be no best one.
+    elif not _clash(loose):
         same += loose
     return min(
         same,
@@ -95,7 +97,12 @@ def _best(wanted: Title, tracks: list[tuple[Title, Track]]) -> Track | None:
     closest = max(found)
     if closest <= Likeness.LOOSE and _clash(found[closest]):
         return None
-    return min(found[closest], key=_preference)[1]
+
+    def preference(candidate: tuple[Title, Track]) -> tuple:
+        kind, *rest = _preference(candidate)
+        return kind, not wanted.has_accents_of(candidate[0]), *rest
+
+    return min(found[closest], key=preference)[1]
 
 
 def _clash(candidates: list[tuple[Title, Track]]) -> bool:
@@ -181,6 +188,7 @@ class Title:
         full, short = full + plain[end:], short + plain[end:]
         self._full = _forms(full)
         self._full_plain = _forms(without_accents(full))
+        self._short = _forms(short)
         self._short_plain = _forms(without_accents(short))
         self._has_accents = without_accents(full) != full
         self._extras = extras
@@ -214,6 +222,10 @@ class Title:
             if not self._extras or not other._extras:
                 return Likeness.BRACKETS
         return None
+
+    def has_accents_of(self, other: Title) -> bool:
+        """Of two titles that resemble each other: whether their accents are the same too."""
+        return bool(self._full & other._full or self._short & other._short)
 
     def clashes_with(self, other: Title) -> bool:
         """Whether two titles that resemble a third one are different songs, such as

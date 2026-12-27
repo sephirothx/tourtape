@@ -559,15 +559,13 @@ def test_one_device_cannot_crowd_out_the_plex_sign_ins_of_others(
     owner, stranger = new_browser(), new_browser()
     stranger.http.headers["X-Forwarded-For"] = "192.0.2.20"
     opened_with = start_sign_in(owner, SIGN_IN, "Sign in with Plex")
-    asked = len(plex_tv.requests)
 
     answers = []
     for _ in range(250):
         clock.advance(seconds=0.01)
         answers.append(stranger.post("/sign-in/media-server").status)
 
-    assert answers[-1] == 429
-    assert len(plex_tv.requests) - asked == 20
+    assert answers == [303] * 20 + [429] * 230
     plex_tv.approve(opened_with["code"])
     assert owner.open(opened_with["forwardUrl"]).path == "/setup/setlistfm"
     clock.advance(minutes=31)

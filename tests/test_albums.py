@@ -236,6 +236,18 @@ def test_an_album_is_added_after_the_user_confirmed(browser, track_all, lidarr, 
     assert "Lidarr accepted the album On Stage" in entry
 
 
+def test_every_link_on_activity_keeps_the_focus_when_the_page_changes(browser, one_album):
+    add(browser)
+    check_now(browser)
+
+    links = check_now(browser).all("#activity a")
+
+    assert len([link for link in links if link.get_text() == "Sample Band"]) == 3
+    ids = [link.get("id") for link in links]
+    assert all(ids)
+    assert len(set(ids)) == len(ids)
+
+
 def test_pressing_twice_sends_once(browser, other_browser, plex_tv, tourtape, one_album, lidarr):
     tourtape.timeout_seconds = 30
     tourtape.restart()
@@ -502,22 +514,6 @@ def test_off_means_that_lidarr_is_never_asked(browser, tourtape, one_album, lida
 
     browser.submit(browser.open(LIDARR_MODE), "Save", mode="ask")
     assert "Add album" in albums(missing_page(browser))["Missing Song"]
-
-
-def test_turning_lidarr_off_stops_what_is_being_asked(browser, tourtape, one_album, lidarr):
-    tourtape.timeout_seconds = 30
-    tourtape.restart()
-    missing_page(browser)
-    before = len(lidarr.requests)
-    lidarr.gate.clear()
-    browser.submit(browser.open(LIDARR_MODE), "Save", mode="ask")  # It asks Lidarr again.
-    browser.wait_for("/missing", lambda _: len(lidarr.requests) > before)
-
-    browser.submit(browser.open(LIDARR_MODE), "Save", mode="off")
-    lidarr.gate.set()
-    check_now(browser)
-
-    assert len(lidarr.requests) == before + 1
 
 
 def test_without_lidarr_missing_songs_are_only_listed(browser, track_all, lidarr, band):

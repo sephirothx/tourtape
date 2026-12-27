@@ -6,6 +6,7 @@ renewed in the background.
 
 import contextlib
 import logging
+import secrets
 import sqlite3
 import threading
 from dataclasses import asdict, dataclass, replace
@@ -32,6 +33,7 @@ log = logging.getLogger(__name__)
 
 READ_AGAIN_AFTER = timedelta(minutes=5)
 TRY_AGAIN_AFTER = timedelta(minutes=1)
+ASKED = "library_asked"  # A new random value each time the artists have to be read again.
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
 
 
@@ -179,7 +181,8 @@ class Library:
                 self._read_once_more = False
 
     def _read(self) -> None:
-        chosen = self.chosen()
+        with self._database.read() as conn:
+            chosen, asked = _chosen(conn), settings.get(conn, ASKED)
         if not chosen:
             return
         connection = self._media_server.reconnect(chosen.connection)
@@ -190,15 +193,27 @@ class Library:
             _save(conn, Chosen(connection, chosen.library))
             _replace_artists(conn, artists)
             settings.put(conn, "library_read_at", self._clock.now().isoformat())
+            if settings.get(conn, ASKED) == asked:  # Otherwise it was asked for again meanwhile.
+                settings.remove(conn, ASKED)
         with self._lock:
             self._problem = None
+
+    def ask(self, conn: sqlite3.Connection) -> None:
+        """Has the next `reach` read the artists again, however new the copy is. For a check and
+        for a rebuild that the user starts, as an artist can have arrived a moment ago."""
+        settings.put(conn, ASKED, secrets.token_hex(8))
+
+    def is_asked(self) -> bool:
+        with self._database.read() as conn:
+            return settings.get(conn, ASKED) is not None
 
     # For work in the background: these wait for the media server and raise MediaServerError.
 
     def reach(self) -> Chosen | None:
         """The chosen library, at the address where its server answers now. The copy of the
-        artists is renewed first if it is old."""
-        if self._copy_is_old():  # Even right after a failure: nothing can be done without it.
+        artists is renewed first if it is old, or if that was asked for."""
+        # Even right after a failure: nothing can be done without it.
+        if self.is_asked() or self._copy_is_old():
             self._read()
         chosen = self.chosen()
         if not chosen:

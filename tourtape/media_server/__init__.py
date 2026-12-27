@@ -119,6 +119,7 @@ class MediaServer(Protocol):
     """Every method asks an outside service, so it can be slow and can raise MediaServerError."""
 
     name: str
+    address_example: str  # Of a server, as a user would type it.
 
     def start_sign_in(self, return_url: str) -> SignIn: ...
 

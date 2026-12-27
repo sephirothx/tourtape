@@ -67,6 +67,7 @@ def _explains_nonsense[**P, R](method: Callable[P, R]) -> Callable[P, R]:
 
 class Plex:
     name = "Plex"
+    address_example = "tower.example.ts.net:32400"
 
     def __init__(self, runtime: Runtime, installation_id: str):
         self._plex_tv = runtime.service_url("plex_tv", "https://plex.tv")

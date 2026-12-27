@@ -1,6 +1,5 @@
 """An artist's page: the switch that tracks them, and their latest tour."""
 
-from hashlib import sha256
 from typing import Any
 
 from starlette.datastructures import FormData
@@ -10,7 +9,7 @@ from starlette.routing import Route
 
 from tourtape import look
 from tourtape.library import Artist
-from tourtape.pages import not_found, render, services, takes_form
+from tourtape.pages import not_found, render, render_part, services, takes_form, with_version
 from tourtape.pages.artists import list_context, looking_for
 
 
@@ -24,9 +23,7 @@ def show_part(request: Request) -> Response:
     context = _tour(request)
     if not context:
         return _unknown(request)
-    if request.query_params.get("seen") == context["version"]:
-        return Response(status_code=204)  # Nothing new, so the page is left as it is.
-    return render(request, "tour_part.html", **context)
+    return render_part(request, "tour_part.html", context)
 
 
 @takes_form
@@ -51,6 +48,7 @@ def rebuild(request: Request) -> Response:
     mbid = request.path_params["mbid"]
     playlists = services(request).playlists
     with services(request).database.write() as conn:
+        services(request).library.ask(conn)
         playlists.ask(conn, mbid)
     playlists.go_on(mbid)
     return RedirectResponse(_address(request), 303)
@@ -82,7 +80,7 @@ def _tour(request: Request) -> dict[str, Any] | None:
         "key_missing": services(request).setlistfm.key() is None,
         "looking_for": looking_for(request.query_params),
     }
-    return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
+    return with_version(shown)
 
 
 def _library_artist(request: Request, mbid: str) -> Artist | None:

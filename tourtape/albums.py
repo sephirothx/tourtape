@@ -67,6 +67,7 @@ class Shown:
 
 @dataclass(frozen=True)
 class AlbumRequest:
+    id: int
     asked_at: datetime
     artist_mbid: str
     artist: str
@@ -270,6 +271,7 @@ class Albums:
         """The newest first."""
         return [
             AlbumRequest(
+                id=row["id"],
                 asked_at=datetime.fromisoformat(row["asked_at"]),
                 artist_mbid=row["artist_mbid"],
                 artist=row["artist_name"],

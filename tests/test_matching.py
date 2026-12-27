@@ -262,6 +262,17 @@ def test_a_studio_album_comes_before_live_whatever_the_accents(play, plex, band)
     assert albums(play("Jóga")) == {"Jóga": "Studio"}
 
 
+def test_the_same_accents_come_before_an_earlier_album_of_the_same_kind(play, plex, band):
+    for title, album, year in (
+        ("Rose", "First", 1980),
+        ("Rosé (Remastered)", "Second", 1990),
+        ("Rosé (Mono)", "Third", 2000),
+    ):
+        plex.add_track(band, title, album=album, year=year)
+
+    assert albums(play("Rosé")) == {"Rosé": "Second"}
+
+
 def test_an_artist_with_many_albums(play, plex, band):
     plex.largest_page = 200
     for number in range(120):

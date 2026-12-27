@@ -140,6 +140,18 @@ def test_a_saved_key_is_never_sent_to_another_address(browser, lidarr, other_lid
     assert browser.open(CONNECTIONS).one("[name=address]")["value"] == other_lidarr.address
 
 
+def test_testing_the_address_in_use_discards_the_new_one_even_if_it_fails(browser, lidarr):
+    connect_lidarr(browser, lidarr)
+    page = connect_lidarr(browser, lidarr, "127.0.0.1:1")
+    assert "Discard the new connection" in page.text
+    lidarr.outage = "down"
+
+    page = browser.submit(page, "Test and save Lidarr", address=lidarr.address)
+
+    assert "can't reach" in page.one(".problem").get_text()
+    assert "Discard the new connection" not in page.text
+
+
 def test_the_key_is_never_shown_or_logged(browser, tourtape, lidarr):
     lidarr.errors["GET /system"] = Response.json({"message": f"Bad {KEY}{' ' * 253}{KEY}"}, 500)
     connect_lidarr(browser, lidarr)

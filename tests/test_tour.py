@@ -5,6 +5,7 @@ import pytest
 from tests.fakes.base import Response
 from tests.fakes.setlistfm import song
 from tests.steps import (
+    choose_look,
     connect_plex,
     enter_key,
     let_time_pass,
@@ -105,6 +106,16 @@ def test_looking_for_a_tour_in_the_whole_list_has_an_end(read_tour, setlistfm, b
     # What the search misses is in the list, as far as it was read.
     assert f"Based on {30 if search == 'misses' else 20} shows" in page.text
     assert len(setlistfm.requests) <= (10 if search == "misses" else 3)
+
+
+def test_the_artists_own_list_counts_if_the_search_is_behind(read_tour, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-30", ["First Song"])
+    setlistfm.search_is_old = True
+
+    page = read_tour()
+
+    assert state(page) == "On tour"
+    assert shares(page) == {"First Song": "100%"}
 
 
 def test_shows_with_a_similar_label_or_none_are_left_out(read_tour, setlistfm, band, plex):
@@ -241,6 +252,28 @@ def test_a_song_mostly_played_in_encores_is_an_encore(read_tour, setlistfm, band
 
     assert played(page, "main") == ["A", "Half"]
     assert played(page, "encore") == ["Mostly", "Last"]
+
+
+def test_other_songs_mostly_played_in_encores_say_so(browser, read_tour, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["A"], ["Last"])
+    setlistfm.add_show(band, "2026-06-02", ["A"], ["Last"])
+    setlistfm.add_show(band, "2026-06-03", ["A", "Rare"])
+    setlistfm.add_show(band, "2026-06-04", ["A"], ["Rare Encore"])
+
+    page = read_tour()
+
+    assert played(page, "other") == ["Rare Encore", "Rare"]
+    for view, in_encore in (
+        ("Setlist sheet", ["Rare Encore"]),  # Last is under a heading that says it.
+        ("Song table", ["Last", "Rare Encore"]),
+    ):
+        page = choose_look(browser, page.path, view)
+        rows = page.all(".sheet li, .song-table tbody tr")
+        assert [
+            row.select_one(".song").get_text(strip=True)
+            for row in rows
+            if "Encore" in [text.strip() for text in row.find_all(string=True)]
+        ] == in_encore
 
 
 def test_recorded_music_and_unnamed_songs_are_left_out(read_tour, setlistfm, band):

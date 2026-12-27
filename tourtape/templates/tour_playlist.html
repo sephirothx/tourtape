@@ -1,5 +1,7 @@
-{% set found = playlist.in_library.values()|select|list|length %}
-{% set checked = playlist.in_library|length %}
+{# After a failed rebuild, the matches can still hold songs that the tour doesn't have any more. #}
+{% set looked_for = status.tour.songs|map(attribute="id")|select("in", playlist.in_library)|list %}
+{% set checked = looked_for|length %}
+{% set found = looked_for|select("in", playlist.recordings)|list|length %}
 <section class="tour-playlist" aria-label="Tour playlist">
   {% if checked %}
   <p>{{ found }} of {{ checked }} songs {{ "is" if found == 1 and checked == 1 else "are" }} in your library.</p>
@@ -28,7 +30,7 @@
 <div class="problem" role="status">
   <p>The tour playlist could not be rebuilt. {{ playlist.trouble.message }}</p>
   {% if playlist.trouble.sign_in_needed %}
-  <a class="button" href="/setup/media-server">Sign in to {{ media_server_name }} again</a>
+  <a class="button" id="sign-in-again" href="/setup/media-server">Sign in to {{ media_server_name }} again</a>
   {% else %}
   <p>Tourtape tries again by itself.</p>
   {% endif %}

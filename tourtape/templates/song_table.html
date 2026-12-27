@@ -9,7 +9,7 @@
       <td class="number dim">{{ first_number + loop.index0 }}</td>
       <td>
         <span class="song">{{ song.title }}</span>
-        {% if song.typical and song.encore %}<span class="chip quiet">Encore</span>{% endif %}
+        {% if song.encore %}<span class="chip quiet">Encore</span>{% endif %}
         {{ mark(playlist.in_library.get(song.id)) }}
         {% if song.original_artist %}<span class="under dim">Original by {{ song.original_artist }}</span>{% endif %}
         {% if recording %}<span class="under dim narrow-only">{{ source(song, recording) }}</span>{% endif %}
@@ -27,7 +27,7 @@
 </section>
 {% if other %}
 <section class="block">
-  <h2>Also played on this tour</h2>
+  <h2>Other songs</h2>
   {{ song_table(other, typical|length + 1) }}
 </section>
 {% endif %}
