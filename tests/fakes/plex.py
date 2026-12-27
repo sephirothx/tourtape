@@ -186,10 +186,6 @@ class FakePlexServer(FakeService):
     def tokens_received(self) -> list[str]:
         return [r.headers["x-plex-token"] for r in self.requests if "x-plex-token" in r.headers]
 
-    @property
-    def artist_listings(self) -> int:
-        return sum(request.query.get("type") == "8" for request in self.requests)
-
     def add_library(self, key: str, title: str) -> None:
         self.sections[key] = Section(key, title)
 
