@@ -2,6 +2,7 @@
 
 import contextlib
 import sqlite3
+from unicodedata import normalize
 
 import pytest
 
@@ -295,6 +296,27 @@ def test_a_title_with_a_solo_is_matched_only_exactly(browser, build, plex, setli
     until_played(browser, rebuild(browser, band), ["One", title])
 
     assert albums(built_page(browser, band)) == {"One": "Sample Album", title: "On Stage"}
+
+
+def test_a_solo_is_no_version_of_the_song_around_it(browser, build, plex, setlistfm, band):
+    plex.add_track(band, "One")
+    plex.add_track(band, "Old Whale (Drum Solo)")
+    setlistfm.add_show(band, "2026-06-01", ["One", "Old Whale"])
+
+    assert marks(build()) == {"One": "In your library", "Old Whale": "Missing"}
+
+
+def test_an_exact_title_can_be_written_in_two_ways(browser, build, plex, setlistfm, band):
+    """An accent is a part of its letter in one, and a character of its own in the other."""
+    title = "José Guitar Solo"
+    plex.add_track(band, "One")
+    plex.add_track(band, normalize("NFD", title))
+    setlistfm.add_show(band, "2026-06-01", ["One", normalize("NFC", title)])
+
+    until_played(browser, build(), ["One", title])
+    built_page(browser, band)
+
+    assert len(plex.playlists[0].songs) == 2
 
 
 def test_a_solo_follows_the_library(browser, build, plex, setlistfm, band):
