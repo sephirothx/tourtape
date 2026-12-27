@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Choose your server{% endblock %}
+{% block main %}
+<div class="narrow">
+  <h1>Choose your server</h1>
+  <p>You're signed in to {{ media_server_name }} as {{ account.name }}. <a href="/setup/media-server">Use another account</a></p>
+  {% include "setup/problem.html" %}
+  {% if servers %}
+  <form method="post" action="/setup/media-server/server">
+    <fieldset>
+      <legend>Server</legend>
+      {% for server in servers %}
+      <label class="choice">
+        <input type="radio" name="server" value="{{ server.id }}" required {% if server.id == server_id %}checked{% endif %}>
+        <span>{{ server.name }}{% if not server.owned %} <span class="dim">shared with you</span>{% endif %}</span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <label class="field">
+      <span>Address <span class="dim">(optional)</span></span>
+      <input type="text" name="address" value="{{ address }}" placeholder="tower.example.ts.net:32400"
+             autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="address-hint">
+      <span class="dim" id="address-hint">Leave this empty and Tourtape finds the address itself. Type one to always use that, such as a Tailscale name.</span>
+    </label>
+    <button class="main">Connect</button>
+  </form>
+  {% elif problem %}
+  <p><a class="button" href="/setup/media-server/server">Try again</a></p>
+  {% else %}
+  <p>This {{ media_server_name }} account has no server.</p>
+  {% endif %}
+</div>
+{% endblock %}

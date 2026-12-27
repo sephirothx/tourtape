@@ -2,10 +2,62 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** designed, not built yet.
+**Status:** the first version is being built. So far you can connect Plex and see your library artists.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
 - [Decisions that are hard to reverse](docs/adr/)
 
 Setlist data comes from [setlist.fm](https://www.setlist.fm/).
+
+## Run it
+
+You need Python 3.14. Once:
+
+```sh
+python3.14 -m venv .venv
+.venv/bin/pip install --require-hashes -r requirements.txt
+```
+
+Then start it, and open the address that it prints:
+
+```sh
+.venv/bin/python -m tourtape
+```
+
+| Option | Variable | Default |
+|---|---|---|
+| `--data` | `TOURTAPE_DATA` | `data`, in the current folder |
+| `--host` | `TOURTAPE_HOST` | `127.0.0.1`, so only this computer |
+| `--port` | `TOURTAPE_PORT` | `8788` |
+
+There is no sign-in yet, so anyone who can open the pages can change the connection.
+
+All data is in the one data folder: `tourtape.db` (settings, artists and the Plex token, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
+
+## Work on it
+
+```sh
+.venv/bin/pip install --require-hashes -r requirements-dev.txt
+.venv/bin/pytest
+.venv/bin/ruff check && .venv/bin/ruff format --check
+```
+
+Pull requests run the same checks. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
+
+To add something, add a file. Nothing has to be registered:
+
+- **Page:** a module in `tourtape/pages/` with `routes`, and `sidebar` if it gets an entry there. Its template goes in `tourtape/templates/`, its icon in `templates/icons/`. Pages are plain functions; use `takes_form` for a submitted form. Never let a GET change something, because only other methods are protected against requests from other sites.
+- **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
+- **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.
+- **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`.
+
+**Dependencies:** edit `requirements.in` or `requirements-dev.in`, then lock them with [pip-tools](https://pypi.org/project/pip-tools/) under Python 3.14:
+
+```sh
+for name in requirements requirements-dev; do
+  pip-compile --generate-hashes --strip-extras --no-emit-index-url -o $name.txt $name.in
+done
+```
+
+htmx 2.0.11 is included in `tourtape/static/` under its Zero-Clause BSD licence.

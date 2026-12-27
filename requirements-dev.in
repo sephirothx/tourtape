@@ -1,0 +1,5 @@
+-r requirements.in
+beautifulsoup4==4.15.0
+pytest==9.2.0
+pytest-xdist
+ruff==0.17.8

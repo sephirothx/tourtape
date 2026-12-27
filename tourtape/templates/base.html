@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false}'>
+  <title>{% block title %}{% endblock %} · Tourtape</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/sidebar.js"></script>
+  <script src="/static/htmx-2.0.11.min.js" defer></script>
+</head>
+<body>
+  <nav class="sidebar" aria-label="Main">
+    <div class="brand"><img src="/static/logo.svg" alt="" width="32" height="24"><span class="label">Tourtape</span></div>
+    {% for entry in sidebar %}
+    <a href="{{ entry.path }}" title="{{ entry.label }}"
+       {%- if request.url.path == entry.path or request.url.path.startswith(entry.path ~ "/") %} aria-current="page"{% endif %}>
+      {% include "icons/" ~ entry.icon ~ ".svg" %}<span class="label">{{ entry.label }}</span>
+    </a>
+    {% endfor %}
+    <button type="button" class="collapse" aria-pressed="false" title="Collapse">
+      {% include "icons/collapse.svg" %}<span class="label">Collapse</span>
+    </button>
+  </nav>
+  <main>
+    {% block main %}{% endblock %}
+  </main>
+</body>
+</html>
