@@ -74,8 +74,11 @@ def missing(browser) -> list[str]:
 
 
 def chosen(page) -> dict[str, str]:
-    fields = page.all(".settings-body input[checked], .settings-body input[type=text]")
-    return {field["name"]: field["value"] for field in fields}
+    selects = {
+        select["name"]: select.select_one("option[selected]")["value"]
+        for select in page.all(".settings-body select")
+    }
+    return selects | {"playlist-name": page.one("#playlist-name")["value"]}
 
 
 # The tab
@@ -232,6 +235,31 @@ def test_activity_does_not_blame_the_library_for_a_choice(browser, build, plex, 
     assert "your library" not in newest
 
 
+@pytest.mark.parametrize("covers", ["original", "missing"])
+def test_activity_tells_what_the_library_did_even_after_a_choice(
+    browser, build, plex, band, original, covers
+):
+    choices = {"covers": covers, "version": "latest", "other_songs": "leave_out"}
+    one = plex.add_track(band, "One")
+    plex.add_track(band, "Two")
+    plex.add_track(original, "Tune")
+    build("One", "Two", "Three", TUNE)
+    if covers == "original":
+        choose(browser, covers="missing")
+        built_page(browser, band)
+    plex.outage = "down"
+    choose(browser, **choices)
+    assert built_page(browser, band).all(".problem")
+    plex.outage = None
+    plex.remove_track(one)
+    plex.add_track(band, "Three")
+
+    newest = activity(check_now(browser))[0]
+
+    assert "Now in your library: Three." in newest
+    assert "No longer in your library: One." in newest
+
+
 # Version
 
 
@@ -317,6 +345,11 @@ def test_new_playlists_get_the_chosen_name(browser, build, plex, setlistfm, band
         ("{Artist.name}", "doesn't know {Artist.name}"),
         ("{Artist", "curly bracket"),
         ("{{Artist}Tour}", "curly bracket"),
+        ("{Tour}\x07", "can't be shown"),
+        ("{Artist}\n{Tour}", "can't be shown"),
+        ("\N{RIGHT-TO-LEFT OVERRIDE}{Tour}", "can't be shown"),
+        ("\N{ZERO WIDTH JOINER}", "Type a name"),
+        ("x" * 201, "at most 200 characters"),
     ],
 )
 def test_a_name_that_does_not_work_is_refused(browser, build, plex, band, name, words):
@@ -330,5 +363,6 @@ def test_a_name_that_does_not_work_is_refused(browser, build, plex, band, name, 
     assert words in page.one(".problem").get_text()
     assert "Saved" not in page.text
     # What was entered is still there, but nothing was saved.
-    assert chosen(page) == before | {"playlist-name": name, "version": "latest"}
+    if name.isprintable():
+        assert chosen(page) == before | {"playlist-name": name, "version": "latest"}
     assert chosen(browser.open(PLAYLISTS)) == before

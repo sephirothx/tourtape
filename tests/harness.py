@@ -178,6 +178,9 @@ class Browser:
             kind = control.get("type", "text")
             if kind not in ("radio", "checkbox") or control.has_attr("checked"):
                 data[control["name"]] = control.get("value", "")
+        for control in form.select("select[name]"):
+            chosen = control.select("option[selected]") or control.select("option:not([disabled])")
+            data[control["name"]] = chosen[0]["value"]
         for pressed in page.controls(form, "button[name]"):
             if pressed.get_text(" ", strip=True) == button:
                 data[pressed["name"]] = pressed["value"]
@@ -187,6 +190,9 @@ class Browser:
             if controls[0].get("type") == "radio":
                 choices = [c["value"] for c in controls if not c.has_attr("disabled")]
                 assert value in choices, f"no choice {value!r}"
+            if controls[0].name == "select":
+                options = [o["value"] for o in controls[0].select("option:not([disabled])")]
+                assert value in options, f"no option {value!r}"
             data[name] = value
         return self._send(
             form["method"].upper(),

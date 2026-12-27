@@ -141,14 +141,8 @@ class Playlists:
             tour = _latest_tour(conn, mbid)
             if not tour:
                 return Shown(False, None, [], {}, {}, False)
-            rows = conn.execute("SELECT * FROM matches WHERE tour_id = ?", [tour["id"]]).fetchall()
-            in_library = {_song_id(row): row["track_id"] is not None for row in rows}
+            looked_for = _recordings(conn, tour["id"])
             kept = chosen and _remembered(conn, tour["id"], chosen.connection)
-        recordings = {
-            _song_id(row): Recording(row["album"], bool(row["by_original_artist"]))
-            for row in rows
-            if row["track_id"] is not None
-        }
         links = []
         if kept and kept["playlist_id"]:
             links = self._media_server.playlist_links(chosen.connection, _playlist(kept))
@@ -156,8 +150,8 @@ class Playlists:
             waiting=waiting,
             trouble=trouble if waiting else None,
             links=links,
-            in_library=in_library,
-            recordings=recordings,
+            in_library={song: found is not None for song, found in looked_for.items()},
+            recordings={song: found for song, found in looked_for.items() if found},
             other_songs_left_out=_leaves_out(_made_with(tour)),
         )
 
@@ -222,16 +216,24 @@ class Playlists:
         with self._database.write() as conn:
             if not left_behind:
                 solos.look_up(conn, mbid, titles)
-            before = _in_library(conn, tour["id"])
+            before = _recordings(conn, tour["id"])
             _save_matches(conn, tour["id"], matches)
             conn.execute(
                 "UPDATE tours SET made_with = ? WHERE id = ?", [json.dumps(choices), tour["id"]]
             )
-            # After another choice, the library isn't why a song has a match or not.
-            if not left_behind and choices == _made_with(tour):
+            if not left_behind:
+                # After another choice about covers, a recording by the original artist says
+                # nothing about the library.
+                same = choices["covers"] == _made_with(tour)["covers"]
+
+                def counts(found: Match | Recording | None) -> bool:
+                    return found is not None and (same or not found.by_original_artist)
+
                 # Only songs that an earlier rebuild looked for can arrive or go.
-                arrived = [s.title for s in songs if matches[s] and before.get(s) is False]
-                gone = [s.title for s in songs if not matches[s] and before.get(s)]
+                arrived = [
+                    s.title for s in songs if counts(matches[s]) and s in before and not before[s]
+                ]
+                gone = [s.title for s in songs if not matches[s] and counts(before.get(s))]
                 results.tell(conn, mbid, results.about_library(arrived, gone))
         # Two songs can have the same match.
         track_ids = list(dict.fromkeys(found.track.id for found in matches.values() if found))
@@ -465,9 +467,14 @@ def _song_id(row: sqlite3.Row) -> SongId:
     return SongId(row["title"], row["original_artist"] or "", row["original_artist_mbid"] or "")
 
 
-def _in_library(conn: sqlite3.Connection, tour_id: int) -> dict[SongId, bool]:
-    rows = conn.execute("SELECT * FROM matches WHERE tour_id = ?", [tour_id])
-    return {_song_id(row): row["track_id"] is not None for row in rows}
+def _recordings(conn: sqlite3.Connection, tour_id: int) -> dict[SongId, Recording | None]:
+    """What the last rebuild found for each song that it looked for."""
+    return {
+        _song_id(row): Recording(row["album"], bool(row["by_original_artist"]))
+        if row["track_id"] is not None
+        else None
+        for row in conn.execute("SELECT * FROM matches WHERE tour_id = ?", [tour_id])
+    }
 
 
 def _save_matches(

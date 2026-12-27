@@ -105,14 +105,9 @@ SETTINGS = [
         "other-songs",
         "playlists",
         "Songs outside the typical set",
-        "The typical set is what an average show of the tour would have.",
+        "Added after it, most-played first.",
         "other songs rarities extras rare all every played most length tour playlist",
-        (
-            Option("include", "Include", "Added after it, most-played first."),
-            Option(
-                "leave_out", "Leave out", "They stay on the tour page, but don't count as missing."
-            ),
-        ),
+        (Option("include", "Include"), Option("leave_out", "Leave out")),
     ),
     Setting(
         "covers",
@@ -120,10 +115,7 @@ SETTINGS = [
         "Covers",
         "If you only own the original.",
         "cover original artist recording version missing songs",
-        (
-            Option("original", "Use the original", "The original artist's recording is played."),
-            Option("missing", "Count as missing", "Only the artist's own recording will do."),
-        ),
+        (Option("original", "Use the original"), Option("missing", "Count as missing")),
     ),
     Setting(
         "version",
@@ -131,17 +123,13 @@ SETTINGS = [
         "Version",
         "When you own several.",
         "album recording track release date oldest first newest live compilation remaster match",
-        (
-            Option("earliest", "Earliest studio album", "The first release."),
-            Option("latest", "Latest release", "The newest one. Studio albums still come first."),
-        ),
+        (Option("earliest", "Earliest studio album"), Option("latest", "Latest release")),
     ),
     Setting(
         "playlist-name",
         "playlists",
         "Playlist name",
-        "Used for new tours. {Artist}, {Tour} and {Year} are filled in. Existing playlists keep "
-        "their names, and you can rename them in {server}.",
+        "Used for new tours. {Artist}, {Tour} and {Year} are filled in.",
         "title rename naming format pattern template placeholder",
     ),
     Setting(

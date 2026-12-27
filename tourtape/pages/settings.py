@@ -54,7 +54,12 @@ def show_playlists(request: Request) -> Response:
     with services(request).database.read() as conn:
         chosen, name = playlist_choices.chosen(conn), playlist_choices.name(conn)
     saved = "saved" in request.query_params
-    return render_tab(request, "playlists", chosen=chosen, name=name, saved=saved)
+    return _playlists_tab(request, chosen=chosen, name=name, saved=saved)
+
+
+def _playlists_tab(request: Request, **context: Any) -> Response:
+    longest_name = playlist_choices.LONGEST_NAME
+    return render_tab(request, "playlists", longest_name=longest_name, **context)
 
 
 @takes_form
@@ -72,9 +77,7 @@ def choose_playlists(request: Request, form: FormData) -> Response:
         chosen = playlist_choices.chosen(conn)
     if problem:
         entered = {id: str(form.get(id, value)) for id, value in chosen.items()}
-        return render_tab(
-            request, "playlists", status=422, problem=problem, chosen=entered, name=name
-        )
+        return _playlists_tab(request, status=422, problem=problem, chosen=entered, name=name)
     playlists.go_on()
     return RedirectResponse(f"{PLAYLISTS}?saved", 303)
 

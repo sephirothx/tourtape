@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Mapping
 
 from tourtape import settings
@@ -13,7 +14,10 @@ CHOICES = {
     "version": ("earliest", "latest"),
 }
 NAME = "playlist-name"
+# Control and format characters, line breaks and the like.
+UNPRINTABLE = ("Cc", "Cf", "Cs", "Co", "Zl", "Zp")
 UNTIL_CHOSEN = "{Artist} – {Tour} ({Year})"
+LONGEST_NAME = 200
 PLACEHOLDERS = ("{Artist}", "{Tour}", "{Year}")
 
 
@@ -49,8 +53,14 @@ def choose_name(conn: sqlite3.Connection, wanted: str) -> None:
 
 def problem_with(name: str) -> str | None:
     """Why this can't be the name, in words for the user."""
-    if not name.strip():
+    # These two join letters in some scripts, and pictures in emoji.
+    seen = re.sub("[\u200c\u200d]", "", name)
+    if any(unicodedata.category(c) in UNPRINTABLE for c in seen):
+        return "The playlist name has a character that can't be shown. Type it again."
+    if not seen.strip():
         return f"Type a name for new playlists, such as {UNTIL_CHOSEN}."
+    if len(name) > LONGEST_NAME:
+        return f"The playlist name can have at most {LONGEST_NAME} characters."
     known = f"{', '.join(PLACEHOLDERS[:-1])} and {PLACEHOLDERS[-1]}"
     unknown = [found for found in re.findall(r"\{[^{}]*\}", name) if found not in PLACEHOLDERS]
     if unknown:

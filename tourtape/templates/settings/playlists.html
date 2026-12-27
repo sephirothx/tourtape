@@ -1,37 +1,43 @@
 {% extends "settings/frame.html" %}
 {% from "look_choice.html" import look_choice %}
-{% from "setting.html" import choices, setting %}
+{% from "setting.html" import setting %}
 {% block tab %}
 {% if saved %}<p role="status"><span class="chip good">Saved</span></p>{% endif %}
 {% include "setup/problem.html" %}
-<form method="post" action="/settings/playlists">
-  {% for id, value in chosen.items() %}
-  {% call setting(settings[id]) %}
-  {{ choices(settings[id], id, value) }}
-  {% endcall %}
-  {% endfor %}
-  {% call setting(settings["playlist-name"], "playlist-name") %}
-  <input type="text" id="playlist-name" name="playlist-name" value="{{ name }}" maxlength="200" required autocomplete="off" spellcheck="false" aria-describedby="playlist-name-hint">
-  {% endcall %}
-  <button class="main">Save</button>
-</form>
-<section class="block facts">
-  <h2>The same for every playlist</h2>
-  <ul>
-    <li><strong>Order:</strong> the typical set in concert order, then any other songs.</li>
-    <li><strong>Left out:</strong> recorded intros, and solos and jams, unless your library has a track with that exact title. Medleys are split into their songs.</li>
-    <li><strong>Several versions:</strong> the closest title comes first. Capitals, apostrophes and “(Remastered)” make no difference to that. Live albums and compilations are a last resort.</li>
-    <li><strong>Covers:</strong> a recording by the artist on tour always comes first.</li>
-  </ul>
-</section>
-<section class="block">
-  <h2>On the pages</h2>
-  <div>
+{# These are saved at once, so they stand above the form and not next to its button. #}
+<div>
   {% for id, name, chosen in [("artists-view", "artists", look.artists), ("tour-view", "tour", look.tour)] %}
   {% call setting(settings[id]) %}
   {{ look_choice(name, settings[id].label, settings[id].options, chosen, "/settings/playlists") }}
   {% endcall %}
   {% endfor %}
+</div>
+<form method="post" action="/settings/playlists">
+  <h2>How tour playlists are made</h2>
+  <div class="setting-rows">
+    {% for id, value in chosen.items() %}
+    {% call setting(settings[id], id) %}
+    <select id="{{ id }}" name="{{ id }}" aria-describedby="{{ id }}-hint">
+      {% for option in settings[id].options %}
+      <option value="{{ option.value }}"{% if option.value == value %} selected{% endif %}>{{ option.label }}</option>
+      {% endfor %}
+    </select>
+    {% endcall %}
+    {% endfor %}
+    {% call setting(settings["playlist-name"], "playlist-name") %}
+    <input type="text" id="playlist-name" name="playlist-name" value="{{ name }}" maxlength="{{ longest_name }}" required autocomplete="off" spellcheck="false" aria-describedby="playlist-name-hint">
+    {% endcall %}
   </div>
+  <button class="main">Save</button>
+</form>
+<section class="block facts">
+  <h2>The same for every playlist</h2>
+  <ul>
+    <li><strong>Order:</strong> the typical set is in concert order.</li>
+    <li><strong>Left out:</strong> recorded intros, and solos and jams, unless your library has a track with that exact title. Medleys are split into their songs.</li>
+    <li><strong>Several versions:</strong> the closest title comes first, then studio albums, also if you choose the latest release. Capitals, apostrophes and “(Remastered)” make no difference to the title. Live albums and compilations are a last resort.</li>
+    <li><strong>Covers:</strong> a recording by the artist on tour always comes first.</li>
+    <li><strong>Names:</strong> existing playlists keep theirs. You can rename a playlist in {{ media_server_name }}.</li>
+  </ul>
 </section>
 {% endblock %}
