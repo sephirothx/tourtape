@@ -359,3 +359,13 @@ def test_activity_tells_when_the_original_artist_arrives(browser, play, plex, ba
 
     assert "Now in your library: Tune." in activity(check_now(browser))[0]
     assert marks(built_page(browser, band))["Tune"] == "In your library"
+
+
+def test_activity_does_not_call_a_song_gone_because_a_namesake_arrived(browser, play, plex, band):
+    plex.add_track(plex.add_artist("The Original"), "Tune")
+    page = play("One", TUNE)
+    assert marks(page)["Tune"] == "In your library"
+    plex.add_artist("The Original")
+
+    assert "No longer in your library" not in activity(check_now(browser))[0]
+    assert list(questions(built_page(browser, band))) == ["Tune"]

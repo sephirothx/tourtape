@@ -262,6 +262,9 @@ class Playlists:
                     if song.original_artist_mbid:
                         return True
                     name, before = originals.comparable(song.original_artist), earlier["originals"]
+                    now = by_name.get(name)
+                    if now and now.candidates and not now.artist:
+                        return False  # The song may still be there, but whose it is isn't clear.
                     return name in before and before[name] == chosen_originals.get(name)
 
                 # Only songs that an earlier rebuild looked for can arrive or go.
