@@ -219,6 +219,47 @@ def test_next_stays_on_a_step_whose_input_does_not_work(browser, plex_tv, plex, 
     assert next_step(browser, page, address="").path == SIGN_IN_STEP
 
 
+@pytest.mark.parametrize("form", ["{address}/", "{host}", " {host}/ "])
+def test_next_goes_on_while_lidarr_is_down_however_the_address_was_typed(
+    browser, plex_tv, plex, lidarr, form
+):
+    connect_plex(browser, plex_tv)
+    next_step(browser)
+    lidarr.outage = "down"
+    typed = form.format(address=lidarr.address, host=lidarr.address.removeprefix("http://"))
+
+    page = next_step(browser, address=typed, key="made-up-lidarr-key")
+    assert "can't reach" in page.one(".problem").get_text()
+    assert next_step(browser, page).path == SIGN_IN_STEP
+
+    # The same address once more is no change either.
+    page = next_step(browser, browser.open(LIDARR_SETUP), address=typed)
+    assert page.path == SIGN_IN_STEP
+
+
+@pytest.mark.parametrize("key", [" refused-key ", "two words"])
+def test_next_goes_on_after_any_key_that_failed(browser, plex_tv, plex, setlistfm, key):
+    connect_plex(browser, plex_tv)
+
+    page = next_step(browser, key=key)
+
+    assert page.one(".problem")
+    assert next_step(browser, page).path == LIDARR_SETUP
+
+
+def test_a_password_that_was_refused_holds_nobody_up(browser, plex_tv, plex):
+    connect_plex(browser, plex_tv)
+    next_step(browser)
+    next_step(browser)
+    page = next_step(browser, method="password", password="short", again="short")
+    page = next_step(browser, page, method="media_server")
+    assert page.path == ARTISTS_STEP
+
+    page = next_step(browser, browser.open(SIGN_IN_STEP), method="either", password="short")
+    assert page.path == SIGN_IN_STEP
+    assert next_step(browser, page, method="media_server").path == ARTISTS_STEP
+
+
 def test_the_media_server_steps_have_one_way_on_that_drops_nothing(browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
     for path in (SETUP, f"{SETUP}/server", f"{SETUP}/library"):

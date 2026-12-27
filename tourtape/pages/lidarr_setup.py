@@ -26,12 +26,14 @@ def connect(request: Request, form: FormData) -> Response:
         return _discard_new_connection(request)
     onward = wants_next(request, form)
     typed, key = str(form.get("address", "")), str(form.get("key", "")).strip()
-    if onward and not key and typed.strip() in ("", lidarr_context(request)["address"]):
-        return go_on(request, "lidarr")  # Nothing new was entered.
+    if onward and not key and not typed.strip():
+        return go_on(request, "lidarr")
     try:
         tidy = tidy_address(typed)
     except LidarrError as error:
         return _page(request, str(error), typed)
+    if onward and not key and tidy == lidarr_context(request)["address"]:
+        return go_on(request, "lidarr")  # It is the saved one, however it was typed.
     if not key:
         with services(request).database.read() as conn:
             saved = [c for c in (lidarr.new_connection(conn), lidarr.connection(conn)) if c]
