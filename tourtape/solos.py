@@ -8,7 +8,7 @@ reading shows never needs the media server, and one that is away changes nothing
 
 import re
 import sqlite3
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from unicodedata import normalize
 
 
@@ -33,22 +33,25 @@ SOLOS = {"solo", "solos"}
 SOLO = re.compile(rf"\b(?:{'|'.join(sorted(INSTRUMENTS))})\W*solos?\b")
 # What a song only includes, in brackets: "Old Whale (incl. Drum Solo)", "Old Whale (Live, with Drum
 # Solo)". The rest of the title tells whether it is a solo.
-_INCLUDED = r"(?<!\w)(?:(?:incl|including|includes|with|feat|ft|featuring)\b|w/)[^()\[\]{}]*"
+_INCLUDED = r"(?<!\w)(?:(?:inc|incl|including|includes|with|feat|ft|featuring)\b|w/)[^()\[\]{}]*"
 INCLUDED = re.compile(rf"[(\[{{]\s*{_INCLUDED}[)\]}}]|{_INCLUDED}(?=[)\]}}])")
 JAMS = {"jam", "jams", "improvisation", "improvisations", "improv"}
 
 
 def is_solo(title: str, cover: bool) -> bool:
     """Whether this is, or may be, the title of a solo or jam."""
-    text = INCLUDED.sub(_without_solo, normalize("NFKC", title).casefold()).strip()
+    text = replace_included(normalize("NFKC", title).casefold(), lambda part: "").strip()
     if SOLO.search(text) or _names_jam(text, INSTRUMENTS | KINDS_OF_INSTRUMENT | SOLOS):
         return True
     # "Jam" is also the name of a song. If someone else recorded it first, it is that one.
     return not cover and _names_jam(text, set())
 
 
-def _without_solo(included: re.Match) -> str:
-    return "" if SOLO.search(included[0]) else included[0]
+def replace_included(text: str, by: Callable[[str], str]) -> str:
+    """Replaces what says in brackets that a song includes a solo. The text is in small letters."""
+    return INCLUDED.sub(
+        lambda part: by(part[0].strip("()[]{}")) if SOLO.search(part[0]) else part[0], text
+    )
 
 
 def _names_jam(text: str, others: set[str]) -> bool:

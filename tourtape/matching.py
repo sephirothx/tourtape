@@ -11,7 +11,7 @@ from enum import IntEnum
 from itertools import combinations
 
 from tourtape.media_server import AlbumKind, Track
-from tourtape.solos import is_solo
+from tourtape.solos import is_solo, replace_included
 from tourtape.spelling import without_accents, without_capitals
 from tourtape.tours import SongId
 
@@ -206,6 +206,7 @@ class Title:
         plain = _with_versions_in_brackets(plain)
         self._contractions = len(CONTRACTIONS.findall(plain))
         self._same = _without_small_differences(plain) or self._small
+        plain = replace_included(plain, _what_makes_another_song)
         plain = GUESTS.sub(_what_makes_another_song, plain)
         # Bracketed parts that may be left out: with them, without them, and they alone.
         full, short, extras, end = "", "", set(), 0
