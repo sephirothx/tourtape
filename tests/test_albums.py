@@ -139,16 +139,19 @@ def test_spelling_does_not_decide_which_album_is_offered(track_all, lidarr, band
         "You and Me",
         "Epic, Pt. 2",
         "We'll Go!",
+        "Só",
+        "Sò",
     ]
-    lidarr.add_album(known, "On Stage", [*played, "Sólo"], "1960-01-01", secondary=("Live",))
+    lidarr.add_album(known, "On Stage", [*played, "Sólo", "So"], "1960-01-01", secondary=("Live",))
     lidarr.add_album(known, "First", [*first, "Well Go", "Sòlo", "Happy (Sad)"], "1967-01-01")
     lidarr.add_album(known, "Later", [*played, "Happy"], "1990-01-01")
 
-    page = track_all((band, [*played, "Sólo", "Happy"]))
+    page = track_all((band, [*played, "Sólo", "So", "Happy"]))
 
     assert albums(page) == {
         **dict.fromkeys(played, "On First Add album First"),
         "Sólo": "On On Stage Add album On Stage",  # The other accent can be another song.
+        "So": "On On Stage Add album On Stage",  # It could be either of the two on First.
         "Happy": "On Later Add album Later",  # So can the title with a bracket.
     }
 

@@ -87,6 +87,6 @@
   {% elif not any_tour %}
   <p>No tour was found for the artists you track, so there are no songs to look for.</p>
   {% else %}
-  <p>Nothing is missing. Your library has every song of your tracked artists' latest tours.</p>
+  <p>Nothing is missing. Your library has every song of {% if other_songs_left_out %}the typical sets of {% endif %}your tracked artists' latest tours.</p>
   {% endif %}
 </div>

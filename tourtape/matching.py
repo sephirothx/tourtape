@@ -22,23 +22,29 @@ class Match:
 
 
 def match(
-    songs: Iterable[SongId], own_tracks: list[Track], tracks_of: Callable[[str], list[Track]]
+    songs: Iterable[SongId],
+    own_tracks: list[Track],
+    tracks_of: Callable[[str], list[Track]],
+    *,
+    use_originals: bool,
+    latest: bool,
 ) -> dict[SongId, Match | None]:
     """The match of each song, or None for a missing song.
 
     `own_tracks` are those of the artist who played the songs. `tracks_of` gets those of an
-    original artist by their MusicBrainz ID. It is asked only for covers without an own match.
+    original artist by their MusicBrainz ID. It is asked only for covers without an own match,
+    and only with `use_originals`. With `latest`, the latest release wins, not the earliest.
     """
     own = _titled(own_tracks)
     originals: dict[str, list[tuple[Title, Track]]] = {}
     matches: dict[SongId, Match | None] = {}
     for song in songs:
         title, mbid = Title(song.title), song.original_artist_mbid
-        track, by_original_artist = _best(title, own), False
-        if not track and mbid:
+        track, by_original_artist = _best(title, own, latest=latest), False
+        if not track and mbid and use_originals:
             if mbid not in originals:
                 originals[mbid] = _titled(tracks_of(mbid))
-            track, by_original_artist = _best(title, originals[mbid]), True
+            track, by_original_artist = _best(title, originals[mbid], latest=latest), True
         matches[song] = Match(track, by_original_artist) if track else None
     return matches
 
@@ -56,10 +62,15 @@ def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | Non
 
 
 def _best(
-    wanted: Title, tracks: list[tuple[Title, Track]], *, album_first: bool = False
+    wanted: Title,
+    tracks: list[tuple[Title, Track]],
+    *,
+    album_first: bool = False,
+    latest: bool = False,
 ) -> Track | None:
     """The best album among the tracks with the closest title. With `album_first`, less close
-    titles count next to a clear one, unless they can be another song."""
+    titles count next to a clear one, unless they can be another song. With `latest`, only the
+    order of the dates turns around: an album without one still comes last."""
     found: dict[Likeness, list[tuple[Title, Track]]] = {}
     for title, track in tracks:
         if likeness := wanted.likeness(title):
@@ -76,13 +87,15 @@ def _best(
         loose = _without_clash(wanted, found.get(Likeness.LOOSE, []))
         candidates += [] if _clash(loose) else loose
 
+    dates = sorted({track.released or "" for _, track in candidates}, reverse=latest)
+
     def preference(candidate: tuple[Title, Track]) -> tuple:
         title, track = candidate
         return (
             max(track.album_kind, title.version),
             not album_first and not wanted.has_accents_of(title),
             track.released is None,
-            track.released or "",
+            dates.index(track.released or ""),
             -(wanted.likeness(title) or 0),
             title.is_version,
             track.id,  # So that the choice is the same each time.

@@ -166,6 +166,7 @@ def test_a_song_with_only_a_similar_title_is_missing(play_titles):
         ("Cliff", "Cliff -Live"),
         ("Dune", "Dune - 1999"),
         ("Reef", "Reef - Live - Part 2"),
+        ("Lake", "Lake - Live, The Long Way"),
         ("Six", "Six Ft. Under"),
         ("No Mean", "No Mean Feat of Arms"),
         ("1+1", "11"),
@@ -284,6 +285,15 @@ def test_a_title_that_can_be_another_song_does_not_replace_a_clear_one(play, ple
 
 def test_capitals_alone_leave_no_doubt(play_titles):
     assert play_titles([("Rio", ["RIO", "Río", "Rìo"])]) == {"Rio": "On RIO"}
+
+
+def test_the_closest_spelling_wins_on_the_same_album(play, plex, band):
+    for title in ("SONG", "Song", "Song (Remastered)"):
+        plex.add_track(band, title)
+
+    play("Song")
+
+    assert [t.title for _, t in plex.playlists[0].items] == ["Song"]
 
 
 # Versions

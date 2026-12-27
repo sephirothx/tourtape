@@ -4,7 +4,7 @@
 {% set found = looked_for|select("in", playlist.recordings)|list|length %}
 <section class="tour-playlist" aria-label="Tour playlist">
   {% if checked %}
-  <p>{{ found }} of {{ checked }} songs {{ "is" if found == 1 and checked == 1 else "are" }} in your library.</p>
+  <p>{{ found }} of {{ checked }} songs {% if playlist.other_songs_left_out %}of the typical set {% endif %}{{ "is" if found == 1 and checked == 1 else "are" }} in your library.</p>
   {% endif %}
   {% if playlist.waiting and not playlist.trouble %}
   <p role="status">Tourtape is working on the tour playlist.</p>
