@@ -1,0 +1,19 @@
+{% extends "settings/frame.html" %}
+{% from "setting.html" import choices, setting %}
+{% block tab %}
+{% if saved %}<p role="status"><span class="chip good">Saved</span></p>{% endif %}
+{% if connected %}
+<form method="post" action="/settings/missing-songs">
+  {% call setting(settings["lidarr-mode"]) %}
+  {{ choices(settings["lidarr-mode"], "mode", mode) }}
+  {% endcall %}
+  <button class="main">Save</button>
+</form>
+{% else %}
+{% call setting(settings["lidarr-mode"]) %}
+<p>This needs Lidarr. Without it, missing songs are only listed.</p>
+<p><a class="button" href="/settings/connections#lidarr">Connect Lidarr</a></p>
+{% endcall %}
+{% endif %}
+<p class="dim">A cover never leads to an album request.</p>
+{% endblock %}

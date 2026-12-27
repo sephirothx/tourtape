@@ -20,7 +20,7 @@
       htmx.trigger(form, "submit"); // This list answers an earlier search.
     } else {
       // So that coming back to this page or loading it again shows the same list.
-      history.replaceState(history.state, "", `/artists?${new URLSearchParams(wanted)}`);
+      history.replaceState(history.state, "", `${form.getAttribute("action")}?${new URLSearchParams(wanted)}`);
     }
   });
 })();

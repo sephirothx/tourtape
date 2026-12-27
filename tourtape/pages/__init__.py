@@ -23,6 +23,8 @@ from tourtape.access import SESSION_TIME
 from tourtape.missing import tally
 from tourtape.security import SESSION_COOKIE
 from tourtape.services import Services
+from tourtape.setting_list import settings_for
+from tourtape.setup import reached
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,10 @@ class SidebarEntry:
     icon: str  # A file in templates/icons, without .svg.
     # Artists 10, Tours 20, Missing 30, Activity 40, Settings 50, Logs 60
     position: int
+    also: tuple[str, ...] = ()  # Other paths that belong to it.
+
+    def holds(self, path: str) -> bool:
+        return any(path == own or path.startswith(f"{own}/") for own in (self.path, *self.also))
 
 
 def discover() -> tuple[list[BaseRoute], list[SidebarEntry]]:
@@ -53,10 +59,14 @@ def _shared_context(request: Request) -> dict[str, Any]:
     with services(request).database.read() as conn:
         chosen = look.chosen(conn)
         missing_tally = tally(conn) if signed_in else None
+        unfinished = signed_in and reached(conn) is not None
+    media_server_name = services(request).media_server.name
     return {
         "look": chosen,
         "sidebar": request.app.state.sidebar,
-        "media_server_name": services(request).media_server.name,
+        "media_server_name": media_server_name,
+        "settings": settings_for(media_server_name),
+        "setup_unfinished": unfinished,
         "signed_in": signed_in,
         "missing_tally": missing_tally,  # None if signed out: nobody else may see it.
     }
@@ -69,6 +79,11 @@ _templates = Jinja2Templates(
 
 def render(request: Request, template: str, status_code: int = 200, **context: Any) -> Response:
     return _templates.TemplateResponse(request, template, context, status_code=status_code)
+
+
+def in_setup(request: Request) -> bool:
+    """Whether this is a page of the setup wizard. Some forms are there and in Settings."""
+    return request.url.path.startswith("/setup/")
 
 
 def not_found(request: Request, message: str) -> Response:

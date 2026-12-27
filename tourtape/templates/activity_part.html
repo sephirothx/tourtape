@@ -2,13 +2,19 @@
 {% macro names(artists) %}{% for artist in artists %}<a href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
 <div id="activity" class="block" hx-get="/activity/part?seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '2s' if running else '60s' }}">
-  <p>Next daily check: {{ moment(next_at, zone) }} ({{ zone }}). <a id="change-time" href="/settings/check">Change the time</a></p>
+  <p>Next daily check: {{ moment(next_at, zone) }} ({{ zone }}). <a id="change-time" href="{{ settings["check-time"].path }}">Change the time</a></p>
   {% if running %}
   <p role="status">A check is running: {{ running.checked }} of {{ count(tracked, "artist") }} so far.</p>
   {% elif tracked %}
   <form method="post" action="/activity/check"><button id="check-now" class="main">Check now</button></form>
   {% else %}
   <p>You don't track any artists yet, so there is nothing to check. <a id="to-artists" href="/artists">Go to your artists</a></p>
+  {% endif %}
+  {% if tracked and key_needed %}
+  <div class="problem" role="status">
+    <p>{% if key_missing %}Without a setlist.fm key, a check can't find new shows.{% else %}setlist.fm refuses your key, so a check can't find new shows.{% endif %}</p>
+    <a class="button" id="change-key" href="{{ settings["setlistfm-key"].path }}">{{ "Add your key" if key_missing else "Change your key" }}</a>
+  </div>
   {% endif %}
   {% if entries %}
   <ul class="rows">

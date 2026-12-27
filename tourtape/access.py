@@ -84,7 +84,9 @@ class Access:
         with self._database.read() as conn:
             return _setup_is_open(conn)
 
-    def ways_in(self) -> WaysIn:
+    def ways_in(self, conn: sqlite3.Connection | None = None) -> WaysIn:
+        if conn:
+            return _ways_in(conn)
         with self._database.read() as conn:
             return _ways_in(conn)
 
@@ -103,9 +105,10 @@ class Access:
             row["key_hash"], row["account_id"], seen_at and datetime.fromisoformat(seen_at)
         )
 
-    def sign_out(self, session: Session) -> None:
+    def sign_out(self, keys: list[str]) -> None:
         with self._database.write() as conn:
-            conn.execute("DELETE FROM sessions WHERE key_hash = ?", [session.id])
+            for key in keys:
+                conn.execute("DELETE FROM sessions WHERE key_hash = ?", [_hash(key)])
 
     def confirm(self, conn: sqlite3.Connection, session: Session) -> None:
         """Makes sure that a session still exists. Call this in the transaction that saves

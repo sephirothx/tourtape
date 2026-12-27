@@ -11,7 +11,8 @@ import pytest
 from tests.fakes.base import Response
 from tests.fakes.lidarr import KEY
 from tests.steps import (
-    LIDARR,
+    CONNECTIONS,
+    LIDARR_MODE,
     choose_method,
     connect_lidarr,
     connect_plex,
@@ -24,26 +25,32 @@ def signed_in(browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
 
 
-def chosen(page) -> str:
-    return page.one("[name=mode][checked]")["value"]
+def mode(browser) -> str:
+    return browser.open(LIDARR_MODE).one("[name=mode][checked]")["value"]
+
+
+def lidarr_part(page) -> str:
+    """What Settings says about Lidarr."""
+    return " ".join(page.one("#lidarr").get_text(" ").split())
 
 
 def test_lidarr_is_connected_and_set_to_ask(browser, tourtape, lidarr):
-    page = browser.open(LIDARR)
-    assert "Connected" not in page.text
-    assert page.all("[name=mode]") == []  # Nothing to choose yet.
+    assert "Connected" not in lidarr_part(browser.open(CONNECTIONS))
+    assert browser.open(LIDARR_MODE).all("[name=mode]") == []  # Nothing to choose yet.
 
     page = connect_lidarr(browser, lidarr)
 
-    assert "Connected" in page.text
-    assert chosen(page) == "ask"
+    assert "Connected" in lidarr_part(page)
+    assert mode(browser) == "ask"
 
-    browser.submit(page, "Save", mode="off")
+    browser.submit(browser.open(LIDARR_MODE), "Save", mode="off")
     tourtape.restart()
-    page = browser.open(LIDARR)
-    assert (chosen(page), "Connected" in page.text) == ("off", True)
+    page = browser.open(CONNECTIONS)
+    assert (mode(browser), "Connected" in lidarr_part(page)) == ("off", True)
     # Testing the connection again doesn't turn it on.
-    assert chosen(browser.submit(page, "Test and save")) == "off"
+    page = browser.submit(page, "Test and save Lidarr")
+    assert "just now" in lidarr_part(page)
+    assert mode(browser) == "off"
 
 
 def test_the_address_can_have_a_url_base(browser, lidarr):
@@ -51,7 +58,7 @@ def test_the_address_can_have_a_url_base(browser, lidarr):
 
     page = connect_lidarr(browser, lidarr, f" {lidarr.address}/ ")
 
-    assert "Connected" in page.text
+    assert "Connected" in lidarr_part(page)
     assert page.one("[name=address]")["value"] == lidarr.address
 
 
@@ -81,7 +88,7 @@ def test_a_connection_that_does_not_work_is_not_saved(browser, lidarr, trouble, 
 
     assert says in page.one(".problem").get_text()
     assert page.one("[name=address]")["value"] == lidarr.address  # To correct it.
-    assert "Connected" not in browser.open(LIDARR).text
+    assert "Connected" not in lidarr_part(browser.open(CONNECTIONS))
 
 
 def test_a_redirect_is_not_followed(browser, lidarr, other_lidarr):
@@ -117,16 +124,20 @@ def test_what_cannot_be_right_is_not_tried(browser, lidarr, address, key):
 
 def test_a_saved_key_is_never_sent_to_another_address(browser, lidarr, other_lidarr):
     page = connect_lidarr(browser, lidarr)
-    assert "Connected" in browser.submit(page, "Test and save").text  # The same address.
+    assert "Connected" in lidarr_part(
+        browser.submit(page, "Test and save Lidarr")
+    )  # The same address.
 
-    page = browser.submit(browser.open(LIDARR), "Test and save", address=other_lidarr.url)
+    page = browser.submit(
+        browser.open(CONNECTIONS), "Test and save Lidarr", address=other_lidarr.url
+    )
 
     assert "enter the key" in page.one(".problem").get_text()
     assert other_lidarr.requests == []
-    assert browser.open(LIDARR).one("[name=address]")["value"] == lidarr.address
+    assert browser.open(CONNECTIONS).one("[name=address]")["value"] == lidarr.address
 
     connect_lidarr(browser, other_lidarr)
-    assert browser.open(LIDARR).one("[name=address]")["value"] == other_lidarr.address
+    assert browser.open(CONNECTIONS).one("[name=address]")["value"] == other_lidarr.address
 
 
 def test_the_key_is_never_shown_or_logged(browser, tourtape, lidarr):
@@ -164,7 +175,7 @@ def test_nothing_is_saved_if_the_session_ended_during_the_test(
     slow.join(8)
 
     assert other_browser.pages[-1].path == "/sign-in"
-    assert "Connected" not in browser.open(LIDARR).text
+    assert "Connected" not in lidarr_part(browser.open(CONNECTIONS))
 
 
 def test_a_certificate_that_is_not_trusted_is_named_as_the_reason(browser, tmp_path):

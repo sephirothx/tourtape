@@ -37,7 +37,7 @@ def test_the_documented_command_starts_the_app_and_keeps_its_data_in_one_folder(
         process.wait()
         process.stdout.close()
 
-    assert "Connect your media server" in page.text
+    assert "Welcome to Tourtape" in page.text
     assert answers == [303, 303, 421]
     assert [path.name for path in tmp_path.iterdir()] == ["my-data"]
 

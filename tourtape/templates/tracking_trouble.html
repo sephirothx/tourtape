@@ -1,6 +1,6 @@
 <p>{{ trouble.message }}</p>
 {% if trouble.key_needed %}
-<a class="button" id="change-key" href="/setup/setlistfm">{% if key_missing %}Add your key{% else %}Change your key{% endif %}</a>
+<a class="button" id="change-key" href="{{ "/setup/setlistfm" if in_setup else settings["setlistfm-key"].path }}">{% if key_missing %}Add your key{% else %}Change your key{% endif %}</a>
 {% else %}
 <p>Tourtape tries again by itself.</p>
 {% endif %}

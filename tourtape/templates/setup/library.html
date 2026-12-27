@@ -1,7 +1,9 @@
-{% extends "base.html" %}
+{% extends "setup/wizard.html" if wizard else "base.html" %}
+{% set change_failed = problem and libraries %}
 {% block title %}Choose your music library{% endblock %}
 {% block main %}
 <div class="narrow">
+  {% if not wizard %}<p><a href="/settings/connections">← Connections</a></p>{% endif %}
   <h1>Choose your music library</h1>
   <p><span class="chip good">Connected</span> {{ connection.server_name }} at {{ connection.address }}. <a href="/setup/media-server/server">Change the server</a></p>
   {% include "setup/problem.html" %}
@@ -16,7 +18,7 @@
       <legend>Music library</legend>
       {% for library in libraries %}
       <label class="choice">
-        <input type="radio" name="library" value="{{ library.id }}" required {% if libraries|length == 1 %}checked{% endif %}>
+        <input type="radio" name="library" value="{{ library.id }}" required {% if libraries|length == 1 or library.id == library_id %}checked{% endif %}>
         <span>{{ library.name }}</span>
       </label>
       {% endfor %}
@@ -30,3 +32,5 @@
   {% endif %}
 </div>
 {% endblock %}
+{# The form has its own button. This is for when that can't work now. #}
+{% block next %}{% if problem or not libraries %}{{ super() }}{% endif %}{% endblock %}

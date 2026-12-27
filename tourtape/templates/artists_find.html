@@ -1,0 +1,18 @@
+{# Outside the list, which is replaced again and again. Every request for the list sends it along. #}
+<form id="find" class="find" role="search" method="get" action="{{ page }}" hx-get="{{ page }}/list" hx-target="#found" hx-sync="#found:replace"
+      hx-trigger="submit, input changed delay:200ms from:#search, change from:#show">
+  <label class="field">
+    <span class="unseen">Search your artists</span>
+    <input type="search" id="search" name="search" value="{{ search }}" placeholder="Search your artists" autocomplete="off" autocapitalize="none" spellcheck="false">
+  </label>
+  <fieldset id="show" class="segments">
+    <legend class="unseen">Show</legend>
+    {% for value, text in filters.items() %}
+    <label><input class="unseen" type="radio" name="show" value="{{ value }}" autocomplete="off" {% if value == show %}checked{% endif %}><span>{{ text }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <noscript><button>Search</button></noscript>
+</form>
+<div id="found" role="region" aria-label="Your artists" tabindex="-1" hx-target="#found" hx-include="#find">
+  {% include "artists_list.html" %}
+</div>

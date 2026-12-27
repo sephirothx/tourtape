@@ -489,7 +489,7 @@ def test_without_a_key_the_pages_ask_for_one(browser, plex_tv, setlistfm, band):
     assert "needs a setlist.fm key" in connect_plex(browser, plex_tv).one(".notice").get_text()
     path = track(browser, band)
     page = browser.wait_for(path, lambda page: page.all(".problem"))
-    assert page.one(".problem a")["href"] == "/setup/setlistfm"
+    assert page.one(".problem a")["href"] == "/settings/connections#setting-setlistfm-key"
 
     enter_key(browser)
 

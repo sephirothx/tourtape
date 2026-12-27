@@ -1,7 +1,4 @@
-"""Connecting Lidarr, and whether Tourtape offers to ask it for albums.
-
-This is a page of its own until there are Settings.
-"""
+"""Connecting Lidarr, in the setup wizard and in Settings."""
 
 from starlette.datastructures import FormData
 from starlette.requests import Request
@@ -10,75 +7,94 @@ from starlette.routing import Route
 
 from tourtape.access import Refused
 from tourtape.lidarr import Connection, LidarrError, tidy_address
-from tourtape.pages import SidebarEntry, render, services, takes_form
+from tourtape.pages import in_setup, render, services, takes_form
+from tourtape.pages.connections import CONNECTIONS, connections_page, lidarr_context, works
+from tourtape.pages.setup import address, go_on, in_wizard, wants_next, wizard
 
-START = "/settings/lidarr"
-
-sidebar = SidebarEntry("Lidarr", START, icon="lidarr", position=52)
+STEP = address("lidarr")
+FORM = f"{CONNECTIONS}/lidarr"
 
 
 def show(request: Request) -> Response:
     return _page(request)
 
 
-@takes_form
 def connect(request: Request, form: FormData) -> Response:
-    """Tests the connection, and saves it if it works."""
+    """Tests the connection, and puts it in use if it works."""
     lidarr, albums = services(request).lidarr, services(request).albums
+    if "discard" in form:
+        return _discard_new_connection(request)
+    onward = wants_next(request, form)
     typed, key = str(form.get("address", "")), str(form.get("key", "")).strip()
+    if onward and not key and not typed.strip():
+        return go_on(request, "lidarr")
     try:
-        address = tidy_address(typed)
+        tidy = tidy_address(typed)
+    except LidarrError as error:
+        return _page(request, str(error), typed)
+    if onward and not key and tidy == lidarr_context(request)["address"]:
+        return go_on(request, "lidarr")  # It is the saved one, however it was typed.
+    if not key:
         with services(request).database.read() as conn:
-            saved = lidarr.connection(conn)
-        if not key and saved and saved.address == address:
-            key = saved.key
-        elif not key:
+            saved = [c for c in (lidarr.new_connection(conn), lidarr.connection(conn)) if c]
+        key = next((connection.key for connection in saved if connection.address == tidy), "")
+        if not key:
             reason = (
                 "Tourtape never sends the saved key to another address, so" if saved else "Please"
             )
             return _page(request, f"{reason} enter the key as well.", typed)
-        if not all("!" <= character <= "~" for character in key):
-            return _page(request, "That doesn't look like a key. Copy the whole key.", typed)
-        connection = Connection(address, key)
+    if not all("!" <= character <= "~" for character in key):
+        return _page(request, "That doesn't look like a key. Copy the whole key.", typed)
+    connection = Connection(tidy, key)
+    problem = None
+    try:
         lidarr.test(connection)
     except LidarrError as error:
-        return _page(request, str(error), typed)
+        problem = str(error)
     try:
         with services(request).database.write() as conn:
             services(request).access.confirm(conn, request.state.session)
-            albums.connect(conn, connection)
+            if problem:
+                lidarr.put_aside(conn, connection)
+            else:
+                albums.connect(conn, connection)
     except Refused:
-        return RedirectResponse(START, 303)  # Which leads to the sign-in page.
+        return _done(request)  # Which leads to the sign-in page.
+    if problem:
+        return _page(request, problem, typed)
     albums.go_on()
-    return RedirectResponse(START, 303)
+    return go_on(request, "lidarr") if onward else _done(request)
 
 
-@takes_form
-def choose_mode(request: Request, form: FormData) -> Response:
-    if form.get("mode") in ("ask", "off"):
+def _discard_new_connection(request: Request) -> Response:
+    try:
         with services(request).database.write() as conn:
-            services(request).albums.turn(conn, on=form["mode"] == "ask")
-        services(request).albums.go_on()
-    return RedirectResponse(START, 303)
+            services(request).access.confirm(conn, request.state.session)
+            services(request).lidarr.discard_new_connection(conn)
+    except Refused:
+        pass  # What comes next leads to the sign-in page.
+    return RedirectResponse(STEP if in_setup(request) else f"{CONNECTIONS}#lidarr", 303)
+
+
+def _done(request: Request) -> Response:
+    return RedirectResponse(STEP, 303) if in_setup(request) else works("lidarr")
 
 
 def _page(request: Request, problem: str | None = None, typed: str | None = None) -> Response:
-    lidarr = services(request).lidarr
-    with services(request).database.read() as conn:
-        connection, asks = lidarr.connection(conn), lidarr.asks(conn)
+    frame = wizard(request, "lidarr") if in_setup(request) else None
+    if not frame:  # Or setup was finished during the test, in another tab.
+        return connections_page(request, lidarr_problem=problem, lidarr_typed=typed)
     return render(
         request,
-        "lidarr.html",
+        "setup/lidarr.html",
         422 if problem else 200,
-        problem=problem,
-        connected=connection is not None,
-        address=typed if typed is not None else connection.address if connection else "",
-        asks=asks,
+        wizard=frame,
+        lidarr=lidarr_context(request, problem, typed),
     )
 
 
 routes = [
-    Route(START, show),
-    Route(START, connect, methods=["POST"]),
-    Route(f"{START}/mode", choose_mode, methods=["POST"]),
+    Route(STEP, in_wizard("lidarr", show)),
+    Route(STEP, takes_form(in_wizard("lidarr", connect)), methods=["POST"]),
+    Route(FORM, takes_form(connect), methods=["POST"]),
 ]

@@ -48,12 +48,12 @@ def test_pages_follow_the_device_until_a_theme_is_chosen(browser, plex_tv, plex)
 def test_a_chosen_theme_counts_on_every_page_and_device(
     browser, other_browser, tourtape, plex_tv, tour, button, expected
 ):
-    page = choose_look(browser, "/settings/look", button)
-    assert page.one("[aria-pressed=true]").get_text(strip=True) == button
+    page = choose_look(browser, "/settings/connections", button)
+    assert page.one("#setting-theme [aria-pressed=true]").get_text(strip=True) == button
 
     tourtape.restart()
 
-    pages = ["/artists", tour, "/tours", "/settings/look", "/settings/sign-in"]
+    pages = ["/artists", tour, "/tours", "/settings/playlists", "/settings/security"]
     pages += ["/setup/setlistfm", "/setup/media-server", "/artists/unknown"]
     for path in pages:
         assert theme(browser.open(path)) == (expected, expected), path
@@ -64,9 +64,9 @@ def test_a_chosen_theme_counts_on_every_page_and_device(
 
 def test_the_theme_can_follow_the_device_again(browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
-    choose_look(browser, "/settings/look", "Dark")
+    choose_look(browser, "/settings/connections", "Dark")
 
-    page = choose_look(browser, "/settings/look", "Same as the device")
+    page = choose_look(browser, "/settings/connections", "Same as the device")
 
     assert theme(page) == ("device", "light dark")
 
@@ -154,7 +154,9 @@ def test_an_open_tour_page_follows_a_view_chosen_elsewhere(browser, tour):
 def test_choosing_a_view_never_leads_to_another_site(browser, plex_tv, plex, back):
     connect_plex(browser, plex_tv)
 
-    assert browser.post("/settings/look", artists="table", back=back).path == "/artists"
+    page = browser.post("/settings/look", artists="table", back=back)
+
+    assert page.url.startswith(browser.app.url)
 
 
 def test_a_view_that_does_not_exist_changes_nothing(browser, plex_tv, band):

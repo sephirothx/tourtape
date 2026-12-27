@@ -1,4 +1,5 @@
 from tests.steps import (
+    SETLISTFM_SETUP,
     SETUP,
     artist_names,
     artists_page,
@@ -19,7 +20,7 @@ def test_signing_in_and_choosing_a_server_and_library_leads_to_the_library_artis
     assert "Films" not in libraries.text  # Not a music library.
     page = browser.submit(libraries, "Use this library", library="1")
 
-    assert page.path == "/settings/sign-in"
+    assert page.path == SETLISTFM_SETUP  # The next step.
     assert artist_names(artists_page(browser)) == ["Sample Band"]
 
 
@@ -245,7 +246,7 @@ def test_the_choices_survive_a_restart(browser, tourtape, plex_tv, plex, clock):
     connect_plex(browser, plex_tv)
 
     tourtape.restart()
-    assert artist_names(browser.open("/")) == ["Sample Band"]
+    assert artist_names(browser.open("/artists")) == ["Sample Band"]
 
     plex.add_artist("Second Band")
     clock.advance(minutes=10)

@@ -17,7 +17,7 @@
     <a id="open-playlist-{{ loop.index }}" class="button{% if loop.first %} main{% endif %}" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>
     {% endfor %}
     {% if status.tracked and (playlist.trouble or not playlist.waiting) %}
-    <form method="post" action="/artists/{{ artist.mbid }}/rebuild"><button id="rebuild">Rebuild now</button></form>
+    <form method="post" action="/artists/{{ artist.mbid }}/rebuild{{ looking_for }}"><button id="rebuild">Rebuild now</button></form>
     {% endif %}
   </div>
   {% for link in playlist.links if link.hint %}

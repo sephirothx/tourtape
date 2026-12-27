@@ -2,7 +2,7 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, enter a setlist.fm key, and track artists. Each one's latest tour then gets a tour playlist in Plex, which a daily check keeps up to date. You can show artists as cards or a table, a tour as a setlist sheet or a song table, and everything in a dark or light theme. The Missing page lists the songs that you don't have, and can ask Lidarr for their albums.
+**Status:** the first version is being built. A setup wizard connects Plex, setlist.fm and, if you want, Lidarr. Each artist you track then gets a playlist of their latest tour in Plex, which a daily check keeps up to date. The Missing page lists the songs that you don't have, and can ask Lidarr for their albums.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
@@ -38,9 +38,19 @@ Tourtape is meant for a home network and Tailscale, not for the public internet.
 
 All data is in the one data folder: `tourtape.db` (settings, artists, tours, the Plex token, the setlist.fm key and the Lidarr key, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
 
+## Setup and Settings
+
+The first visit opens a wizard: Plex, setlist.fm key, Lidarr, sign-in, first artists. Finishing it starts the first check.
+
+- **Every step is saved.** You can go back, stop halfway, or go on in another browser once you sign in there.
+- **You can go on without a setlist.fm key or Lidarr**, for example while a new key doesn't work yet. Without a key, Tourtape finds no tours.
+- **Once your music library is chosen**, the other pages work too, and remind you that setup isn't finished.
+- **Afterwards everything is in Settings**, with a search. Saved keys and passwords can be replaced, but are never shown.
+- **A new key or Lidarr address that fails its test** is kept, so you can test it again. Until it passes, the earlier one stays in use. You can also discard the new one.
+
 ## The daily check
 
-Once a day, at 04:00 until you choose another time under Activity, Tourtape looks at the newest shows of each tracked artist. **Check now** does the same at once.
+Once a day, at 04:00 until you choose another time under Settings, Schedule, Tourtape looks at the newest shows of each tracked artist. **Check now** does the same at once.
 
 - It reads a whole tour again only if one of the newest shows changed, or after a week while the tour is running.
 - Songs that arrived in your library since the last check join the playlists.
@@ -63,7 +73,7 @@ Each tracked artist's latest tour gets one playlist in your Plex account, named 
 
 ## Lidarr
 
-Optional. Connect it under Lidarr in the sidebar, and choose Ask or Off.
+Optional. Connect it under Settings, Connections, and choose Ask or Off under Missing songs.
 
 - **Ask:** a missing song gets an Add album button if Lidarr knows an album that has it. With several, the earliest studio album is offered. Nothing is sent until you confirm. Lidarr then monitors the whole album and searches for it.
 - **No button:** covers, artists that Lidarr doesn't have, and albums that it doesn't know. Its standard metadata profile knows only studio albums.
@@ -74,11 +84,11 @@ Optional. Connect it under Lidarr in the sidebar, and choose Ask or Off.
 
 ## Sign in
 
-**Finish setup right after the first start.** Until you have chosen your music library, anyone who can open Tourtape can set it up for themselves. After that, every page needs you to sign in.
+**Go through setup right after the first start.** Until you have chosen your music library, anyone who can open Tourtape can set it up for themselves. After that, every page needs you to sign in.
 
 You choose between a Tourtape password, your Plex account, or either one. Only the Plex account that connected Tourtape is accepted, not those of people you share Plex with. Until you choose, that account is the way in.
 
-- **Change it** under Sign-in in the sidebar. Saving a new method or password signs out every other browser.
+- **Change it** under Settings, Security. Saving a new method or password signs out every other browser.
 - **Connecting Tourtape to another Plex account** makes that account the accepted one, and signs out every other browser.
 - **When Plex is down** you can't sign in with Plex, but browsers that are signed in stay so. A password works anyway.
 - A sign-in lasts 90 days. After five wrong passwords, a device has to wait before each new attempt, up to 15 minutes.
@@ -106,7 +116,7 @@ Over plain http, others on the same network could read your password and session
 
 - It must pass on the `Host` header as the browser sent it, including the port if there is one. Otherwise every change is refused.
 - Cookies are marked `Secure` whenever the browser uses https. This needs no setting.
-- If the proxy runs on another computer or in another container, set `FORWARDED_ALLOW_IPS` to its address. Otherwise all devices share one count of wrong passwords. Never set it to `*`.
+- If the proxy runs on another computer or in another container, set `FORWARDED_ALLOW_IPS` to its address. Otherwise all devices share one count of wrong passwords, and one limit of 20 unfinished Plex sign-ins. Never set it to `*`.
 - It must set `X-Forwarded-For` to the visitor's address, or append that address to it. If it passes on what the visitor sent, a visitor can avoid the wait after wrong passwords by making up addresses.
 
 ## Work on it
@@ -124,8 +134,11 @@ To look at pages without real services, run `.venv/bin/python -m tests.demo`. It
 To add something, add a file. Pages, migrations and fakes are found by themselves:
 
 - **Page:** a module in `tourtape/pages/` with `routes`, and `sidebar` if it gets an entry there. Its template goes in `tourtape/templates/`, its icon in `templates/icons/`. Styles for that page only go in their own file in `static/`, linked in the `styles` block. Pages are plain functions; use `takes_form` for a submitted form. Every page, picture and static file needs a session by itself; the few exceptions are listed in `tourtape/security.py`, among them the files that the sign-in page loads. Never let a GET change something, because only other methods are protected against requests from other sites.
-- **Look:** use the shared styles in `static/style.css` before you write new ones: cards, rows, tables, chips, fields, choices and segments (a row of buttons of which one is chosen). Colours are variables that suit both themes. A page must work at 375 px without scrolling sideways: in a table, put what doesn't fit under the name (`wide` and `narrow-only`). Inline styles are blocked. What the user chooses about the look is in `tourtape/look.py`.
+- **Look:** use the shared styles in `static/style.css` before you write new ones: cards, rows, tables, chips, fields, choices and segments (a row of buttons of which one is chosen). Colours are variables that suit both themes. A page must work at 375 px without scrolling sideways: in a table, put what doesn't fit under the name (`wide` and `narrow-only`). Inline styles are blocked. What the user chooses about the look is in `tourtape/look.py`. A page that belongs to another sidebar entry is listed in that entry's `also`.
 - **A part of a page that is replaced by itself:** give every link and control in it an `id`, so that it keeps the keyboard focus. What the user types belongs outside of it, and is sent along with each request (see `artists.html`).
+- **Setting:** define it in `tourtape/setting_list.py`, with other words that people may search for, and show it with the `setting` macro of `setting.html` on the tab's template in `templates/settings/`. The macro takes its label from the definition, so the search can't miss it. Show only settings that have an effect.
+- **Connection:** the wizard and Settings share its form (`templates/connections/`) and handler. The address decides which frame the answer gets (`in_setup`).
+- **Setup step:** the steps are in `tourtape/setup.py`, and their pages in `tourtape/pages/setup.py`. Next submits the form of the step (`id="step"`), so that nothing entered is dropped; empty fields change nothing. A migration must mark databases that are in use as finished if you change what finished means.
 - **Something that pages use**, such as a new connection: create it in `create_app` and add it to `Services`.
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.
@@ -135,9 +148,6 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Solos and jams:** `tourtape/solos.py` recognises them by their title. They count as songs only while the library has a track with that exact title, which each rebuild looks up. If that changed, the rebuild has the artist's shows read again.
 - **Tour playlist:** `tourtape/playlists.py` keeps it, and `tourtape/matching.py` alone chooses the track for a song. To rebuild, call `ask` in a transaction and `go_on` after it. Neither asks setlist.fm.
 - **Missing songs:** `tourtape/missing.py` alone says which songs are missing: a rebuild looked for them and found nothing. The number in the sidebar asks for itself again after every part of a page that is replaced, so new pages don't have to care.
-overlaps. First come rebuilds that were asked for, then the artists of a check, then artists who
-wait for their first reading, and last what Lidarr has to be asked (see albums.py). What there is
-to do is in the database, so a restart goes on with it.
 - **Media server:** what Plex can do for the rest of the app is listed in `tourtape/media_server/__init__.py`. Every request to the server goes through `Plex._request`, which checks the server before it sends the token.
 - **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`. Use `let_time_pass` for a page that waits for setlist.fm.
 - **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`. After `connect_plex` the browser is signed in, for 90 days on the test's clock; use `sign_in_with_plex` for another browser.

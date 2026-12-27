@@ -1,0 +1,20 @@
+{% from "setting.html" import setting %}
+{% set saved = setlistfm.untested or setlistfm.connected %}
+<p>Tourtape reads tours from setlist.fm, which needs a free key of your own. <a href="https://www.setlist.fm/settings/api" target="_blank" rel="noopener">Get a key at setlist.fm</a></p>
+{% with problem = setlistfm.problem %}{% include "setup/problem.html" %}{% endwith %}
+{% if setlistfm.untested %}
+{% if setlistfm.connected %}<p><span class="chip good">Connected</span> Your earlier key stays in use.</p>{% endif %}
+<p>The new key that you entered is saved, but isn't in use yet, because it didn't pass its test.</p>
+{% elif setlistfm.connected and not setlistfm.problem %}
+<p role="status"><span class="chip good">Connected</span> setlist.fm accepted your key{% if works == "setlistfm" %} just now{% endif %}, and it is saved.</p>
+{% endif %}
+<form method="post" action="{{ action }}"{% if wizard %} id="step"{% endif %}>
+  {% call setting(settings["setlistfm-key"], "setlistfm-key", "Leave it empty to test the saved one again." if saved else "") %}
+  <input type="password" id="setlistfm-key" name="key" {% if not saved %}required{% endif %} autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="setlistfm-key-hint">
+  {% endcall %}
+  <div class="actions">
+    <button{% if not wizard and not setlistfm.connected %} class="main"{% endif %}>Test and save the key</button>
+    {% if setlistfm.untested %}<button name="discard" value="yes" formnovalidate>Discard the new key</button>{% endif %}
+  </div>
+</form>
+<p class="dim requests">Tourtape has sent {{ "{:,}".format(setlistfm.requests_today) }} of {{ "{:,}".format(setlistfm.requests_a_day) }} requests that setlist.fm allows today.</p>

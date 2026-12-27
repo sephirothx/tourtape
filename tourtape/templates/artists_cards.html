@@ -3,9 +3,9 @@
   {% set status = statuses.get(artist.mbid) %}
   <li class="card">
     {% if artist.trackable %}
-    <a class="picture" href="/artists/{{ artist.mbid }}" tabindex="-1" aria-hidden="true">{% include "artist_picture.html" %}</a>
+    <a class="picture" href="/artists/{{ artist.mbid }}{{ looking_for }}" tabindex="-1" aria-hidden="true">{% include "artist_picture.html" %}</a>
     <div class="card-name">
-      <h2><a id="artist-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a></h2>
+      <h2><a id="artist-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}{{ looking_for }}">{{ artist.name }}</a></h2>
       {% include "tracking_switch.html" %}
     </div>
     {% if status %}

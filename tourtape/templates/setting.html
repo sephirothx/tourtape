@@ -1,0 +1,21 @@
+{# One setting. What it is called comes from setting_list.py, where the search finds it as well.
+   The caller adds the control. `control` is its ID, or None for a group with names of its own. #}
+{% macro setting(this, control=none, more="") %}
+<div class="setting" id="setting-{{ this.id }}"{% if not control %} role="group" aria-labelledby="{{ this.id }}-name"{% endif %}>
+  <div class="setting-name">
+    {% if control %}<label for="{{ control }}">{{ this.label }}</label>{% else %}<p id="{{ this.id }}-name">{{ this.label }}</p>{% endif %}
+    <p class="dim" id="{{ this.id }}-hint">{{ this.hint }}{{ " " ~ more if more }}</p>
+  </div>
+  <div class="setting-control">{{ caller() }}</div>
+</div>
+{% endmacro %}
+
+{# Radio buttons for a setting with options. #}
+{% macro choices(this, name, chosen, disabled=()) %}
+{% for option in this.options %}
+<label class="choice">
+  <input type="radio" name="{{ name }}" value="{{ option.value }}" required {% if option.value in disabled %}disabled{% elif option.value == chosen %}checked{% endif %}>
+  <span>{{ option.label }}<br><span class="dim">{{ option.hint }}</span></span>
+</label>
+{% endfor %}
+{% endmacro %}

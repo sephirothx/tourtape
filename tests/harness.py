@@ -122,10 +122,15 @@ class Page:
         forms = [
             form
             for form in self.all("form")
-            if any(b.get_text(" ", strip=True) == button for b in form.select("button"))
+            if any(b.get_text(" ", strip=True) == button for b in self.controls(form, "button"))
         ]
         assert len(forms) == 1, f"{len(forms)} forms with {button!r} on {self.url}: {self.text}"
         return forms[0]
+
+    def controls(self, form: Tag, selector: str) -> list[Tag]:
+        """Those in the form, and those elsewhere on the page that say they belong to it."""
+        outside = self.all(f"{selector}[form='{form['id']}']") if form.get("id") else []
+        return [*form.select(selector), *outside]
 
 
 class Browser:
@@ -163,7 +168,7 @@ class Browser:
             kind = control.get("type", "text")
             if kind not in ("radio", "checkbox") or control.has_attr("checked"):
                 data[control["name"]] = control.get("value", "")
-        for pressed in form.select("button[name]"):
+        for pressed in page.controls(form, "button[name]"):
             if pressed.get_text(" ", strip=True) == button:
                 data[pressed["name"]] = pressed["value"]
         for name, value in fields.items():

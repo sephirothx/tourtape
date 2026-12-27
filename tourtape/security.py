@@ -16,6 +16,7 @@ from tourtape.access import Access, Session
 SESSION_COOKIE = "tourtape_session"
 
 SIGN_IN = "/sign-in"
+WELCOME = "/setup"
 SETUP = "/setup/media-server"
 
 # Exact paths, so that something new needs a session unless someone adds it here.
@@ -29,7 +30,7 @@ OPEN = {
     "/static/sidebar.js",
     "/static/style.css",
 }
-OPEN_DURING_SETUP = {SETUP, f"{SETUP}/sign-in"}
+OPEN_DURING_SETUP = {WELCOME, SETUP, f"{SETUP}/sign-in"}
 
 # Names that a stranger on the internet can't point at an address in someone's home.
 HOME_NAMES = (
@@ -48,6 +49,14 @@ HEADERS = {
     "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
 }
+
+
+def lead_to(request: Request, address: str) -> Response:
+    """Leads to another page, also from a request for only a part of one."""
+    if "hx-request" in request.headers:
+        # A plain redirect would put the whole page inside the part that was asked for.
+        return Response(status_code=401, headers={"HX-Redirect": address})
+    return RedirectResponse(address, 303)
 
 
 class Protection:
@@ -120,16 +129,20 @@ class Protection:
     def _ask_to_sign_in(self, request: Request) -> Response | None:
         request.state.session = session = self._session(request)
         path = request.scope["path"]
-        if session or path in OPEN:
+        if path in OPEN or (session and path.startswith("/static/")):
             return None
-        setup_is_open = self.access.setup_is_open()
-        if setup_is_open and path in OPEN_DURING_SETUP:
+        if self.access.setup_is_open():
+            if path in OPEN_DURING_SETUP:
+                return None
+            # Without a music library, the other pages have nothing to show.
+            if session and (path in ("/", "/sign-out") or path.startswith(f"{WELCOME}/")):
+                return None
+            start = "/" if session else WELCOME  # The first one leads to where setup stands.
+        elif session:
             return None
-        start = SETUP if setup_is_open else SIGN_IN
-        if "hx-request" in request.headers:
-            # A plain redirect would put the whole page inside the part that was asked for.
-            return Response(status_code=401, headers={"HX-Redirect": start})
-        return RedirectResponse(start, 303)
+        else:
+            start = SIGN_IN
+        return lead_to(request, start)
 
     def _session(self, request: Request) -> Session | None:
         for key, _ in cookies.keys(request, SESSION_COOKIE):

@@ -21,6 +21,7 @@ from tourtape.runtime import Runtime
 log = logging.getLogger(__name__)
 
 CONNECTION = "lidarr"
+NEW_CONNECTION = "lidarr_new"  # One that was entered, but didn't pass its test yet.
 ASKS = "lidarr_asks"  # Whether the user is asked about albums. Otherwise Lidarr is off.
 PORT = 8686
 EARLIEST_YEAR = "1860"  # An unknown date can arrive as the year 1.
@@ -104,6 +105,11 @@ class Lidarr:
         saved = settings.get(conn, CONNECTION)
         return Connection(**saved) if saved else None
 
+    def new_connection(self, conn: sqlite3.Connection) -> Connection | None:
+        """One that was entered, but didn't pass its test yet. Never show or log its key."""
+        saved = settings.get(conn, NEW_CONNECTION)
+        return Connection(**saved) if saved else None
+
     def asks(self, conn: sqlite3.Connection) -> bool:
         return settings.get(conn, ASKS, True)
 
@@ -122,6 +128,17 @@ class Lidarr:
 
     def save(self, conn: sqlite3.Connection, connection: Connection) -> None:
         settings.put(conn, CONNECTION, {"address": connection.address, "key": connection.key})
+        settings.remove(conn, NEW_CONNECTION)
+
+    def put_aside(self, conn: sqlite3.Connection, connection: Connection) -> None:
+        """Keeps one that failed its test, to be tested again. The one in use stays in use."""
+        if connection != self.connection(conn):
+            settings.put(
+                conn, NEW_CONNECTION, {"address": connection.address, "key": connection.key}
+            )
+
+    def discard_new_connection(self, conn: sqlite3.Connection) -> None:
+        settings.remove(conn, NEW_CONNECTION)
 
     def turn(self, conn: sqlite3.Connection, *, on: bool) -> None:
         settings.put(conn, ASKS, on)

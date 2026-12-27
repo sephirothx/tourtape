@@ -80,7 +80,7 @@ def no_new_check(browser, band, number):
 
 
 def choose_time(browser, time):
-    return browser.submit(browser.open("/settings/check"), "Save", time=time)
+    return browser.submit(browser.open("/settings/schedule"), "Save", time=time)
 
 
 # What a check does
@@ -641,5 +641,22 @@ def test_an_artist_untracked_during_the_check_is_left_out(browser, four, setlist
 
 
 def test_activity_and_logs_need_a_session(other_browser, followed):
-    for path in ("/activity", "/activity/part", "/settings/check", "/logs"):
+    for path in ("/activity", "/activity/part", "/settings/schedule", "/logs"):
         assert other_browser.open(path).path == "/sign-in"
+
+
+def test_activity_leads_to_where_a_key_is_added(browser, tourtape, plex_tv, plex, setlistfm, clock):
+    artist = plex.add_artist("Sample Band")
+    connect_plex(browser, plex_tv)
+    assert browser.open("/activity").all("#change-key") == []  # Nothing is tracked.
+    track(browser, artist)
+
+    page = check_now(browser)
+    assert "Add your key" in page.text
+    assert browser.open(page.one("#change-key")["href"]).all("[name=key]")
+
+    enter_key(browser)
+    assert let_time_pass(browser, "/activity", lambda page: not page.all("#change-key"))
+    setlistfm.keys.clear()
+    clock.advance(days=1)
+    assert "Change your key" in check_now(browser).text

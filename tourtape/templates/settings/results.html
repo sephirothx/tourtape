@@ -1,0 +1,14 @@
+{% if found %}
+<ul class="rows">
+  {% for this in found %}
+  <li class="row">
+    <div class="row-text">
+      <h2><a href="{{ this.path }}">{{ this.label }}</a> <span class="dim">{{ this.place }}</span></h2>
+      <p class="dim">{{ this.hint }}</p>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>No setting matches.</p>
+{% endif %}

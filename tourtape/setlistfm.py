@@ -118,6 +118,9 @@ class SetlistFm:
         else:
             settings.put(conn, NEW_KEY, key)
 
+    def discard_new_key(self, conn: sqlite3.Connection) -> None:
+        settings.remove(conn, NEW_KEY)
+
     def _setting(self, name: str) -> str | None:
         with self._database.read() as conn:
             return settings.get(conn, name)

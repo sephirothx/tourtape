@@ -23,3 +23,8 @@ def without_accents(text: str) -> str:
     """For text without capitals. "ø" becomes "o" as well, and "æ" becomes "ae"."""
     letters = ACCENTS.sub("", unicodedata.normalize("NFD", text))
     return unicodedata.normalize("NFC", letters).translate(LETTERS)
+
+
+def simple(text: str) -> str:
+    """For searching, so that "bjork" finds Björk."""
+    return " ".join(without_accents(without_capitals(text)).split())
