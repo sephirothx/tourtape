@@ -1,0 +1,4 @@
+<span aria-hidden="true">{{ artist.initials }}</span>
+{% if artist.picture_version %}
+<img src="/pictures/artists/{{ artist.media_id|urlencode }}?v={{ artist.picture_version }}" alt="" loading="lazy">
+{% endif %}

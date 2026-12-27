@@ -1,0 +1,73 @@
+{% macro day(value) %}{{ value.day }} {{ value.strftime("%B %Y") }}{% endmacro %}
+{% macro share(song) %}
+{%- set percent = 100 * song.shows / status.tour.shows -%}
+{{ 100 if song.shows == status.tour.shows else [[percent|round|int, 1]|max, 99]|min }}%
+{%- endmacro %}
+{% macro song_list(part, songs) %}
+<ol class="{{ part }}">
+  {% for song in songs %}
+  <li>
+    <span class="song">{{ song.title }}</span>
+    <span class="about">{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}<span class="share">{{ share(song) }}</span></span>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+{% set tour = status.tour %}
+<div id="tour" hx-get="/artists/{{ artist.mbid }}/tour?seen={{ version }}" hx-swap="outerHTML"
+     hx-trigger="every {{ '2s' if status.waiting and not trouble else '60s' }}">
+  <p><a href="/artists">← Artists</a></p>
+  <header class="tour-header">
+    <div class="picture">{% include "artist_picture.html" %}</div>
+    <div class="about-tour">
+      {% include "state_chip.html" %}
+      <h1>{{ artist.name }}</h1>
+      {% if tour %}
+      <p><strong>{{ tour.label }}</strong>, <span class="dates">{% if tour.first_day == tour.last_day %}{{ day(tour.last_day) }}{% else %}{{ day(tour.first_day) }} to {{ day(tour.last_day) }}{% endif %}</span></p>
+      <p class="dim">Based on {{ tour.shows }} show{% if tour.shows != 1 %}s{% endif %} with a setlist.</p>
+      {% endif %}
+      {% if not status.tracked and tour %}
+      <p>These songs are from when you last tracked {{ artist.name }}.</p>
+      {% elif not status.tracked %}
+      <p>Track {{ artist.name }} to see what they play on their latest tour.</p>
+      {% elif status.state == "No tour found" %}
+      <p>setlist.fm has no recent show of {{ artist.name }} that has both a tour name and songs. Nothing is broken: tours are named by fans, and this can still come.</p>
+      {% elif status.waiting and not tour and not trouble %}
+      <p role="status">Tourtape is about to read their shows from setlist.fm. This can take a minute.</p>
+      {% endif %}
+      <form method="post" action="/artists/{{ artist.mbid }}/tracking">
+        <input type="hidden" name="tracked" value="{{ 'no' if status.tracked else 'yes' }}">
+        {% if status.tracked %}
+        <button>Stop tracking</button>
+        {% elif in_library %}
+        <button class="main">Track {{ artist.name }}</button>
+        {% endif %}
+      </form>
+    </div>
+  </header>
+  {% if trouble %}
+  <div class="problem" role="status">
+    {% include "tracking_trouble.html" %}
+    {% if tour %}<p>This is the tour as Tourtape last read it.</p>{% endif %}
+  </div>
+  {% endif %}
+  {% if tour %}
+  {% set typical = tour.songs|selectattr("typical")|list %}
+  {% set encore = typical|selectattr("encore")|list %}
+  {% set other = tour.songs|rejectattr("typical")|list %}
+  <article class="sheet" aria-label="Typical set">
+    <p class="artist-name">{{ artist.name }}</p>
+    <p>{{ tour.label }}. The share of shows is next to each song.</p>
+    {{ song_list("main", typical|rejectattr("encore")) }}
+    {% if encore %}
+    <h2>Encore</h2>
+    {{ song_list("encore", encore) }}
+    {% endif %}
+    {% if other %}
+    <h2>Also played on this tour</h2>
+    {{ song_list("other", other) }}
+    {% endif %}
+  </article>
+  {% endif %}
+  <p class="dim">Setlists come from <a href="{{ tour.credit_url if tour else 'https://www.setlist.fm/' }}" target="_blank" rel="noopener">setlist.fm</a>.</p>
+</div>

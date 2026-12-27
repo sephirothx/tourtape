@@ -1,18 +1,30 @@
 """Runs the app against the fakes, to look at it in a browser: python -m tests.demo
 
 Opening the sign-in page of the fake Plex counts as signing in there. Go back afterwards.
+The setlist.fm key is "made-up-key".
 """
 
 import tempfile
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from tests.fakes import plex
+from tests.fakes import plex, setlistfm
 from tests.fakes.base import Request, Response
 from tests.harness import Clock, Tourtape
 
 ARTISTS = ["Sample Band", "The Made-up Quartet With a Remarkably Long Name", "Paper Lanterns"]
+
+
+SONGS = [
+    "First Light",
+    "The Long Way Around the Mountain Without a Map",
+    "Paper Boats",
+    "Harbour",
+    setlistfm.song("Borrowed Tune", cover="The Original Artist"),
+    "Slow Machine",
+    "Nightjar",
+]
 
 
 class DemoPlexTv(plex.FakePlexTv):
@@ -24,21 +36,36 @@ class DemoPlexTv(plex.FakePlexTv):
         return Response(200, b"<h1>Signed in to the fake Plex. Go back.</h1>", "text/html")
 
 
+def add_shows(fake: setlistfm.FakeSetlistFm, touring, resting, unnamed) -> None:
+    """One artist on tour, one whose tour has ended, and one whose shows have no tour name."""
+    today = datetime.now(UTC).date()
+    for number in range(31):
+        day = (today - timedelta(days=2 * number + 1)).isoformat()
+        songs = [setlistfm.song("Intro", tape=True), *SONGS]
+        if number % 5 == 0:
+            songs[3] = "A Rare One"
+        fake.add_show(touring, day, songs, ["One More", "Goodnight"], tour="Sample World Tour")
+        fake.add_show(unnamed, day, SONGS, tour=None)
+    fake.add_show(resting, date(today.year - 2, 5, 1).isoformat(), SONGS, tour="Farewell")
+
+
 def main() -> None:
     plex_tv, server = DemoPlexTv(), plex.FakePlexServer()
-    for name in ARTISTS:
-        server.add_artist(name)
+    artists = [server.add_artist(name) for name in ARTISTS]
     server.add_artist("Unmatched Trio", mbid=None, picture=False)
     plex_tv.offer(server)
     with tempfile.TemporaryDirectory() as folder:
         clock = Clock(Path(folder) / "clock")
-        app = Tourtape(Path(folder), clock, dict.fromkeys(plex.SERVICES, plex_tv.url))
+        shows = setlistfm.FakeSetlistFm(clock)
+        add_shows(shows, *artists)
+        urls = dict.fromkeys(plex.SERVICES, plex_tv.url) | {"setlistfm": shows.url}
+        app = Tourtape(Path(folder), clock, urls)
         app.start()
         print(f"Tourtape is at {app.url} (Ctrl+C stops it)", flush=True)
         try:
             while True:
                 clock.set(datetime.now(UTC))
-                time.sleep(0.5)
+                time.sleep(0.1)
         except KeyboardInterrupt:
             pass
         finally:

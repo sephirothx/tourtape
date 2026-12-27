@@ -44,6 +44,7 @@ class Tourtape:
         self.service_urls = service_urls
         self.migrations_dir: Path | None = None
         self.timeout_seconds = 1.0
+        self.setlistfm_requests_a_day = 1440
         self.host_names: list[str] = []
         self.process: subprocess.Popen | None = None
         self.url = ""
@@ -54,6 +55,7 @@ class Tourtape:
             "clock": str(self.clock.path),
             "service_urls": self.service_urls,
             "timeout_seconds": self.timeout_seconds,
+            "setlistfm_requests_a_day": self.setlistfm_requests_a_day,
             "host_names": self.host_names,
             "migrations_dir": str(self.migrations_dir) if self.migrations_dir else None,
         }

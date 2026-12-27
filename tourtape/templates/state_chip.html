@@ -1,0 +1,1 @@
+<p class="chip{% if status.state == "On tour" %} good{% elif status.state == "No tour found" %} warning{% else %} quiet{% endif %}">{{ status.state }}</p>

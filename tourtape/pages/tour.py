@@ -1,0 +1,79 @@
+"""An artist's page: the switch that tracks them, and their latest tour as a setlist sheet."""
+
+from hashlib import sha256
+from typing import Any
+
+from starlette.datastructures import FormData
+from starlette.requests import Request
+from starlette.responses import RedirectResponse, Response
+from starlette.routing import Route
+
+from tourtape.library import Artist
+from tourtape.pages import render, services, takes_form
+from tourtape.pages.artists import list_context
+
+
+def show(request: Request) -> Response:
+    context = _tour(request)
+    return render(request, "tour.html", **context) if context else _unknown()
+
+
+def show_part(request: Request) -> Response:
+    """The changing part of the page. The page asks for it again and again."""
+    context = _tour(request)
+    if not context:
+        return _unknown()
+    if request.query_params.get("seen") == context["version"]:
+        return Response(status_code=204)  # Nothing new, so the page is left as it is.
+    return render(request, "tour_part.html", **context)
+
+
+@takes_form
+def set_tracking(request: Request, form: FormData) -> Response:
+    mbid = request.path_params["mbid"]
+    tracking = services(request).tracking
+    if form.get("tracked") == "no":
+        tracking.untrack(mbid)
+    elif artist := _library_artist(request, mbid):
+        tracking.track(mbid, artist.name)
+    else:
+        return _unknown()
+    if request.headers.get("hx-target") == "artists":  # The switch on the artists page.
+        return render(request, "artists_list.html", **list_context(request))
+    return RedirectResponse(f"/artists/{mbid}", 303)
+
+
+def _tour(request: Request) -> dict[str, Any] | None:
+    mbid = request.path_params["mbid"]
+    tracking = services(request).tracking
+    # Asked for first: if reading ends right after this, the page asks once more.
+    trouble = tracking.trouble(mbid)
+    status = tracking.status(mbid)
+    artist = _library_artist(request, mbid)
+    if not artist and not status.tracked:
+        return None
+    shown = {
+        # A tracked artist can have left the library.
+        "artist": artist or Artist(mbid, mbid, status.name, None),
+        "in_library": artist is not None,
+        "status": status,
+        "trouble": trouble if status.waiting else None,
+        "key_missing": services(request).setlistfm.key() is None,
+    }
+    return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
+
+
+def _library_artist(request: Request, mbid: str) -> Artist | None:
+    artists = services(request).library.artists()
+    return next((artist for artist in artists if artist.mbid == mbid), None)
+
+
+def _unknown() -> Response:
+    return Response("Tourtape doesn't know this artist.", 404, media_type="text/plain")
+
+
+routes = [
+    Route("/artists/{mbid}", show),
+    Route("/artists/{mbid}/tour", show_part),
+    Route("/artists/{mbid}/tracking", set_tracking, methods=["POST"]),
+]

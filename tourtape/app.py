@@ -16,11 +16,14 @@ from tourtape.media_server.plex import Plex
 from tourtape.runtime import Runtime
 from tourtape.security import Protection
 from tourtape.services import Services
+from tourtape.setlistfm import SetlistFm
+from tourtape.tracking import Tracking
 
 
 def create_app(runtime: Runtime) -> Starlette:
     database = Database(runtime.data_dir / "tourtape.db", runtime.migrations_dir)
     media_server = Plex(runtime, _installation_id(database))
+    setlistfm = SetlistFm(runtime, database)
     routes, sidebar = pages.discover()
     access = Access(database, runtime.clock)
     static = StaticFiles(directory=Path(__file__).parent / "static")
@@ -34,6 +37,8 @@ def create_app(runtime: Runtime) -> Starlette:
         database=database,
         media_server=media_server,
         library=Library(database, media_server, runtime.clock, runtime.data_dir / "pictures"),
+        setlistfm=setlistfm,
+        tracking=Tracking(database, setlistfm, runtime.clock),
         access=access,
     )
     return app
