@@ -149,7 +149,7 @@ class Browser:
         self.app = app
         self.http = httpx2.Client(timeout=10, trust_env=False)
         self.pages: list[Page] = []
-        self.patience_seconds = 8  # For work in the background.
+        self.patience_seconds = 20  # For work in the background.
 
     def _send(self, method: str, url: str, **options) -> Page:
         response = self.http.request(method, url, **options)
