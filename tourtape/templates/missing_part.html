@@ -1,0 +1,54 @@
+{% from "tour_words.html" import count, share_bar %}
+<div id="missing" class="block" hx-get="/missing/list?seen={{ version }}" hx-swap="outerHTML"
+     hx-trigger="every {{ '3s' if waiting and not trouble and not playlist_trouble else '60s' }}">
+  {% if waiting %}
+  <div class="notice">
+    <p>Tourtape still has to check {% if waiting|length > 3 %}{{ count(waiting|length, "artist") }}{% else %}
+      {%- for artist in waiting %}<a id="waiting-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>{{ ", " if loop.revindex > 2 else " and " if loop.revindex == 2 }}{% endfor %}{% endif %}, so this list can still change.</p>
+  </div>
+  {% endif %}
+  {% if trouble %}
+  <div class="problem" role="status">{% include "tracking_trouble.html" %}</div>
+  {% endif %}
+  {% if playlist_trouble %}
+  <div class="problem" role="status">
+    <p>{{ playlist_trouble.message }}</p>
+    {% if playlist_trouble.sign_in_needed %}
+    <a class="button" id="sign-in-again" href="/setup/media-server">Sign in to {{ media_server_name }} again</a>
+    {% else %}
+    <p>Tourtape tries again by itself.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if songs %}
+  <p class="dim">{{ count(songs|length, "song") }} of your tracked artists' latest tours {{ "is" if songs|length == 1 else "are" }} not in your library. The most-played come first.</p>
+  {# A narrow screen has no room for all columns, so their contents move under the song there. #}
+  <table class="table">
+    <thead><tr><th>Song</th><th class="wide">Artist</th><th class="wide">Tour</th><th class="played">Played</th></tr></thead>
+    <tbody>
+      {% for song in songs %}
+      <tr class="missing-song" id="{{ song.id }}">
+        <td>
+          <span class="song">{{ song.title }}</span>
+          {% if song.original_artist %}<span class="under dim">Original by {{ song.original_artist }}</span>{% endif %}
+          <p class="dim narrow-only"><a id="{{ song.id }}-artist-below" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a><br>{{ song.tour_label }}</p>
+        </td>
+        <td class="wide artist"><a id="{{ song.id }}-artist" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a></td>
+        <td class="wide tour">{{ song.tour_label }}</td>
+        <td class="played">{{ share_bar(song, {"shows": song.tour_shows}) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="dim">Setlists come from <a id="credit" href="https://www.setlist.fm/" target="_blank" rel="noopener">setlist.fm</a>.</p>
+  {% elif waiting %}
+  <p>No missing songs so far.</p>
+  {% elif not tracked %}
+  <p>You don't track any artists yet. Track one, and the songs of their latest tour that you don't have appear here.</p>
+  <p><a class="button" id="to-artists" href="/artists">Go to your artists</a></p>
+  {% elif not any_tour %}
+  <p>No tour was found for the artists you track, so there are no songs to look for.</p>
+  {% else %}
+  <p>Nothing is missing. Your library has every song of your tracked artists' latest tours.</p>
+  {% endif %}
+</div>

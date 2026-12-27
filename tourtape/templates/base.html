@@ -22,6 +22,7 @@
     <a href="{{ entry.path }}" title="{{ entry.label }}"
        {%- if request.url.path == entry.path or request.url.path.startswith(entry.path ~ "/") %} aria-current="page"{% endif %}>
       {% include "icons/" ~ entry.icon ~ ".svg" %}<span class="label">{{ entry.label }}</span>
+      {%- if entry.path == "/missing" %}{% include "missing_count.html" %}{% endif %}
     </a>
     {% endfor %}
     <form method="post" action="/sign-out">
