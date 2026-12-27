@@ -56,6 +56,11 @@ def main() -> None:
     artists = [server.add_artist(name) for name in ARTISTS]
     for title in ["First Light", "Paper Boats", "Harbour", "Nightjar", "Goodnight"]:
         server.add_track(artists[0], title)
+    server.add_track(artists[0], "SLOW MACHINE (Live)", album="A Night at the Sample Hall")
+    original = server.add_artist("The Original Artist", SONGS[4]["cover"]["mbid"])
+    server.add_track(
+        original, "Borrowed Tune", album="Songs of the Remarkably Long Album Title, Volume One"
+    )
     server.add_artist("Quiet Duo")
     server.add_artist("Unmatched Trio", mbid=None, picture=False)
     plex_tv.offer(server)
