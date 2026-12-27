@@ -5,6 +5,8 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
+from starlette.requests import Request
+from starlette.responses import Response
 from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
@@ -30,6 +32,7 @@ def create_app(runtime: Runtime) -> Starlette:
     app = Starlette(
         routes=[*routes, Mount("/static", static, name="static")],
         middleware=[Middleware(Protection, access=access, host_names=runtime.host_names)],
+        exception_handlers={404: _no_such_page},
     )
     app.state.sidebar = sidebar
     app.state.services = Services(
@@ -42,6 +45,10 @@ def create_app(runtime: Runtime) -> Starlette:
         access=access,
     )
     return app
+
+
+def _no_such_page(request: Request, _: Exception) -> Response:
+    return pages.not_found(request, "Tourtape has no page at this address.")
 
 
 def _installation_id(database: Database) -> str:

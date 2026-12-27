@@ -162,6 +162,9 @@ class Browser:
             kind = control.get("type", "text")
             if kind not in ("radio", "checkbox") or control.has_attr("checked"):
                 data[control["name"]] = control.get("value", "")
+        for pressed in form.select("button[name]"):
+            if pressed.get_text(" ", strip=True) == button:
+                data[pressed["name"]] = pressed["value"]
         for name, value in fields.items():
             controls = form.select(f"[name='{name}']")
             assert controls, f"no field {name!r} in the form with {button!r}"
@@ -172,8 +175,8 @@ class Browser:
         return self._send(
             form["method"].upper(),
             urljoin(page.url, form.get("action", "")),
-            data=data,
             headers={"Origin": self.app.url},
+            **({"params": data} if form["method"] == "get" else {"data": data}),
         )
 
     def wait_for(self, path: str, condition: Callable[[Page], bool]) -> Page:

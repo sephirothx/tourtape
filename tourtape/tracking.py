@@ -7,7 +7,8 @@ nothing. One thread reads them one after the other.
 import logging
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from dataclasses import astuple, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
@@ -38,6 +39,7 @@ class State(StrEnum):
     NO_TOUR = "No tour found"
     ON_TOUR = "On tour"
     ENDED = "Tour ended"
+    EARLIER = "Earlier tour"
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,18 @@ class Status:
     @property
     def tracked(self) -> bool:
         return self.name is not None
+
+
+@dataclass(frozen=True)
+class HeldTour:
+    """A tour that Tourtape read at some time, and whose it is."""
+
+    artist_mbid: str
+    artist: str
+    tracked: bool
+    latest: bool
+    state: State
+    tour: Tour
 
 
 @dataclass(frozen=True)
@@ -104,14 +118,38 @@ class Tracking:
     # What the pages show
 
     def statuses(self) -> dict[str, Status]:
-        """Of all tracked artists, by MusicBrainz ID. Their tours come without the songs."""
+        """Of all tracked artists, by MusicBrainz ID."""
         with self._database.read() as conn:
             tracked = conn.execute("SELECT * FROM tracked_artists").fetchall()
+            songs = _songs_by_tour(conn)
             tours = {
-                row["artist_mbid"]: _tour(row)
+                row["artist_mbid"]: _tour(row, songs[row["id"]])
                 for row in conn.execute("SELECT * FROM tours WHERE latest = 1")
             }
         return {row["mbid"]: self._status(row, tours.get(row["mbid"])) for row in tracked}
+
+    def tours(self) -> list[HeldTour]:
+        """Every tour Tourtape holds. First the latest ones, then the earlier ones, newest first."""
+        with self._database.read() as conn:
+            tracked = {row["mbid"] for row in conn.execute("SELECT mbid FROM tracked_artists")}
+            songs = _songs_by_tour(conn)
+            rows = conn.execute(
+                "SELECT * FROM tours ORDER BY latest DESC, last_day DESC, artist_name, label"
+            ).fetchall()
+        held = []
+        for row in rows:
+            tour = _tour(row, songs[row["id"]])
+            held.append(
+                HeldTour(
+                    artist_mbid=row["artist_mbid"],
+                    artist=row["artist_name"],
+                    tracked=row["artist_mbid"] in tracked,
+                    latest=bool(row["latest"]),
+                    state=self._tour_state(tour) if row["latest"] else State.EARLIER,
+                    tour=tour,
+                )
+            )
+        return held
 
     def status(self, mbid: str) -> Status:
         with self._database.read() as conn:
@@ -130,12 +168,13 @@ class Tracking:
         if not tracked:
             return Status(None, State.NOT_TRACKED, False, tour)
         waiting = tracked["read_at"] is None
-        if tour:
-            ended = self._today() - tour.last_day > ENDED_AFTER
-            state = State.ENDED if ended else State.ON_TOUR
-        else:
-            state = State.WAITING if waiting else State.NO_TOUR
+        without_tour = State.WAITING if waiting else State.NO_TOUR
+        state = self._tour_state(tour) if tour else without_tour
         return Status(tracked["name"], state, waiting, tour)
+
+    def _tour_state(self, tour: Tour) -> State:
+        ended = self._today() - tour.last_day > ENDED_AFTER
+        return State.ENDED if ended else State.ON_TOUR
 
     def trouble(self, mbid: str | None = None) -> Trouble | None:
         """Why nothing can be read now, or why this artist can't."""
@@ -245,6 +284,11 @@ class Tracking:
             conn.execute("UPDATE tours SET latest = 0 WHERE artist_mbid = ?", [mbid])
             if tour:
                 _save_tour(conn, mbid, tour)
+            conn.execute(
+                "UPDATE tours SET artist_name = (SELECT name FROM tracked_artists WHERE mbid = ?)"
+                " WHERE artist_mbid = ?",
+                [mbid, mbid],
+            )
 
     def _remember_trouble(self, mbid: str, error: Exception, message: str, key: str | None) -> None:
         now = self._clock.now()
@@ -297,7 +341,14 @@ def _save_tour(conn: sqlite3.Connection, mbid: str, tour: Tour) -> None:
     )
 
 
-def _tour(row: sqlite3.Row, songs: sqlite3.Cursor | None = None) -> Tour:
+def _songs_by_tour(conn: sqlite3.Connection) -> dict[int, list[sqlite3.Row]]:
+    songs = defaultdict(list)
+    for song in conn.execute("SELECT * FROM tour_songs ORDER BY tour_id, number"):
+        songs[song["tour_id"]].append(song)
+    return songs
+
+
+def _tour(row: sqlite3.Row, songs: Iterable[sqlite3.Row]) -> Tour:
     return Tour(
         label=row["label"],
         shows=row["shows"],
@@ -314,6 +365,6 @@ def _tour(row: sqlite3.Row, songs: sqlite3.Cursor | None = None) -> Tour:
                 encore_share=song["encore_share"],
                 typical=bool(song["typical"]),
             )
-            for song in songs or ()
+            for song in songs
         ),
     )

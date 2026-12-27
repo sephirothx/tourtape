@@ -1,0 +1,14 @@
+{# How a tour is put into words, wherever it is shown. #}
+{% macro day(value) %}{{ value.day }} {{ value.strftime("%B %Y") }}{% endmacro %}
+{% macro dates(tour) %}
+{%- if tour.first_day == tour.last_day %}{{ day(tour.last_day) }}{% else %}{{ day(tour.first_day) }} to {{ day(tour.last_day) }}{% endif -%}
+{% endmacro %}
+{% macro count(number, thing) %}{{ number }} {{ thing }}{% if number != 1 %}s{% endif %}{% endmacro %}
+{% macro share(song, tour) %}
+{%- set percent = 100 * song.shows / tour.shows -%}
+{{ 100 if song.shows == tour.shows else [[percent|round|int, 1]|max, 99]|min }}%
+{%- endmacro %}
+{% macro share_bar(song, tour) %}
+<span class="share">{{ share(song, tour) }}</span>
+<svg class="bar" aria-hidden="true"><rect width="{{ share(song, tour) }}" height="100%"/></svg>
+{% endmacro %}

@@ -18,7 +18,7 @@ from starlette.responses import Response
 from starlette.routing import BaseRoute
 from starlette.templating import Jinja2Templates
 
-from tourtape import cookies
+from tourtape import cookies, look
 from tourtape.access import SESSION_TIME
 from tourtape.security import SESSION_COOKIE
 from tourtape.services import Services
@@ -48,7 +48,10 @@ def services(request: Request) -> Services:
 
 
 def _shared_context(request: Request) -> dict[str, Any]:
+    with services(request).database.read() as conn:
+        chosen = look.chosen(conn)
     return {
+        "look": chosen,
         "sidebar": request.app.state.sidebar,
         "media_server_name": services(request).media_server.name,
         "signed_in": request.state.session is not None,
@@ -62,6 +65,10 @@ _templates = Jinja2Templates(
 
 def render(request: Request, template: str, status_code: int = 200, **context: Any) -> Response:
     return _templates.TemplateResponse(request, template, context, status_code=status_code)
+
+
+def not_found(request: Request, message: str) -> Response:
+    return render(request, "not_found.html", 404, message=message)
 
 
 def keep_session(response: Response, key: str, *, https: bool) -> None:

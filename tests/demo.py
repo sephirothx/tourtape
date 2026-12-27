@@ -16,6 +16,8 @@ from tests.harness import Clock, Tourtape
 ARTISTS = ["Sample Band", "The Made-up Quartet With a Remarkably Long Name", "Paper Lanterns"]
 
 
+LONG_TOUR = "The Farewell Tour of All Farewell Tours, Presented by Llanfairpwllgwyngyllgogerychwyrn"
+
 SONGS = [
     "First Light",
     "The Long Way Around the Mountain Without a Map",
@@ -46,12 +48,13 @@ def add_shows(fake: setlistfm.FakeSetlistFm, touring, resting, unnamed) -> None:
             songs[3] = "A Rare One"
         fake.add_show(touring, day, songs, ["One More", "Goodnight"], tour="Sample World Tour")
         fake.add_show(unnamed, day, SONGS, tour=None)
-    fake.add_show(resting, date(today.year - 2, 5, 1).isoformat(), SONGS, tour="Farewell")
+    fake.add_show(resting, date(today.year - 2, 5, 1).isoformat(), SONGS, tour=LONG_TOUR)
 
 
 def main() -> None:
     plex_tv, server = DemoPlexTv(), plex.FakePlexServer()
     artists = [server.add_artist(name) for name in ARTISTS]
+    server.add_artist("Quiet Duo")
     server.add_artist("Unmatched Trio", mbid=None, picture=False)
     plex_tv.offer(server)
     with tempfile.TemporaryDirectory() as folder:

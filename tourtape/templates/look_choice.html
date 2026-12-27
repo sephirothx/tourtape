@@ -1,0 +1,9 @@
+{# A row of buttons for one choice about how pages look. Choosing leads to `back`. #}
+{% macro look_choice(name, label, options, chosen, back) %}
+<form class="segments" method="post" action="/settings/look" role="group" aria-label="{{ label }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% for value, text in options %}
+  <button id="look-{{ name }}-{{ value }}" name="{{ name }}" value="{{ value }}" aria-pressed="{{ 'true' if value == chosen else 'false' }}">{{ text }}</button>
+  {% endfor %}
+</form>
+{% endmacro %}

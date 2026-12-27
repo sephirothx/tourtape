@@ -13,8 +13,15 @@ def test_the_sidebar_offers_only_pages_that_exist(browser, plex_tv, plex):
     page = connect_plex(browser, plex_tv)
 
     links = page.all("nav a")
-    assert [link.get_text(strip=True) for link in links] == ["Artists", "Sign-in"]
+    assert [link.get_text(strip=True) for link in links] == [
+        "Artists",
+        "Tours",
+        "Sign-in",
+        "Theme",
+    ]
     assert [browser.open(link["href"]).path for link in links] == [
         "/artists",
+        "/tours",
         "/settings/sign-in",
+        "/settings/look",
     ]

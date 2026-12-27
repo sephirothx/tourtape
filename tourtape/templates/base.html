@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{ look.theme }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="{{ 'light dark' if look.theme == 'device' else look.theme }}">
   <meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false}'>
   <title>{% block title %}{% endblock %} · Tourtape</title>
   <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
@@ -11,9 +11,11 @@
   {% block styles %}{% endblock %}
   <script src="/static/sidebar.js"></script>
   <script src="/static/htmx-2.0.11.min.js" defer></script>
+  {% block scripts %}{% endblock %}
 </head>
 <body{% if not signed_in %} class="alone"{% endif %}>
   {% if signed_in %}
+  <a class="button skip" href="#main">Skip to the page</a>
   <nav class="sidebar" aria-label="Main">
     <div class="brand"><img src="/static/logo.svg" alt="" width="32" height="24"><span class="label">Tourtape</span></div>
     {% for entry in sidebar %}
@@ -30,7 +32,7 @@
     </button>
   </nav>
   {% endif %}
-  <main>
+  <main id="main" tabindex="-1">
     {% if not signed_in %}
     <div class="brand"><img src="/static/logo.svg" alt="" width="32" height="24"><span>Tourtape</span></div>
     {% endif %}
