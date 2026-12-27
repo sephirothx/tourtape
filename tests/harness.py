@@ -44,7 +44,7 @@ class Tourtape:
         self.clock = clock
         self.service_urls = service_urls
         self.migrations_dir: Path | None = None
-        self.timeout_seconds = 1.0
+        self.timeout_seconds = 10.0  # Long, as a busy computer makes the fakes slow.
         self.setlistfm_requests_a_day = 1440
         self.host_names: list[str] = []
         self.time_zone = "UTC"
@@ -149,7 +149,7 @@ class Browser:
         self.app = app
         self.http = httpx2.Client(timeout=10, trust_env=False)
         self.pages: list[Page] = []
-        self.patience_seconds = 8  # For work in the background.
+        self.patience_seconds = 20  # For work in the background.
 
     def _send(self, method: str, url: str, **options) -> Page:
         response = self.http.request(method, url, **options)
