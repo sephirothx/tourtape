@@ -69,6 +69,8 @@ def test_missing_songs_are_listed_with_the_most_played_first(follow, plex, setli
         ("Often", "Sample Band", "Long Tour", "75%"),
         ("Rare", "Sample Band", "Long Tour", "25%"),
     ]
+    # A narrow screen shows the artist and the tour under the song instead.
+    assert text(page.all(".missing-song .narrow-only")[0]) == "Other Band Short Tour"
     assert page.all("a[href='https://www.setlist.fm/']")
 
 

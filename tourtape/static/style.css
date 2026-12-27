@@ -207,7 +207,7 @@ tr:has(:checked), .opened { background: var(--card); }
 
 @media (max-width: 760px) {
   body { display: block; }
-  .sidebar { position: static; height: auto; flex-direction: row; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sidebar { position: static; height: auto; flex-direction: row; gap: 2px; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .sidebar .brand { padding: 4px 2px; }
   .sidebar a { gap: 6px; padding: 0 6px; } /* So that the number of missing songs is in sight. */
   .sidebar form { margin-top: 0; }
