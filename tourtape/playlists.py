@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from tourtape import solos
 from tourtape.database import Database
 from tourtape.library import Chosen, Library
-from tourtape.matching import match
+from tourtape.matching import Match, match
 from tourtape.media_server import (
     Connection,
     Link,
@@ -24,7 +24,6 @@ from tourtape.media_server import (
     MediaServerError,
     Playlist,
     SignInNeeded,
-    Track,
     Unreachable,
 )
 from tourtape.runtime import Clock
@@ -78,6 +77,14 @@ class _Job:
 
 
 @dataclass(frozen=True)
+class Recording:
+    """The recording of a song that was found in the library."""
+
+    album: str | None
+    by_original_artist: bool
+
+
+@dataclass(frozen=True)
 class Shown:
     """What the tour page shows about the tour playlist."""
 
@@ -85,6 +92,7 @@ class Shown:
     trouble: Trouble | None  # Why the last attempt failed.
     links: list[Link]  # Where to open the playlist. Empty if there is none.
     in_library: dict[SongId, bool]  # Without the songs that weren't looked for yet.
+    recordings: dict[SongId, Recording]  # Of the songs that are in the library.
 
 
 class Playlists:
@@ -141,13 +149,19 @@ class Playlists:
             waiting = _request(conn, mbid) is not None
             tour = _latest_tour(conn, mbid)
             if not tour:
-                return Shown(False, None, [], {})
-            in_library = _in_library(conn, tour["id"])
+                return Shown(False, None, [], {}, {})
+            rows = conn.execute("SELECT * FROM matches WHERE tour_id = ?", [tour["id"]]).fetchall()
+            in_library = {_song_id(row): row["track_id"] is not None for row in rows}
             kept = chosen and _remembered(conn, tour["id"], chosen.connection)
+        recordings = {
+            _song_id(row): Recording(row["album"], bool(row["by_original_artist"]))
+            for row in rows
+            if row["track_id"] is not None
+        }
         links = []
         if kept and kept["playlist_id"]:
             links = self._media_server.playlist_links(chosen.connection, _playlist(kept))
-        return Shown(waiting, trouble if waiting else None, links, in_library)
+        return Shown(waiting, trouble if waiting else None, links, in_library, recordings)
 
     def in_library(self) -> dict[str, dict[SongId, bool]]:
         """The same as `Shown.in_library`, for the latest tour of every artist."""
@@ -192,20 +206,26 @@ class Playlists:
                     "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
                 )
             ]
-        own_tracks = self._library.tracks(chosen, tour["artist_mbid"])
+        mbid = tour["artist_mbid"]
+        own_tracks = self._library.tracks(chosen, mbid)
         titles = {track.title for track in own_tracks}
         # A solo that left the library is no song any more, so it isn't missing either.
         songs = [song for song in songs if song.title in titles or not song.is_solo]
-        matches = match(songs, own_tracks)
+        matches = match(
+            songs,
+            own_tracks,
+            # Not a second time for artists who cover themselves.
+            lambda original: self._library.tracks(chosen, original) if original != mbid else [],
+        )
         with self._database.write() as conn:
             if not left_behind:
-                solos.look_up(conn, tour["artist_mbid"], titles)
+                solos.look_up(conn, mbid, titles)
             before = _in_library(conn, tour["id"])
             _save_matches(conn, tour["id"], matches)
         arrived = [song.title for song in songs if matches[song] and before.get(song) is False]
         gone = [song.title for song in songs if not matches[song] and before.get(song)]
         # Two songs can have the same match.
-        track_ids = list(dict.fromkeys(track.id for track in matches.values() if track))
+        track_ids = list(dict.fromkeys(found.track.id for found in matches.values() if found))
         created = changed = False
         # No playlist without songs, and an existing one is never emptied.
         if track_ids or left_behind:
@@ -426,13 +446,18 @@ def _in_library(conn: sqlite3.Connection, tour_id: int) -> dict[SongId, bool]:
 
 
 def _save_matches(
-    conn: sqlite3.Connection, tour_id: int, matches: dict[SongId, Track | None]
+    conn: sqlite3.Connection, tour_id: int, matches: dict[SongId, Match | None]
 ) -> None:
     conn.execute("DELETE FROM matches WHERE tour_id = ?", [tour_id])
     conn.executemany(
-        "INSERT INTO matches (tour_id, title, original_artist, original_artist_mbid, track_id)"
-        " VALUES (?, ?, ?, ?, ?)",
-        [(tour_id, *song, track and track.id) for song, track in matches.items()],
+        "INSERT INTO matches (tour_id, title, original_artist, original_artist_mbid,"
+        " track_id, album, by_original_artist) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+            (tour_id, *song, found.track.id, found.track.album, found.by_original_artist)
+            if found
+            else (tour_id, *song, None, None, False)
+            for song, found in matches.items()
+        ],
     )
 
 

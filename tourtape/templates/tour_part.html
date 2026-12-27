@@ -1,11 +1,11 @@
 {% from "look_choice.html" import look_choice %}
-{% from "tour_words.html" import dates, mark, share %}
+{% from "tour_words.html" import dates, mark, share, source %}
 {% macro song_list(part, songs) %}
 <ol class="{{ part }}">
   {% for song in songs %}
   {% set in_library = playlist.in_library.get(song.id) %}
   <li{% if in_library is false %} class="missing"{% endif %}>
-    <span class="song">{{ song.title }}</span>
+    <span class="title"><span class="song">{{ song.title }}</span>{% if song.id in playlist.recordings %} <span class="source">{{ source(song, playlist.recordings[song.id]) }}</span>{% endif %}</span>
     <span class="about">{{ mark(in_library) }}{% if in_library is false %} · {% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
   </li>
   {% endfor %}

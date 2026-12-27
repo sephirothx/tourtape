@@ -5,6 +5,7 @@ Tokens are left out of every repr, so that they can't end up in a log by acciden
 """
 
 from dataclasses import dataclass, field
+from enum import IntEnum
 from typing import Protocol
 
 
@@ -74,13 +75,24 @@ class LibraryArtist:
     picture: str | None
 
 
+class AlbumKind(IntEnum):
+    """What an album holds. The first ones are preferred for a tour playlist."""
+
+    STUDIO_ALBUM = 0  # Also if the media server doesn't know.
+    EP_OR_SINGLE = 1
+    COMPILATION = 2
+    LIVE = 3
+    OTHER = 4  # Demos, remixes and the like.
+
+
 @dataclass(frozen=True)
 class Track:
     id: str
     title: str
     album_id: str | None
     album: str | None
-    year: int | None  # Of the album.
+    album_kind: AlbumKind
+    released: str | None  # When the album came out: "1997-05-21", or "1997" if only that is known.
 
 
 @dataclass(frozen=True)

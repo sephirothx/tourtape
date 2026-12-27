@@ -26,10 +26,15 @@
 .sheet ol { margin: 0; padding: 0; list-style: none; }
 .sheet .main { margin-top: 18px; }
 .sheet li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.sheet .song { min-width: 0; font-size: clamp(18px, 2.4vw, 24px); line-height: 1.45; }
+.sheet .title { min-width: 0; }
+.sheet .song { font-size: clamp(18px, 2.4vw, 24px); line-height: 1.45; }
 .sheet .about { flex: none; max-width: 45%; color: #5b5560; font-size: 14px; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.sheet .source { display: block; margin-bottom: 4px; color: #5b5560; font-size: 14px; overflow-wrap: anywhere; }
 .sheet li.missing .song { color: #5b5560; text-decoration: line-through; text-decoration-thickness: 1px; }
 .sheet .mark.missing { color: #a3283d; font-weight: 600; }
+
+.album + .recorded-by { display: block; }
+.song-table .source { width: 36%; }
 
 .tour-playlist { display: grid; gap: 10px; }
 .tour-playlist .actions { display: flex; flex-wrap: wrap; gap: 10px; }

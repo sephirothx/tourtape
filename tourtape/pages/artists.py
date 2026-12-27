@@ -1,6 +1,5 @@
 """The library artists, and their pictures."""
 
-import unicodedata
 from hashlib import sha256
 from typing import Any
 from urllib.parse import urlencode
@@ -12,6 +11,7 @@ from starlette.routing import Route
 
 from tourtape import look
 from tourtape.pages import SidebarEntry, render, services
+from tourtape.spelling import without_accents, without_capitals
 
 SHOW = {"all": "All", "tracked": "Tracked", "untracked": "Not tracked"}
 
@@ -85,8 +85,7 @@ def list_context(request: Request, asked: ImmutableMultiDict | None = None) -> d
 
 def _simple(text: str) -> str:
     """Without capitals and accents, so that "bjork" finds Björk."""
-    letters = unicodedata.normalize("NFKD", text.casefold())
-    return " ".join("".join(c for c in letters if not unicodedata.combining(c)).split())
+    return " ".join(without_accents(without_capitals(text)).split())
 
 
 def picture(request: Request) -> Response:

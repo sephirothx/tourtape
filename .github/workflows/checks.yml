@@ -28,4 +28,4 @@ jobs:
       - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
       - run: ruff check
       - run: ruff format --check
-      - run: pytest
+      - run: pytest --basetemp=/dev/shm/tests # In memory, as each test has its own database.

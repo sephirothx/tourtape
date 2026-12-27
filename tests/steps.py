@@ -18,9 +18,11 @@ def start_sign_in(
     return {name: values[0] for name, values in parse_qs(fragment.lstrip("?")).items()}
 
 
-def sign_in_to_plex(browser: Browser, plex_tv: FakePlexTv) -> Page:
+def sign_in_to_plex(
+    browser: Browser, plex_tv: FakePlexTv, token: str = "made-up-account-token"
+) -> Page:
     opened_with = start_sign_in(browser)
-    plex_tv.approve(opened_with["code"])
+    plex_tv.approve(opened_with["code"], token)
     return browser.open(opened_with["forwardUrl"])
 
 
@@ -45,10 +47,14 @@ def choose_method(browser: Browser, method: str, password: str = "") -> Page:
 
 
 def connect_plex(
-    browser: Browser, plex_tv: FakePlexTv, library: str = "1", address: str = ""
+    browser: Browser,
+    plex_tv: FakePlexTv,
+    library: str = "1",
+    address: str = "",
+    token: str = "made-up-account-token",
 ) -> Page:
     """Goes through the whole connection, and waits until the library artists were read."""
-    servers = sign_in_to_plex(browser, plex_tv)
+    servers = sign_in_to_plex(browser, plex_tv, token)
     server = plex_tv.servers[0]["clientIdentifier"]
     libraries = browser.submit(servers, "Connect", server=server, address=address)
     browser.submit(libraries, "Use this library", library=library)
@@ -159,3 +165,13 @@ def is_checking(page: Page) -> bool:
 def activity(page: Page) -> list[str]:
     """What Activity says about each check, newest first."""
     return [" ".join(check.get_text(" ").split()) for check in page.all(".check")]
+
+
+def albums(page: Page) -> dict[str, str | None]:
+    """The album that the tour page shows for each song."""
+    return {
+        row.select_one(".song").get_text(strip=True): (
+            album.get_text(strip=True) if (album := row.select_one(".album")) else None
+        )
+        for row in page.all(".sheet li, .song-table tbody tr")
+    }

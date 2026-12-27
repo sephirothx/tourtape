@@ -98,13 +98,11 @@ def test_the_year_is_that_of_the_first_show(build, plex, setlistfm, band):
 
 
 @pytest.mark.parametrize("filter_works", [True, False])
-def test_only_the_artists_own_tracks_with_the_exact_title_match(
-    build, plex, setlistfm, band, filter_works
-):
+def test_only_the_artists_own_tracks_match(build, plex, setlistfm, band, filter_works):
     plex.ignores_artist_filter = not filter_works
     other = plex.add_artist("Other Band")
     plex.add_track(other, "One")
-    plex.add_track(band, "Two (Live)")
+    plex.add_track(band, "Two Two")
     plex.add_track(band, "Three")
     setlistfm.add_show(band, "2026-06-01", ["One", "Two", "Three"])
 
@@ -259,13 +257,24 @@ def test_a_rebuild_does_not_ask_setlistfm(browser, built, plex, setlistfm, band)
 
 
 def test_an_existing_playlist_is_never_emptied(browser, built, plex, band):
-    plex.sections["1"].tracks.clear()
+    items = list(built.items)
+    for number, (_, song) in enumerate(items):
+        song.title = f"Renamed {number}"
 
     page = rebuild(browser, band)
 
-    assert built.songs == ["One", "Two"]
+    assert built.items == items
     assert set(marks(page).values()) == {"Missing"}
     assert "stays as it was" in page.text
+
+
+def test_a_song_that_left_the_library_is_missing_again(browser, built, plex, band):
+    plex.remove_track(built.items[0][1])
+
+    page = rebuild(browser, band)
+
+    assert built.songs == ["Two"]
+    assert marks(page)["One"] == "Missing"
 
 
 def test_rebuild_now_returns_at_once_and_two_never_overlap(browser, built, plex, band):
@@ -398,6 +407,19 @@ def test_another_server_gets_its_own_playlist(browser, plex_tv, add_plex_server,
     built_page(browser, band)
     assert plex.playlists == [built]
     assert built.songs == ["One", "Two"]
+
+
+def test_another_account_gets_its_own_playlist(browser, plex_tv, built, plex, band):
+    plex_tv.accounts["a-guests-token"] = {"id": 1000002, "title": "Sample Guest"}
+    plex.add_track(band, "Three")
+
+    connect_plex(browser, plex_tv, token="a-guests-token")
+    built_page(browser, band)
+
+    assert [(p.owner, p.songs) for p in plex.playlists] == [
+        (1000001, ["One", "Two"]),
+        (1000002, ["One", "Two", "Three"]),
+    ]
 
 
 def test_another_library_changes_the_same_playlist(browser, plex_tv, built, plex, band):

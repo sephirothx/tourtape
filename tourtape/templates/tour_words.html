@@ -21,3 +21,8 @@
 {%- set there = value.astimezone(zone) -%}
 <time datetime="{{ there.isoformat(timespec='seconds') }}">{{ day(there) }}, {{ there.strftime("%H:%M:%S" if seconds else "%H:%M") }}</time>
 {%- endmacro %}
+{# Which recording of a song is in the library. Nothing if there is none. #}
+{% macro source(song, recording) %}
+{%- if recording and recording.album %}<span class="album">{{ recording.album }}</span>{% endif %}
+{%- if recording and recording.by_original_artist %} <span class="recorded-by">Recording by {{ song.original_artist or "the original artist" }}</span>{% endif -%}
+{% endmacro %}

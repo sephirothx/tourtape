@@ -13,6 +13,7 @@ import httpx2
 from tourtape import __version__
 from tourtape.media_server import (
     Account,
+    AlbumKind,
     Connection,
     LibraryArtist,
     Link,
@@ -36,6 +37,17 @@ PAGE_SIZE = 200
 DETAILS_AT_ONCE = 50
 TRACKS_AT_ONCE = 100  # The IDs go into the address, which must not get too long.
 MBID = re.compile(r"mbid://([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})", re.IGNORECASE)
+# Of the formats and subformats of an album. The others count as a studio album.
+ALBUM_KINDS = {
+    "ep": AlbumKind.EP_OR_SINGLE,
+    "single": AlbumKind.EP_OR_SINGLE,
+    "compilation": AlbumKind.COMPILATION,
+    "live": AlbumKind.LIVE,
+    "broadcast": AlbumKind.LIVE,
+    "demo": AlbumKind.OTHER,
+    "remix": AlbumKind.OTHER,
+    "dj-mix": AlbumKind.OTHER,
+}
 PICTURE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
 
 
@@ -215,11 +227,7 @@ class Plex:
         )
         # Not every listing includes the IDs, so ask again before an artist counts as without one.
         without = [str(row["ratingKey"]) for row in rows if not _mbid(row)]
-        details = {}
-        for start in range(0, len(without), DETAILS_AT_ONCE):
-            ids = ",".join(without[start : start + DETAILS_AT_ONCE])
-            answer = self._ask_server(connection, f"/library/metadata/{ids}")
-            details |= {str(row["ratingKey"]): row for row in answer.get("Metadata", [])}
+        details = self._details(connection, without)
         return [
             LibraryArtist(
                 media_id=str(row["ratingKey"]),
@@ -237,18 +245,27 @@ class Plex:
             f"/library/sections/{quote(library_id, safe='')}/all",
             {"type": "10", "artist.id": artist_id},
         )
-        return [
-            Track(
-                id=str(row["ratingKey"]),
-                title=row["title"],
-                album_id=str(row["parentRatingKey"]) if "parentRatingKey" in row else None,
-                album=row.get("parentTitle"),
-                year=int(row["parentYear"]) if row.get("parentYear") else None,
-            )
+        rows = [
+            row
             for row in rows
             # In case a server ignores the filter: a wrong song is worse than a missing one.
             if row.get("title") and str(row.get("grandparentRatingKey", artist_id)) == artist_id
         ]
+        # Only the details of an album tell its type and its full date.
+        album_ids = dict.fromkeys(
+            str(row["parentRatingKey"]) for row in rows if "parentRatingKey" in row
+        )
+        albums = self._details(connection, list(album_ids))
+        return [_track(row, albums.get(str(row.get("parentRatingKey")), {})) for row in rows]
+
+    def _details(self, connection: Connection, ids: list[str]) -> dict[str, dict]:
+        """What listings leave out, by ID. Many are asked for at once, to save requests."""
+        details = {}
+        for start in range(0, len(ids), DETAILS_AT_ONCE):
+            some = ",".join(ids[start : start + DETAILS_AT_ONCE])
+            answer = self._ask_server(connection, f"/library/metadata/{some}")
+            details |= {str(row["ratingKey"]): row for row in answer.get("Metadata", [])}
+        return details
 
     def picture(self, connection: Connection, picture: str) -> Picture | None:
         where = f"the Plex server {connection.server_name}"
@@ -465,6 +482,21 @@ def _path(playlist: Playlist) -> str:
 
 def _playlist(row: dict) -> Playlist:
     return Playlist(id=str(row["ratingKey"]), guid=row.get("guid"))
+
+
+def _track(row: dict, album: dict) -> Track:
+    year = int(row["parentYear"]) if row.get("parentYear") else None
+    tags = [tag["tag"].lower() for name in ("Format", "Subformat") for tag in album.get(name, [])]
+    kinds = [ALBUM_KINDS.get(tag, AlbumKind.STUDIO_ALBUM) for tag in tags]
+    return Track(
+        id=str(row["ratingKey"]),
+        title=row["title"],
+        album_id=str(row["parentRatingKey"]) if "parentRatingKey" in row else None,
+        album=row.get("parentTitle"),
+        # A live compilation counts as live.
+        album_kind=max(kinds, default=AlbumKind.STUDIO_ALBUM),
+        released=album.get("originallyAvailableAt") or (str(year) if year else None),
+    )
 
 
 def _longest_in_order(items: list[str], wanted: list[str]) -> set[str]:
