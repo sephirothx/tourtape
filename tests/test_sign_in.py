@@ -335,7 +335,7 @@ def test_the_token_of_a_sign_in_is_not_kept(browser, other_browser, tourtape, pl
     sign_in_with_plex(other_browser, plex_tv, "a-second-token")
 
     assert other_browser.open("/artists").path == "/artists"
-    assert b"a-second-token" not in stored(tourtape)
+    assert b"a-second-token" not in tourtape.stored()
     assert "a-second-token" not in tourtape.log
 
 
@@ -343,15 +343,11 @@ def test_passwords_and_session_keys_are_not_stored_readably(browser, tourtape, p
     connect_plex(browser, plex_tv)
     choose_method(browser, "password", PASSWORD)
 
-    data = stored(tourtape)
+    data = tourtape.stored()
     assert b"$argon2id$" in data
     for secret in (PASSWORD, *browser.http.cookies.values()):
         assert secret.encode() not in data
         assert secret not in tourtape.log
-
-
-def stored(tourtape) -> bytes:
-    return b"".join(file.read_bytes() for file in tourtape.data_dir.glob("tourtape.db*"))
 
 
 # Changing the method
@@ -640,7 +636,7 @@ def test_a_reset_on_the_server_lets_a_locked_out_user_in(
     assert artist_names(owner.open("/artists")) == ["Sample Band"]
     assert sign_in_with_password(stranger, "another password").path == "/artists"
     assert code not in tourtape.log
-    assert code.replace("-", "").encode() not in stored(tourtape)
+    assert code.replace("-", "").encode() not in tourtape.stored()
 
 
 def test_an_unused_reset_code_ends_when_a_method_is_chosen(
