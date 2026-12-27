@@ -110,3 +110,18 @@ def state(page: Page) -> str:
 def played(page: Page, part: str) -> list[str]:
     """The songs in a part of the setlist sheet: "main", "encore" or "other"."""
     return [title.get_text(strip=True) for title in page.all(f".sheet .{part} .song")]
+
+
+def built_page(browser: Browser, artist) -> Page:
+    """The page of a tracked artist, once Tourtape has also dealt with the tour playlist."""
+    tour_page(browser, artist)
+    return let_time_pass(browser, f"/artists/{artist.mbid}", lambda page: not is_building(page))
+
+
+def is_building(page: Page) -> bool:
+    return "every 2s" in page.one("#tour")["hx-trigger"]
+
+
+def rebuild(browser: Browser, artist) -> Page:
+    browser.submit(browser.open(f"/artists/{artist.mbid}"), "Rebuild now")
+    return built_page(browser, artist)

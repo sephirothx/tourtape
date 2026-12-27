@@ -199,9 +199,11 @@ def choose_library(request: Request, form: FormData) -> Response:
                 # From now on another account is accepted, so sessions of the old one end.
                 access.end_other_sessions(conn, request.state.session)
             settings.remove(conn, DRAFT)
+            services(request).playlists.ask(conn)  # What matches may be different there.
     except Refused:
         return RedirectResponse(START, 303)
     services(request).library.read_in_background()
+    services(request).playlists.go_on()
     return RedirectResponse("/artists" if access.ways_in().method else METHOD, 303)
 
 

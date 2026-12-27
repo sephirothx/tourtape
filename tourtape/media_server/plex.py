@@ -1,8 +1,9 @@
 """Plex, as a media server."""
 
+import contextlib
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 from typing import Any
@@ -15,13 +16,16 @@ from tourtape.media_server import (
     Account,
     Connection,
     LibraryArtist,
+    Link,
     MediaServerError,
     MusicLibrary,
     Picture,
+    Playlist,
     Server,
     SignIn,
     SignInExpired,
     SignInNeeded,
+    Track,
     Unreachable,
 )
 from tourtape.runtime import Runtime
@@ -30,6 +34,7 @@ log = logging.getLogger(__name__)
 
 PAGE_SIZE = 200
 DETAILS_AT_ONCE = 50
+TRACKS_AT_ONCE = 100  # The IDs go into the address, which must not get too long.
 MBID = re.compile(r"mbid://([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})", re.IGNORECASE)
 PICTURE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
 
@@ -229,6 +234,25 @@ class Plex:
             for row in rows
         ]
 
+    @_explains_nonsense
+    def tracks(self, connection: Connection, library_id: str, artist_id: str) -> list[Track]:
+        rows = self._ask_for_all(
+            connection,
+            f"/library/sections/{quote(library_id, safe='')}/all",
+            {"type": "10", "artist.id": artist_id},
+        )
+        return [
+            Track(
+                id=str(row["ratingKey"]),
+                title=row["title"],
+                album_id=str(row["parentRatingKey"]) if "parentRatingKey" in row else None,
+                album=row.get("parentTitle"),
+                year=int(row["parentYear"]) if row.get("parentYear") else None,
+            )
+            for row in rows
+            if row.get("title")
+        ]
+
     def picture(self, connection: Connection, picture: str) -> Picture | None:
         where = f"the Plex server {connection.server_name}"
         self._check_address(connection.address, connection.server_id, connection.server_name)
@@ -245,7 +269,112 @@ class Plex:
             return None
         return Picture(response.content, content_type)
 
-    def _ask_for_all(self, connection: Connection, path: str, params: dict[str, str]) -> list[dict]:
+    # Playlists
+
+    @_explains_nonsense
+    def create_playlist(self, connection: Connection, name: str, track_ids: list[str]) -> Playlist:
+        response = self._request(
+            connection,
+            "POST",
+            "/playlists",
+            {
+                "type": "audio",
+                "title": name,
+                "smart": "0",
+                "uri": _tracks_uri(connection, track_ids[:TRACKS_AT_ONCE]),
+            },
+        )
+        return _playlist(_container(response, _where(connection))["Metadata"][0])
+
+    @_explains_nonsense
+    def find_playlist(self, connection: Connection, name: str) -> Playlist | None:
+        rows = self._ask_for_all(connection, "/playlists", {"playlistType": "audio"})
+        return next((_playlist(row) for row in rows if row.get("title") == name), None)
+
+    @_explains_nonsense
+    def has_playlist(self, connection: Connection, playlist: Playlist) -> bool:
+        response = self._request(connection, "GET", _path(playlist))
+        if response.status_code == 404:
+            return False
+        found = _playlist(_container(response, _where(connection))["Metadata"][0])
+        # After a repair of its database, Plex could give the ID to another playlist.
+        return found.guid == playlist.guid or not (found.guid and playlist.guid)
+
+    def rename_playlist(self, connection: Connection, playlist: Playlist, name: str) -> None:
+        self._change(connection, "PUT", _path(playlist), {"title": name})
+
+    @_explains_nonsense
+    def fill_playlist(
+        self, connection: Connection, playlist: Playlist, track_ids: list[str]
+    ) -> None:
+        # Plex can't replace everything in one step. So the new tracks are added at the end, and
+        # the old ones are removed only when all the new ones are there.
+        before = self._items(connection, playlist)
+        tracks_before = list(before.values())
+        if tracks_before == track_ids:
+            return
+        only_the_end_is_missing = tracks_before == track_ids[: len(before)]
+        try:
+            add = track_ids[len(before) :] if only_the_end_is_missing else track_ids
+            for start in range(0, len(add), TRACKS_AT_ONCE):
+                uri = _tracks_uri(connection, add[start : start + TRACKS_AT_ONCE])
+                self._change(connection, "PUT", f"{_path(playlist)}/items", {"uri": uri})
+            after = self._items(connection, playlist)
+            # If a track is in there twice, the later one is used.
+            item_of = {track: item for item, track in after.items()}
+            if not item_of.keys() >= set(track_ids):
+                raise MediaServerError("Plex didn't accept every song for the playlist.")
+        except MediaServerError:
+            with contextlib.suppress(MediaServerError):
+                added = self._items(connection, playlist).keys() - before.keys()
+                self._remove(connection, playlist, added)
+            raise
+        wanted = [item_of[track] for track in track_ids]
+        self._remove(connection, playlist, after.keys() - set(wanted))
+        if [item for item in after if item in wanted] != wanted:
+            # It isn't documented that Plex always adds at the end, and in the order of the IDs.
+            for item, previous in zip(wanted, [None, *wanted], strict=False):
+                self._change(
+                    connection,
+                    "PUT",
+                    f"{_path(playlist)}/items/{item}/move",
+                    {"after": previous} if previous else {},
+                )
+
+    def _items(self, connection: Connection, playlist: Playlist) -> dict[str, str]:
+        """The ID of each entry in the playlist and of its track, in order."""
+        rows = self._ask_for_all(connection, f"{_path(playlist)}/items", {}, id_of="playlistItemID")
+        return {str(row["playlistItemID"]): str(row["ratingKey"]) for row in rows}
+
+    def _remove(self, connection: Connection, playlist: Playlist, items: Iterable[str]) -> None:
+        for item in items:
+            self._change(connection, "DELETE", f"{_path(playlist)}/items/{item}")
+
+    def playlist_links(self, connection: Connection, playlist: Playlist) -> list[Link]:
+        # No link that opens a playlist in Plexamp is documented. This one is what Plexamp's own
+        # NFC tags hold: on a phone with the app it should start playing. See ticket #4.
+        uri = f"{_server_uri(connection)}/playlists/{playlist.id}"
+        return [
+            Link(
+                "Open in Plexamp",
+                f"https://listen.plex.tv/player/playback/playMedia?uri={quote(uri, safe='')}",
+            ),
+            Link(
+                "Open in Plex",
+                f"{self._plex_app}/desktop/#!/server/{quote(connection.server_id, safe='')}"
+                f"/playlist?key={quote(_path(playlist), safe='')}",
+            ),
+        ]
+
+    # Requests
+
+    def _ask_for_all(
+        self,
+        connection: Connection,
+        path: str,
+        params: dict[str, str],
+        id_of: str = "ratingKey",
+    ) -> list[dict]:
         """All rows of a listing, which the server hands out in parts."""
         rows: list[dict] = []
         while True:
@@ -259,11 +388,9 @@ class Plex:
             total = int(answer.get("totalSize", len(rows)))
             if len(rows) >= total:
                 # A row comes twice if the library changes between two parts.
-                return list({str(row["ratingKey"]): row for row in rows}.values())
+                return list({str(row[id_of]): row for row in rows}.values())
             if not part:
                 raise Unreachable(f"The Plex server {connection.server_name} sent only a part.")
-
-    # Requests
 
     def _ask_server(
         self,
@@ -272,18 +399,35 @@ class Plex:
         params: dict[str, str] | None = None,
         headers: dict[str, str] | None = None,
     ) -> dict:
+        response = self._request(connection, "GET", path, params, headers)
+        return _container(response, _where(connection))
+
+    def _change(
+        self,
+        connection: Connection,
+        method: str,
+        path: str,
+        params: dict[str, str] | None = None,
+    ) -> None:
+        """Changes something on the server. The answers differ, so only the status counts."""
+        response = self._request(connection, method, path, params)
+        _check_status(response, _where(connection))
+
+    def _request(
+        self,
+        connection: Connection,
+        method: str,
+        path: str,
+        params: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx2.Response:
         """Asks the server, after making sure that it is the one at the address."""
         self._check_address(connection.address, connection.server_id, connection.server_name)
-        where = f"the Plex server {connection.server_name}"
-        response = self._send(
-            "GET",
-            connection.address + path,
-            where,
-            params=params,
-            headers=headers,
-            token=connection.token,
-        )
-        return _container(response, where)
+        url = connection.address + path
+        if params:
+            # Plex reads neither a plus as a space nor every character that other servers allow.
+            url += "?" + urlencode(params, quote_via=quote, safe="")
+        return self._send(method, url, _where(connection), headers=headers, token=connection.token)
 
     def _ask_plex_tv(self, method: str, url: str, expect: type = dict, **options: Any) -> Any:
         return _json(self._send(method, url, "plex.tv", **options), "plex.tv", expect)
@@ -311,13 +455,37 @@ class Plex:
             raise Unreachable(f"Tourtape can't reach {where}.") from error
 
 
-def _json(response: httpx2.Response, where: str, expect: type = dict) -> Any:
+def _where(connection: Connection) -> str:
+    return f"the Plex server {connection.server_name}"
+
+
+def _server_uri(connection: Connection) -> str:
+    return f"server://{connection.server_id}/com.plexapp.plugins.library"
+
+
+def _tracks_uri(connection: Connection, track_ids: list[str]) -> str:
+    return f"{_server_uri(connection)}/library/metadata/{','.join(track_ids)}"
+
+
+def _path(playlist: Playlist) -> str:
+    return f"/playlists/{quote(playlist.id, safe='')}"
+
+
+def _playlist(row: dict) -> Playlist:
+    return Playlist(id=str(row["ratingKey"]), guid=row.get("guid"))
+
+
+def _check_status(response: httpx2.Response, where: str) -> None:
     if response.status_code == 401:
         raise SignInNeeded("Plex no longer accepts the sign-in. Please sign in to Plex again.")
     if not response.is_success:
         raise Unreachable(
             f"Tourtape can't reach {where}. It answered with error {response.status_code}."
         )
+
+
+def _json(response: httpx2.Response, where: str, expect: type = dict) -> Any:
+    _check_status(response, where)
     try:
         answer = response.json()
     except ValueError:

@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 
 from tourtape.database import Database
+from tourtape.playlists import Playlists
 from tourtape.runtime import Clock
 from tourtape.setlistfm import (
     KeyMissing,
@@ -67,8 +68,11 @@ class Trouble:
 
 
 class Tracking:
-    def __init__(self, database: Database, setlistfm: SetlistFm, clock: Clock):
+    def __init__(
+        self, database: Database, setlistfm: SetlistFm, playlists: Playlists, clock: Clock
+    ):
         self._database = database
+        self._playlists = playlists
         self._setlistfm = setlistfm
         self._clock = clock
         self._wake = threading.Event()  # Set when there may be something new to read.
@@ -245,6 +249,8 @@ class Tracking:
             conn.execute("UPDATE tours SET latest = 0 WHERE artist_mbid = ?", [mbid])
             if tour:
                 _save_tour(conn, mbid, tour)
+                self._playlists.ask(conn, mbid)
+        self._playlists.go_on(mbid)
 
     def _remember_trouble(self, mbid: str, error: Exception, message: str, key: str | None) -> None:
         now = self._clock.now()

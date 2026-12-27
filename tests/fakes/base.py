@@ -14,6 +14,7 @@ class Request:
     query: dict[str, str]
     headers: dict[str, str]  # Names in lower case.
     body: str
+    raw_query: str = ""  # As it was sent, before decoding.
 
 
 @dataclass
@@ -26,6 +27,10 @@ class Response:
     @classmethod
     def json(cls, data, status: int = 200) -> Response:
         return cls(status, json.dumps(data).encode())
+
+
+# The request was carried out, but the connection broke before the answer.
+NO_ANSWER = Response(0)
 
 
 class FakeService:
@@ -66,6 +71,7 @@ class FakeService:
                     {name: values[-1] for name, values in parse_qs(url.query).items()},
                     {name.lower(): value for name, value in self.headers.items()},
                     self.rfile.read(int(self.headers.get("Content-Length", 0))).decode(),
+                    url.query,
                 )
                 fake.requests.append(request)
                 fake.gate.wait(20)
@@ -75,6 +81,9 @@ class FakeService:
                     self.close_connection = True
                     return
                 response = fake.handle(request)
+                if response is NO_ANSWER:
+                    self.close_connection = True
+                    return
                 self.send_response(response.status)
                 self.send_header("Content-Type", response.content_type)
                 self.send_header("Content-Length", str(len(response.body)))

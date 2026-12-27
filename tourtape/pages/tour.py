@@ -58,6 +58,7 @@ def _tour(request: Request) -> dict[str, Any] | None:
         "in_library": artist is not None,
         "status": status,
         "trouble": trouble if status.waiting else None,
+        "playlist": services(request).playlists.show(mbid),
         "key_missing": services(request).setlistfm.key() is None,
     }
     return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
