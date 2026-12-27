@@ -426,7 +426,7 @@ class FakePlexTv(FakeService):
                 "connections": [
                     {
                         "protocol": "http",
-                        "address": "127.0.0.1",
+                        "address": server.host,
                         "port": int(address.rpartition(":")[2]),
                         "uri": "http://127.0.0.1:1" if names_blocked else address,
                         "local": True,

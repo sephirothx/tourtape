@@ -12,7 +12,7 @@ Setlist data comes from [setlist.fm](https://www.setlist.fm/).
 
 ## Run it
 
-You need Python 3.14. Once:
+On Unraid, follow the [guide](docs/unraid.md): install, update, backup, and what to do when you are locked out. Without a container you need Python 3.14. Once:
 
 ```sh
 python3.14 -m venv .venv
@@ -127,7 +127,7 @@ Over plain http, others on the same network could read your password and session
 .venv/bin/ruff check && .venv/bin/ruff format --check
 ```
 
-Pull requests, `main` and `feature/first-version` run the same checks, with the tests dealt out over three jobs. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
+Pull requests, `main` and `feature/first-version` run the same checks, with the tests dealt out over three jobs, and the [image](#the-image) in another. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
 
 To look at pages without real services, run `.venv/bin/python -m tests.demo`. It starts the app against the fakes.
 
@@ -162,3 +162,18 @@ done
 ```
 
 htmx 2.0.11 is included in `tourtape/static/` under its Zero-Clause BSD licence.
+
+## The image
+
+`.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, and add their licences to `licences/`. For a new script in `static/`, put its licence next to it, like that of htmx. The texts in `licences/` are copies, so compare them when the package that contains the library is updated. For Python itself, a new minor version fails the build until someone looked at it, and the checks compare the notices of each patch release.
+
+Every pull request builds the image, and tests it in containers made as `unraid/tourtape.xml` says. A push to `main` also publishes the tested image as `ghcr.io/sephirothx/tourtape:latest` and `:sha-<commit>`. Security fixes of Python and Debian arrive with the next build.
+
+The tests of the image need Linux with Docker, and OpenSSL 3:
+
+```sh
+docker build -t tourtape .
+.venv/bin/pytest tests/image --image tourtape
+```
+
+They stand in for the internet (`tests/image/internet.py`), so the image needs no option for the fakes. An image must never get one.
