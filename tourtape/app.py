@@ -9,6 +9,7 @@ from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
 from tourtape import pages, settings
+from tourtape.access import Access
 from tourtape.database import Database
 from tourtape.library import Library
 from tourtape.media_server.plex import Plex
@@ -21,10 +22,11 @@ def create_app(runtime: Runtime) -> Starlette:
     database = Database(runtime.data_dir / "tourtape.db", runtime.migrations_dir)
     media_server = Plex(runtime, _installation_id(database))
     routes, sidebar = pages.discover()
+    access = Access(database, runtime.clock)
     static = StaticFiles(directory=Path(__file__).parent / "static")
     app = Starlette(
         routes=[*routes, Mount("/static", static, name="static")],
-        middleware=[Middleware(Protection)],
+        middleware=[Middleware(Protection, access=access, host_names=runtime.host_names)],
     )
     app.state.sidebar = sidebar
     app.state.services = Services(
@@ -32,6 +34,7 @@ def create_app(runtime: Runtime) -> Starlette:
         database=database,
         media_server=media_server,
         library=Library(database, media_server, runtime.clock, runtime.data_dir / "pictures"),
+        access=access,
     )
     return app
 

@@ -6,6 +6,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const button = document.querySelector(".sidebar .collapse");
+    if (!button) return; // Signed out, so there is no sidebar.
     const show = () => {
       const collapsed = root.classList.contains("collapsed");
       button.setAttribute("aria-pressed", collapsed);

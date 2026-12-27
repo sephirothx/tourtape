@@ -43,6 +43,7 @@ def main() -> None:
         clock=FileClock(options["clock"]),
         timeout_seconds=options["timeout_seconds"],
         service_urls=options["service_urls"],
+        host_names=options["host_names"],
     )
     if options["migrations_dir"]:
         runtime.migrations_dir = Path(options["migrations_dir"])

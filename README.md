@@ -2,7 +2,7 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version is being built. So far you can connect Plex and see your library artists.
+**Status:** the first version is being built. So far you can connect Plex, choose how to sign in, and see your library artists.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
@@ -30,10 +30,47 @@ Then start it, and open the address that it prints:
 | `--data` | `TOURTAPE_DATA` | `data`, in the current folder |
 | `--host` | `TOURTAPE_HOST` | `127.0.0.1`, so only this computer |
 | `--port` | `TOURTAPE_PORT` | `8788` |
+| `--hostnames` | `TOURTAPE_HOSTNAMES` | none; see [Names and https](#names-and-https) |
 
-**Tourtape has no sign-in yet, so keep it on this computer.** Anyone who can open its pages can see your artists, change the connection, and get hold of your Plex token by pointing Tourtape at a server of their own.
+Tourtape is meant for a home network and Tailscale, not for the public internet.
 
 All data is in the one data folder: `tourtape.db` (settings, artists and the Plex token, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
+
+## Sign in
+
+**Finish setup right after the first start.** Until you have chosen your music library, anyone who can open Tourtape can set it up for themselves. After that, every page needs you to sign in.
+
+You choose between a Tourtape password, your Plex account, or either one. Only the Plex account that connected Tourtape is accepted, not those of people you share Plex with. Until you choose, that account is the way in.
+
+- **Change it** under Sign-in in the sidebar. Saving a new method or password signs out every other browser.
+- **Connecting Tourtape to another Plex account** makes that account the accepted one, and signs out every other browser.
+- **When Plex is down** you can't sign in with Plex, but browsers that are signed in stay so. A password works anyway.
+- A sign-in lasts 90 days. After five wrong passwords, a device has to wait before each new attempt, up to 15 minutes.
+- Approve a Plex sign-in for Tourtape only if you started it yourself. It lets in the browser that asked.
+
+### Locked out
+
+Run this on the computer that runs Tourtape, with the same `--data` or `TOURTAPE_DATA`, and as the same user. Tourtape can keep running:
+
+```sh
+.venv/bin/python -m tourtape reset-sign-in
+```
+
+1. It signs out every browser, removes the method and the password, and prints a code. Your artists, the connection and everything else stay.
+2. Open Tourtape and sign in with the code. It works once and doesn't need Plex.
+3. Choose how to sign in from now on.
+
+If you lose the code, run the command again.
+
+### Names and https
+
+Tourtape answers to IP addresses, names without a dot such as `tower`, and names that end in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localdomain`, `.localhost` or `.ts.net`. List any other name in `TOURTAPE_HOSTNAMES`, separated by commas, such as `tourtape.example.com`. This keeps websites from reaching Tourtape through your browser by pointing their own name at its address.
+
+Over plain http, others on the same network could read your password and session, so prefer https (such as `tailscale serve`) where you don't trust the network. Behind a reverse proxy:
+
+- It must pass on the `Host` header as the browser sent it, including the port if there is one. Otherwise every change is refused.
+- Cookies are marked `Secure` whenever the browser uses https. This needs no setting.
+- If the proxy runs on another computer or in another container, set `FORWARDED_ALLOW_IPS` to its address. Otherwise all devices share one count of wrong passwords. Never set it to `*`.
 
 ## Work on it
 
@@ -49,12 +86,12 @@ To look at pages without real services, run `.venv/bin/python -m tests.demo`. It
 
 To add something, add a file. Pages, migrations and fakes are found by themselves:
 
-- **Page:** a module in `tourtape/pages/` with `routes`, and `sidebar` if it gets an entry there. Its template goes in `tourtape/templates/`, its icon in `templates/icons/`. Styles for that page only go in their own file in `static/`, linked in the `styles` block. Pages are plain functions; use `takes_form` for a submitted form. Never let a GET change something, because only other methods are protected against requests from other sites.
+- **Page:** a module in `tourtape/pages/` with `routes`, and `sidebar` if it gets an entry there. Its template goes in `tourtape/templates/`, its icon in `templates/icons/`. Styles for that page only go in their own file in `static/`, linked in the `styles` block. Pages are plain functions; use `takes_form` for a submitted form. Every page, picture and static file needs a session by itself; the few exceptions are listed in `tourtape/security.py`, among them the files that the sign-in page loads. Never let a GET change something, because only other methods are protected against requests from other sites.
 - **Something that pages use**, such as a new connection: create it in `create_app` and add it to `Services`.
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.
 - **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`.
-- **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`.
+- **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`. After `connect_plex` the browser is signed in, for 90 days on the test's clock; use `sign_in_with_plex` for another browser.
 
 **Dependencies:** edit `requirements.in` or `requirements-dev.in`, then lock them with [pip-tools](https://pypi.org/project/pip-tools/) under Python 3.14:
 

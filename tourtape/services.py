@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from tourtape.access import Access
 from tourtape.database import Database
 from tourtape.library import Library
 from tourtape.media_server import MediaServer
@@ -14,3 +15,4 @@ class Services:
     database: Database
     media_server: MediaServer
     library: Library
+    access: Access

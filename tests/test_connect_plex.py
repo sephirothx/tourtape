@@ -19,7 +19,7 @@ def test_signing_in_and_choosing_a_server_and_library_leads_to_the_library_artis
     assert "Films" not in libraries.text  # Not a music library.
     page = browser.submit(libraries, "Use this library", library="1")
 
-    assert page.path == "/artists"
+    assert page.path == "/settings/sign-in"
     assert artist_names(artists_page(browser)) == ["Sample Band"]
 
 

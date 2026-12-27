@@ -8,9 +8,11 @@ from tests.harness import Browser, Page
 SETUP = "/setup/media-server"
 
 
-def start_sign_in(browser: Browser) -> dict[str, str]:
+def start_sign_in(
+    browser: Browser, path: str = SETUP, button: str = "Sign in to Plex"
+) -> dict[str, str]:
     """Presses the button and returns what Plex's page is opened with."""
-    plex_page = browser.submit(browser.open(SETUP), "Sign in to Plex")
+    plex_page = browser.submit(browser.open(path), button)
     fragment = urlsplit(plex_page.response.headers["location"]).fragment
     return {name: values[0] for name, values in parse_qs(fragment.lstrip("?")).items()}
 
@@ -19,6 +21,26 @@ def sign_in_to_plex(browser: Browser, plex_tv: FakePlexTv) -> Page:
     opened_with = start_sign_in(browser)
     plex_tv.approve(opened_with["code"])
     return browser.open(opened_with["forwardUrl"])
+
+
+def sign_in_with_plex(
+    browser: Browser, plex_tv: FakePlexTv, token: str = "made-up-account-token"
+) -> Page:
+    """Signs in to a Tourtape that was set up before, such as in another browser."""
+    opened_with = start_sign_in(browser, "/sign-in", "Sign in with Plex")
+    plex_tv.approve(opened_with["code"], token)
+    return browser.open(opened_with["forwardUrl"])
+
+
+def sign_in_with_password(browser: Browser, password: str) -> Page:
+    return browser.submit(browser.open("/sign-in"), "Sign in", password=password)
+
+
+def choose_method(browser: Browser, method: str, password: str = "") -> Page:
+    """Chooses how to sign in to Tourtape: password, media_server or either."""
+    return browser.submit(
+        browser.open("/settings/sign-in"), "Save", method=method, password=password, again=password
+    )
 
 
 def connect_plex(

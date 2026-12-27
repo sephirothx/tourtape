@@ -4,9 +4,7 @@ The answers are kept as a draft until the last step, so a working connection sta
 until its replacement is complete.
 """
 
-import secrets
 from dataclasses import asdict
-from datetime import datetime, timedelta
 
 from starlette.datastructures import FormData
 from starlette.requests import Request
@@ -14,6 +12,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from tourtape import settings
+from tourtape.access import Refused
 from tourtape.media_server import (
     Account,
     Connection,
@@ -21,16 +20,16 @@ from tourtape.media_server import (
     SignInExpired,
     SignInNeeded,
 )
-from tourtape.pages import render, services, takes_form
+from tourtape.media_server_sign_in import MediaServerSignIn, Started
+from tourtape.pages import keep_session, render, services, takes_form
+from tourtape.pages.sign_in import METHOD
+from tourtape.security import SETUP as START
 
-START = "/setup/media-server"
 SERVER = f"{START}/server"
 LIBRARY = f"{START}/library"
 
 DRAFT = "media_server_draft"
-STARTED = "media_server_sign_in"
-COOKIE = "tourtape_sign_in"  # Ties the sign-in to the browser that started it.
-SIGN_IN_TIME = timedelta(minutes=30)
+sign_in = MediaServerSignIn(START)
 
 
 # Signing in
@@ -38,96 +37,66 @@ SIGN_IN_TIME = timedelta(minutes=30)
 
 def show_sign_in(request: Request) -> Response:
     """The first step. The media server also sends the user back to it after signing in."""
-    started = _started_sign_in(request)
+    started = sign_in.started(request)
     problem = None
     if started:
         try:
-            if _finish_sign_in(request, started):
-                return RedirectResponse(SERVER, 303)
+            if response := _finish_sign_in(request, started, RedirectResponse(SERVER, 303)):
+                return response
         except SignInExpired as error:
-            _forget_sign_in(request)
             started, problem = None, str(error)
-        except MediaServerError as error:
+        except (MediaServerError, Refused) as error:
             problem = str(error)
-    return render(
-        request,
-        "setup/sign_in.html",
-        sign_in_url=started and started["url"],
-        problem=problem,
-        account=_account(request),
-    )
+    return _sign_in_page(request, started, problem)
 
 
 def start_sign_in(request: Request) -> Response:
     try:
-        sign_in = services(request).media_server.start_sign_in(str(request.base_url) + START[1:])
+        return sign_in.start(request)
     except MediaServerError as error:
-        return render(
-            request,
-            "setup/sign_in.html",
-            502,
-            problem=str(error),
-            sign_in_url=None,
-            account=_account(request),
-        )
-    key = secrets.token_urlsafe()
-    with services(request).database.write() as conn:
-        now = services(request).clock.now().isoformat()
-        settings.put(conn, STARTED, {**asdict(sign_in), "key": key, "at": now})
-    response = RedirectResponse(sign_in.url, 303)
-    response.set_cookie(
-        COOKIE,
-        key,
-        max_age=int(SIGN_IN_TIME.total_seconds()),
-        path=START,
-        secure=request.url.scheme == "https",
-        httponly=True,
-        samesite="lax",
-    )
-    return response
+        return _sign_in_page(request, None, str(error), 502)
 
 
 def check_sign_in(request: Request) -> Response:
     """Asked by the waiting page: has the user signed in yet?"""
-    started = _started_sign_in(request)
-    next_step = START  # It says so if the sign-in has expired.
-    try:
-        if started:
-            if not _finish_sign_in(request, started):
-                return Response(status_code=204)
-            next_step = SERVER
-    except SignInExpired:
-        pass
-    except MediaServerError:
-        return Response(status_code=204)
-    return Response(headers={"HX-Redirect": next_step})
+    if started := sign_in.started(request):
+        try:
+            done = Response(headers={"HX-Redirect": SERVER})
+            return _finish_sign_in(request, started, done) or Response(status_code=204)
+        except SignInExpired, Refused:
+            pass
+        except MediaServerError:
+            return Response(status_code=204)
+    return Response(headers={"HX-Redirect": START})  # It says so if the sign-in has expired.
 
 
-def _started_sign_in(request: Request) -> dict | None:
-    with services(request).database.read() as conn:
-        started = settings.get(conn, STARTED)
-    if not started or not secrets.compare_digest(
-        started["key"].encode(), request.cookies.get(COOKIE, "").encode()
-    ):
-        return None
-    age = services(request).clock.now() - datetime.fromisoformat(started["at"])
-    return started if age < SIGN_IN_TIME else None
-
-
-def _finish_sign_in(request: Request, started: dict) -> bool:
-    account = services(request).media_server.finish_sign_in(started["id"])
+def _finish_sign_in(request: Request, started: Started, response: Response) -> Response | None:
+    """The response, once the user has signed in."""
+    account = sign_in.account(request, started)
     if not account:
-        return False
+        return None
     with services(request).database.write() as conn:
-        if settings.get(conn, STARTED) == started:
-            settings.put(conn, DRAFT, {"account": asdict(account)})
-            settings.remove(conn, STARTED)
-    return True
+        if not sign_in.use_up(conn, started):
+            return response
+        key = services(request).access.connect_account(conn, request.state.session, account.id)
+        settings.put(conn, DRAFT, {"account": asdict(account)})
+    if key:
+        keep_session(response, key, https=started.https)
+    return response
 
 
-def _forget_sign_in(request: Request) -> None:
-    with services(request).database.write() as conn:
-        settings.remove(conn, STARTED)
+def _sign_in_page(
+    request: Request, started: Started | None, problem: str | None, status: int = 200
+) -> Response:
+    return render(
+        request,
+        "setup/sign_in.html",
+        status,
+        sign_in_url=started and started.url,
+        problem=problem,
+        # Setup may be open to everyone, but who else began it is nobody's business.
+        account=_account(request) if request.state.session else None,
+    )
 
 
 def _account(request: Request) -> Account | None:
@@ -215,10 +184,15 @@ def choose_library(request: Request, form: FormData) -> Response:
     library = next((library for library in libraries if library.id == wanted), None)
     if not library:
         return _libraries_page(request, connection, "Choose a music library first.")
+    before = services(request).library.chosen()
     services(request).library.choose(connection, library)
+    access = services(request).access
+    if before and before.connection.account.id != connection.account.id:
+        # From now on another account is accepted, so sessions of the old one end.
+        access.end_other_sessions(request.state.session)
     with services(request).database.write() as conn:
         settings.remove(conn, DRAFT)
-    return RedirectResponse("/artists", 303)
+    return RedirectResponse("/artists" if access.ways_in().method else METHOD, 303)
 
 
 def _libraries_page(
