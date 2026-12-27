@@ -510,8 +510,8 @@ def test_turning_lidarr_off_stops_what_is_being_asked(browser, tourtape, one_alb
     missing_page(browser)
     before = len(lidarr.requests)
     lidarr.gate.clear()
-    browser.submit(browser.open("/activity"), "Check now")
-    let_time_pass(browser, "/missing", lambda _: len(lidarr.requests) > before)
+    browser.submit(browser.open(LIDARR), "Save", mode="ask")  # It asks Lidarr again.
+    browser.wait_for("/missing", lambda _: len(lidarr.requests) > before)
 
     browser.submit(browser.open(LIDARR), "Save", mode="off")
     lidarr.gate.set()
