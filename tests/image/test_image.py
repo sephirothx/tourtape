@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+from tests.fakes.base import FakeService
 from tests.harness import ROOT
 from tests.image.container import docker
 from tests.steps import (
@@ -160,10 +161,22 @@ def test_every_library_in_the_image_has_its_licence(tourtape):
     installed = tourtape.run("python", "-m", "pip", "list", "--format=freeze").lower()
     for line in installed.splitlines():
         assert f"\n{line.replace('_', '-').replace('==', ' ')}\n" in licences
+    # pip brings libraries of its own.
+    inside_pip = "from pathlib import Path; import pip._vendor as inside; "
+    inside_pip += "print(*(p.parent.name for p in Path(inside.__path__[0]).glob('*/__init__.py')))"
+    inside = tourtape.run("python", "-c", inside_pip).lower().split()
+    assert len(inside) > 5
+    assert [name for name in inside if f"_vendor/{name}/" not in licences] == []
     packages = tourtape.run("dpkg-query", "-W", "-f", "${Package}\n").split()
     documented = tourtape.run("sh", "-c", "ls /usr/share/doc/*/copyright")
     assert packages
     assert [p for p in packages if f"/usr/share/doc/{p}/copyright" not in documented] == []
+
+
+def test_a_program_on_the_host_counts_as_the_gateway(tourtape, browser):
+    """The guide names this address for a proxy on the host."""
+    browser.open("/")
+    assert f"uvicorn.access: {FakeService.host}:" in tourtape.log
 
 
 def test_it_trusts_the_usual_certificates(tourtape):

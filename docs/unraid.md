@@ -107,8 +107,8 @@ It prints a code. Open Tourtape, sign in with the code, and choose how to sign i
 
 - **Names:** IP addresses, short names such as `tower`, `.local`, `.lan` and `.ts.net` work. List a name of your own under **Own host names** (advanced view).
 - **A proxy hides who is visiting.** Everyone then has the address of the proxy, and shares one count of wrong passwords and one limit of unfinished Plex sign-ins. One person's typing errors can make all wait, for up to 15 minutes. Browsers that are signed in aren't affected.
-- **To prevent that**, enter the proxy's address under **Reverse proxy**, as Tourtape sees it. For Tailscale Serve or a proxy on the Unraid host itself, that is usually the gateway of Docker's network, such as `172.17.0.1` (not confirmed). A proxy in another container has its own address. Never enter `*`.
-- **To see which address counts:** the container's log (icon, **Logs**) starts each request with it.
+- **To prevent that**, enter the proxy's address under **Reverse proxy**, as Tourtape sees it. For Tailscale Serve or a proxy on the Unraid host itself, that is the gateway of Docker's network, usually `172.17.0.1` (tested with plain Docker, not on Unraid). A proxy in another container has its own address. Never enter `*`.
+- **To see which address counts:** the container's log (icon, **Logs**) has it in the line of each request, after `uvicorn.access:`.
 - **Without a proxy**, Docker's bridge network normally passes on the address of each device (not confirmed on Unraid). If the log shows the same address for all devices, they share those limits too.
 
 More on this under [Names and https](../README.md#names-and-https).
@@ -151,4 +151,4 @@ Read on 2026-12-27.
 
 1. GitHub, [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry): token type, `read:packages`, signing in.
 2. The [source of Unraid's web pages](https://github.com/unraid/webgui/tree/master/emhttp/plugins/dynamix.docker.manager/include) (`DockerClient.php`, `Helpers.php`): where the sign-in and templates are read from, the owner of a new folder, the time zone. The menu names were not checked on a real server.
-3. Unraid forum, [New Docker Hub pull limits](https://forums.unraid.net/topic/187213-new-docker-hub-pull-limits/): two users, no official statement. Unraid's documentation has nothing on private images that I could find.
+3. Unraid forum, [New Docker Hub pull limits](https://forums.unraid.net/topic/187213-new-docker-hub-pull-limits/): two users, no official statement. A search of [Unraid's documentation](https://github.com/unraid/docs) for `docker login`, private registries and private repositories found nothing.
