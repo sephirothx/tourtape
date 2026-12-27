@@ -8,6 +8,7 @@ import socket
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event
 
 from tourtape.app import create_app
 from tourtape.runtime import Runtime
@@ -22,6 +23,11 @@ class FileClock:
 
     def now(self) -> datetime:
         return datetime.fromtimestamp(float(self.path.read_text()), UTC)
+
+    def wait_until(self, moment: datetime, wake: Event | None = None) -> None:
+        wake = wake or Event()
+        while self.now() < moment and not wake.wait(0.01):
+            pass
 
 
 class TestRuntime(Runtime):

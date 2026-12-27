@@ -1,7 +1,10 @@
 """Plex, as a media server."""
 
+import logging
 import re
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -23,10 +26,26 @@ from tourtape.media_server import (
 )
 from tourtape.runtime import Runtime
 
+log = logging.getLogger(__name__)
+
 PAGE_SIZE = 200
 DETAILS_AT_ONCE = 50
 MBID = re.compile(r"mbid://([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})", re.IGNORECASE)
 PICTURE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+
+
+def _explains_nonsense[**P, R](method: Callable[P, R]) -> Callable[P, R]:
+    """Answers can lack what the documentation promises. The user then gets a message."""
+
+    @wraps(method)
+    def explained(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return method(*args, **kwargs)
+        except (AttributeError, LookupError, TypeError, ValueError) as error:
+            log.exception("Unexpected answer")
+            raise Unreachable("Tourtape doesn't understand the answer of Plex.") from error
+
+    return explained
 
 
 class Plex:
@@ -53,6 +72,7 @@ class Plex:
 
     # Signing in
 
+    @_explains_nonsense
     def start_sign_in(self, return_url: str) -> SignIn:
         pin = self._ask_plex_tv("POST", f"{self._plex_tv}/api/v2/pins", params={"strong": "true"})
         query = urlencode(
@@ -66,6 +86,7 @@ class Plex:
         )
         return SignIn(id=str(pin["id"]), url=f"{self._plex_app}/auth#?{query}")
 
+    @_explains_nonsense
     def finish_sign_in(self, sign_in_id: str) -> Account | None:
         url = f"{self._plex_tv}/api/v2/pins/{quote(sign_in_id, safe='')}"
         response = self._send("GET", url, "plex.tv")
@@ -81,12 +102,14 @@ class Plex:
 
     # Finding the server
 
+    @_explains_nonsense
     def servers(self, account: Account) -> list[Server]:
         return [
             Server(id=found["clientIdentifier"], name=found["name"], owned=_flag(found, "owned"))
             for found in self._find_servers(account)
         ]
 
+    @_explains_nonsense
     def connect(self, account: Account, server_id: str, address: str | None) -> Connection:
         found = next(
             (s for s in self._find_servers(account) if s["clientIdentifier"] == server_id), None
@@ -108,16 +131,15 @@ class Plex:
             token=found["accessToken"],
         )
 
+    @_explains_nonsense
     def reconnect(self, connection: Connection) -> Connection:
-        try:
-            self._check_address(connection.address, connection.server_id, connection.server_name)
-        except Unreachable as unreachable:
-            if connection.address_typed:
-                raise
+        if not connection.address_typed:
+            # Choose again each time, so that a fallback such as the relay isn't kept for good.
             try:
                 return self.connect(connection.account, connection.server_id, None)
             except Unreachable:
-                raise unreachable from None  # The server is the problem, not plex.tv.
+                pass  # It may be plex.tv that is down, which doesn't matter here.
+        self._check_address(connection.address, connection.server_id, connection.server_name)
         return connection
 
     def _find_servers(self, account: Account) -> list[dict]:
@@ -174,6 +196,7 @@ class Plex:
 
     # Reading the library
 
+    @_explains_nonsense
     def music_libraries(self, connection: Connection) -> list[MusicLibrary]:
         sections = self._ask_server(connection, "/library/sections").get("Directory", [])
         return [
@@ -182,6 +205,7 @@ class Plex:
             if section.get("type") == "artist"
         ]
 
+    @_explains_nonsense
     def artists(self, connection: Connection, library_id: str) -> list[LibraryArtist]:
         rows = self._ask_for_all(
             connection,
@@ -234,7 +258,8 @@ class Plex:
             rows += part
             total = int(answer.get("totalSize", len(rows)))
             if len(rows) >= total:
-                return rows
+                # A row comes twice if the library changes between two parts.
+                return list({str(row["ratingKey"]): row for row in rows}.values())
             if not part:
                 raise Unreachable(f"The Plex server {connection.server_name} sent only a part.")
 
@@ -327,12 +352,15 @@ def _addresses(server: dict) -> list[str]:
     )
     addresses = []
     for connection in connections:
-        addresses.append(connection["uri"].rstrip("/"))
+        if uri := connection.get("uri"):
+            addresses.append(uri.rstrip("/"))
         # Some routers block the names that Plex uses for https at home.
         if _flag(connection, "local") and not _flag(server, "httpsRequired"):
-            host = connection["address"]
-            host = f"[{host}]" if ":" in host else host
-            addresses.append(f"http://{host}:{connection['port']}")
+            host, port = connection.get("address"), connection.get("port")
+            if host and port:
+                addresses.append(
+                    f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
+                )
     return list(dict.fromkeys(addresses))
 
 

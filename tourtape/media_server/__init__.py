@@ -96,7 +96,7 @@ class MediaServer(Protocol):
         """Finds the server, at the address the user typed or else at one it is known to have."""
 
     def reconnect(self, connection: Connection) -> Connection:
-        """The same connection, or one with a new address if the server has moved."""
+        """The same connection, at the best address where the server answers now."""
 
     def music_libraries(self, connection: Connection) -> list[MusicLibrary]: ...
 

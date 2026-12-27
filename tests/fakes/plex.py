@@ -3,9 +3,11 @@
 The shapes follow the Plex API; every value is made up.
 """
 
+import struct
 from dataclasses import dataclass, field
 from itertools import count
 from urllib.parse import parse_qs
+from zlib import compress, crc32
 
 import pytest
 
@@ -16,7 +18,19 @@ SERVICES = {"plex_tv": "plex_tv", "plex_resources": "plex_tv", "plex_app": "plex
 
 NOT_FOUND = Response(404, b"<html><h1>404 Not Found</h1></html>", "text/html")
 UNAUTHORIZED = Response(401, b"<html><h1>401 Unauthorized</h1></html>", "text/html")
-PNG = b"\x89PNG\r\n\x1a\n made-up picture of "
+
+
+def _png(shade: int) -> bytes:
+    """A picture of one grey pixel."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0)
+    pixels = compress(bytes([0, shade]))
+    return b"\x89PNG\r\n\x1a\n" + b"".join(
+        [chunk(b"IHDR", header), chunk(b"IDAT", pixels), chunk(b"IEND", b"")]
+    )
 
 
 @dataclass
@@ -60,6 +74,7 @@ class FakePlexServer(FakeService):
         self.machine_id = machine_id
         self.token = "made-up-server-token"
         self.maintenance = False
+        self.repeats_rows = False  # As when the library changes between two pages.
         self.redirects_to: str | None = None  # Another address, for all but /identity.
         self.sections = {
             "1": Section("1", "Music"),
@@ -126,7 +141,9 @@ class FakePlexServer(FakeService):
             case ["photo", ":", "transcode"]:
                 pictures = [a.picture for s in self.sections.values() for a in s.artists]
                 if request.query["url"] in pictures:
-                    return Response(200, PNG + request.query["url"].encode(), "image/png")
+                    return Response(
+                        200, _png(pictures.index(request.query["url"]) % 256), "image/png"
+                    )
         return NOT_FOUND
 
     def _listing(self, request: Request, section: Section) -> Response:
@@ -134,6 +151,8 @@ class FakePlexServer(FakeService):
         artists = sorted(section.artists, key=lambda artist: artist.name.lower())
         start = int(request.headers.get("x-plex-container-start", 0))
         size = int(request.headers.get("x-plex-container-size", self.largest_page))
+        if self.repeats_rows and start:
+            artists = [artists[0], *artists]
         part = artists[start : start + min(size, self.largest_page)]
         with_ids = request.query.get("includeGuids") == "1"
         paging = {"size": len(part), "totalSize": len(artists), "offset": start}
@@ -161,8 +180,19 @@ class FakePlexTv(FakeService):
         self._ids = count(100000001)
         super().__init__()
 
-    def offer(self, server: FakePlexServer, addresses: list[str] | None = None) -> None:
-        """Lists a server for the account, at its real address unless others are given."""
+    def offer(
+        self,
+        server: FakePlexServer,
+        addresses: list[str] | None = None,
+        *,
+        names_blocked: bool = False,
+        https_required: bool = False,
+    ) -> None:
+        """Lists a server for the account, at its real address unless others are given.
+
+        With `names_blocked`, the host names that Plex made for the server lead nowhere, but
+        its plain address and port work. Some home routers cause this.
+        """
         self.servers = [s for s in self.servers if s["clientIdentifier"] != server.machine_id]
         self.servers.append(
             {
@@ -172,13 +202,13 @@ class FakePlexTv(FakeService):
                 "clientIdentifier": server.machine_id,
                 "owned": True,
                 "accessToken": server.token,
-                "httpsRequired": False,
+                "httpsRequired": https_required,
                 "connections": [
                     {
                         "protocol": "http",
                         "address": "127.0.0.1",
                         "port": int(address.rpartition(":")[2]),
-                        "uri": address,
+                        "uri": "http://127.0.0.1:1" if names_blocked else address,
                         "local": True,
                         "relay": False,
                         "IPv6": False,

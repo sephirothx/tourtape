@@ -4,16 +4,27 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event
 from typing import Protocol
 
 
 class Clock(Protocol):
     def now(self) -> datetime: ...
 
+    def wait_until(self, moment: datetime, wake: Event | None = None) -> None:
+        """Waits until this clock shows the moment, or until `wake` is set."""
+
 
 class SystemClock:
     def now(self) -> datetime:
         return datetime.now(UTC)
+
+    def wait_until(self, moment: datetime, wake: Event | None = None) -> None:
+        wake = wake or Event()
+        while (left := (moment - self.now()).total_seconds()) > 0:
+            # Look again every minute, in case the computer slept or its clock was set.
+            if wake.wait(min(left, 60)):
+                return
 
 
 @dataclass

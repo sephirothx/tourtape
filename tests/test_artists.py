@@ -16,6 +16,16 @@ def test_every_artist_in_the_library_is_shown(browser, plex_tv, plex):
     assert "11 in your library" in page.text
 
 
+def test_an_artist_that_plex_lists_twice_is_shown_once(browser, plex_tv, plex):
+    for name in ("Band A", "Band B", "Band C", "Band D"):
+        plex.add_artist(name)
+    plex.repeats_rows = True
+
+    page = connect_plex(browser, plex_tv)
+
+    assert artist_names(page) == ["Band A", "Band B", "Band C", "Band D"]
+
+
 def test_an_artist_without_a_musicbrainz_id_is_shown_but_cannot_be_tracked(browser, plex_tv, plex):
     plex.add_artist("Known Band")
     plex.add_artist("Unknown Band", mbid=None)
@@ -125,11 +135,11 @@ def test_a_refused_sign_in_leads_back_to_the_plex_sign_in(browser, plex_tv, plex
     plex.add_artist("Sample Band")
     connect_plex(browser, plex_tv)
     plex.token = "a-new-token"
-    plex_tv.offer(plex)
     clock.advance(minutes=6)
 
     problem = artists_page(browser).one(".problem")
     assert "sign in to Plex again" in problem.get_text()
     assert browser.open(problem.a["href"]).form("Sign in to Plex")
 
+    plex_tv.offer(plex)
     assert connect_plex(browser, plex_tv).all(".problem") == []
