@@ -140,6 +140,16 @@ def test_the_token_is_not_sent_when_another_server_takes_over_the_address(
     assert len(plex.tokens_received) == received
 
 
+def test_the_token_does_not_follow_a_redirect(browser, plex_tv, plex, add_plex_server, clock):
+    connect_plex(browser, plex_tv)
+    elsewhere = add_plex_server("Someone else's", "another-machine")
+    plex.redirects_to = elsewhere.url
+    clock.advance(minutes=10)
+
+    assert artists_page(browser).one(".problem")
+    assert elsewhere.requests == []
+
+
 def test_a_server_that_moved_is_found_again(browser, plex_tv, plex, add_plex_server, clock):
     connect_plex(browser, plex_tv)
     moved = add_plex_server("Sample Server", "sample-machine-1")
@@ -190,6 +200,7 @@ def test_tokens_are_never_shown_or_logged(browser, tourtape, plex_tv, plex, cloc
     plex.token = "a-new-token"  # So that the saved one is refused.
     clock.advance(minutes=10)
     assert artists_page(browser).one(".problem")
+    assert "Could not read the library" in tourtape.log  # The log does say what went wrong.
 
     seen = [p.response.text + str(p.response.headers) for p in browser.pages]
     for text in (*seen, tourtape.log):

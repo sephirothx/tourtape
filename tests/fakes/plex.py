@@ -60,6 +60,7 @@ class FakePlexServer(FakeService):
         self.machine_id = machine_id
         self.token = "made-up-server-token"
         self.maintenance = False
+        self.redirects_to: str | None = None  # Another address, for all but /identity.
         self.sections = {
             "1": Section("1", "Music"),
             "2": Section("2", "Films", type="movie"),
@@ -100,6 +101,8 @@ class FakePlexServer(FakeService):
             return response
         if request.path == "/identity":
             return _container(claimed=True, machineIdentifier=self.machine_id, version="1.43.5.0")
+        if self.redirects_to:
+            return Response(302, headers={"Location": self.redirects_to + request.path})
         if request.headers.get("x-plex-token") != self.token:
             return UNAUTHORIZED
         match request.path.strip("/").split("/"):

@@ -45,9 +45,12 @@ All data is in the one data folder: `tourtape.db` (settings, artists and the Ple
 
 Pull requests run the same checks. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
 
-To add something, add a file. Nothing has to be registered:
+To look at pages without real services, run `.venv/bin/python -m tests.demo`. It starts the app against the fakes.
 
-- **Page:** a module in `tourtape/pages/` with `routes`, and `sidebar` if it gets an entry there. Its template goes in `tourtape/templates/`, its icon in `templates/icons/`. Pages are plain functions; use `takes_form` for a submitted form. Never let a GET change something, because only other methods are protected against requests from other sites.
+To add something, add a file. Pages, migrations and fakes are found by themselves:
+
+- **Page:** a module in `tourtape/pages/` with `routes`, and `sidebar` if it gets an entry there. Its template goes in `tourtape/templates/`, its icon in `templates/icons/`. Styles for that page only go in their own file in `static/`, linked in the `styles` block. Pages are plain functions; use `takes_form` for a submitted form. Never let a GET change something, because only other methods are protected against requests from other sites.
+- **Something that pages use**, such as a new connection: create it in `create_app` and add it to `Services`.
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.
 - **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`.
