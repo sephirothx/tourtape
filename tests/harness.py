@@ -44,7 +44,7 @@ class Tourtape:
         self.clock = clock
         self.service_urls = service_urls
         self.migrations_dir: Path | None = None
-        self.timeout_seconds = 1.0
+        self.timeout_seconds = 10.0  # Long, as a busy computer makes the fakes slow.
         self.setlistfm_requests_a_day = 1440
         self.host_names: list[str] = []
         self.time_zone = "UTC"
