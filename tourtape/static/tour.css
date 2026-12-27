@@ -1,4 +1,4 @@
-#tour { display: grid; gap: 20px; }
+#tour { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .tour-header { display: grid; grid-template-columns: minmax(96px, 200px) minmax(0, 1fr); gap: 24px; align-items: center; }
 .about-tour { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .about-tour form { margin-top: 8px; }
@@ -6,6 +6,7 @@
 /* The sheet is paper in both themes. */
 .sheet {
   position: relative;
+  color-scheme: light;
   width: 100%;
   max-width: 640px;
   margin: 18px auto;

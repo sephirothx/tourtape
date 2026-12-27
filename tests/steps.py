@@ -110,3 +110,8 @@ def state(page: Page) -> str:
 def played(page: Page, part: str) -> list[str]:
     """The songs in a part of the setlist sheet: "main", "encore" or "other"."""
     return [title.get_text(strip=True) for title in page.all(f".sheet .{part} .song")]
+
+
+def choose_look(browser: Browser, path: str, button: str) -> Page:
+    """Presses one of the buttons that change how pages look, and returns where that leads."""
+    return browser.submit(browser.open(path), button)
