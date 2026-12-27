@@ -1,0 +1,19 @@
+{% from "setting.html" import setting %}
+<p>Optional. If you have Lidarr, Tourtape can ask it for the album of a missing song. You confirm each one.</p>
+{% with problem = lidarr.problem %}{% include "setup/problem.html" %}{% endwith %}
+{% if lidarr.untested %}
+<p>The address and key that you entered are saved, but aren't in use yet. Test them again when Lidarr is ready.{% if lidarr.connected %} The earlier connection to {{ lidarr.in_use }} stays in use until then.{% endif %}</p>
+{% elif lidarr.connected and not lidarr.problem %}
+<p role="status"><span class="chip good">Connected</span> Lidarr accepted the address and the key{% if works == "lidarr" %} just now{% endif %}. Both are saved.</p>
+{% endif %}
+<form method="post" action="{{ action }}">
+  {% call setting(settings["lidarr-address"], "lidarr-address") %}
+  <input type="text" id="lidarr-address" name="address" value="{{ lidarr.address }}" required placeholder="http://tower.example.ts.net:8686"
+         autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="lidarr-address-hint">
+  {% endcall %}
+  {% set saved = lidarr.connected or lidarr.untested %}
+  {% call setting(settings["lidarr-key"], "lidarr-key", "Leave it empty to use the saved one, unless the address changes." if saved else "") %}
+  <input type="password" id="lidarr-key" name="key" {% if not saved %}required{% endif %} autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="lidarr-key-hint">
+  {% endcall %}
+  <button {% if not lidarr.connected %}class="main"{% endif %}>Test and save Lidarr</button>
+</form>

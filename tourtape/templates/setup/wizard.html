@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{# A step of the setup wizard, instead of a page with the sidebar. #}
+{% block page %}
+<main id="main" class="wizard">
+  <header class="wizard-header">
+    <div class="brand"><img src="/static/logo.svg" alt="" width="32" height="24"><span>Tourtape</span></div>
+    <p class="dim">Step {{ wizard.number }} of {{ wizard.total }}</p>
+  </header>
+  <div class="progress" aria-hidden="true">{% for number in range(wizard.total) %}<span{% if number < wizard.number %} class="done"{% endif %}></span>{% endfor %}</div>
+  {% block main %}{% endblock %}
+  <footer class="wizard-footer">
+    {% if wizard.back %}<a class="button" id="back" href="{{ wizard.back }}">Back</a>{% endif %}
+    {% block next %}
+    {% if wizard.can_go_on %}
+    <form method="post" action="/setup/next">
+      <input type="hidden" name="step" value="{{ wizard.step }}">
+      <button id="next"{% if not skips %} class="main"{% endif %}>{{ skips or "Next" }}</button>
+    </form>
+    {% endif %}
+    {% endblock %}
+  </footer>
+</main>
+{% endblock %}

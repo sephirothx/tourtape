@@ -1,6 +1,7 @@
 """Runs the app against the fakes, to look at it in a browser: python -m tests.demo
 
-Opening the sign-in page of the fake Plex counts as signing in there. Go back afterwards.
+It begins with the setup wizard. Opening the sign-in page of the fake Plex counts as signing in
+there. Go back afterwards.
 The setlist.fm key is "made-up-key". Lidarr's address is printed, and its key is
 "made-up-lidarr-key".
 """

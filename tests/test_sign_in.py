@@ -14,9 +14,11 @@ import pytest
 from tests.harness import ROOT
 from tests.steps import (
     SETUP,
+    WELCOME,
     artist_names,
     choose_method,
     connect_plex,
+    finish_setup,
     sign_in_to_plex,
     sign_in_with_password,
     sign_in_with_plex,
@@ -24,6 +26,7 @@ from tests.steps import (
 )
 
 SIGN_IN = "/sign-in"
+METHOD = "/settings/security"
 
 
 @pytest.mark.parametrize(
@@ -33,8 +36,15 @@ SIGN_IN = "/sign-in"
         "/artists",
         "/artists/list",
         "/pictures/artists/17",
-        "/settings/sign-in",
-        "/settings/look",
+        METHOD,
+        "/settings",
+        "/settings/connections",
+        "/settings/search",
+        "/setup",
+        "/setup/lidarr",
+        "/setup/sign-in",
+        "/setup/artists",
+        "/setup/artists/list",
         "/tours",
         SETUP,
         f"{SETUP}/sign-in",
@@ -62,11 +72,21 @@ def test_after_setup_everything_needs_a_session(browser, other_browser, plex_tv,
 @pytest.mark.parametrize(
     "path",
     [
-        "/settings/sign-in",
+        METHOD,
         "/settings/look",
         "/sign-out",
         "/setup/setlistfm",
         "/setup/setlistfm/test",
+        "/setup/lidarr",
+        "/setup/sign-in",
+        "/setup/next",
+        "/setup/finish",
+        "/settings/connections/media-server",
+        "/settings/connections/setlistfm",
+        "/settings/connections/setlistfm/test",
+        "/settings/connections/lidarr",
+        "/settings/missing-songs",
+        "/settings/schedule",
         "/artists/00000017-1111-4111-8111-111111111111/tracking",
         "/a-new-action",
         f"{SETUP}/sign-in",
@@ -87,7 +107,7 @@ def test_the_first_sign_in_to_plex_claims_the_rest_of_setup(browser, other_brows
 
     for step in ("server", "library"):
         page = other_browser.open(f"{SETUP}/{step}")
-        assert page.path == SETUP
+        assert page.path == WELCOME
         assert "Sample User" not in page.text
 
 
@@ -95,11 +115,12 @@ def test_a_method_cannot_be_chosen_before_a_library_is_connected(browser, plex_t
     """Setup is still open then, so the next visitor could otherwise inherit the password."""
     sign_in_to_plex(browser, plex_tv)
 
-    assert browser.open("/settings/sign-in").path == SETUP
-    browser.post("/settings/sign-in", method="password", password=PASSWORD, again=PASSWORD)
+    for path in (METHOD, "/setup/sign-in"):
+        assert browser.open(path).path == f"{SETUP}/server"  # Where setup stands.
+        browser.post(path, method="password", password=PASSWORD, again=PASSWORD)
 
     assert connect_plex(browser, plex_tv).path == "/artists"
-    assert "Until you choose" in browser.open("/settings/sign-in").text
+    assert "Until you choose" in browser.open(METHOD).text
 
 
 def test_an_unfinished_setup_can_be_taken_over(browser, other_browser, plex_tv, plex):
@@ -143,6 +164,31 @@ def test_the_user_can_sign_out(browser, plex_tv, plex):
     assert browser.open("/artists").path == SIGN_IN
 
 
+def test_signing_out_ends_the_sessions_of_http_and_https(
+    browser, new_browser, tourtape, plex_tv, plex
+):
+    """A browser that came both ways sends two cookies. Neither may be left to anyone."""
+    connect_plex(browser, plex_tv)
+    choose_method(browser, "password", PASSWORD)
+    sessions = [
+        new_browser().http.post(
+            tourtape.url + SIGN_IN,
+            data={"password": PASSWORD},
+            headers={"Origin": tourtape.url.replace("http", scheme)},
+        )
+        for scheme in ("http", "https")
+    ]
+    sent = [response.headers["set-cookie"].partition(";")[0] for response in sessions]
+
+    new_browser().http.post(
+        f"{tourtape.url}/sign-out", headers={"Origin": tourtape.url, "Cookie": "; ".join(sent)}
+    )
+
+    for cookie in sent:
+        answer = new_browser().http.get(f"{tourtape.url}/artists", headers={"Cookie": cookie})
+        assert answer.headers["location"] == SIGN_IN
+
+
 def test_a_page_that_stayed_open_leads_to_the_sign_in_page_when_the_session_ends(
     browser, plex_tv, plex, clock
 ):
@@ -177,20 +223,18 @@ def buttons(page):
 def test_until_a_method_is_chosen_the_connected_plex_account_is_accepted(
     browser, new_browser, plex_tv, plex
 ):
-    """As after an upgrade from a version without sign-in."""
     plex_tv.accounts["a-guests-token"] = GUEST
     connect_plex(browser, plex_tv)
 
     assert "isn't the account" in sign_in_with_plex(new_browser(), plex_tv, "a-guests-token").text
     owner = new_browser()
-    assert sign_in_with_plex(owner, plex_tv).title == "Choose how to sign in"
+    assert sign_in_with_plex(owner, plex_tv).path == "/setup/setlistfm"  # Setup goes on.
     assert owner.open("/artists").path == "/artists"
 
 
 def test_the_password_works_while_plex_is_down(browser, other_browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
-    page = choose_method(browser, "password", PASSWORD)
-    assert page.path == "/artists"
+    finish_setup(browser, "password", PASSWORD)
     plex_tv.outage = plex.outage = "down"
 
     assert buttons(other_browser.open(SIGN_IN)) == ["Sign in"]
@@ -217,7 +261,7 @@ def test_only_the_plex_account_that_made_the_connection_is_accepted(
 ):
     plex_tv.accounts["a-guests-token"] = GUEST
     connect_plex(browser, plex_tv)
-    choose_method(browser, "media_server")
+    finish_setup(browser)
     assert buttons(other_browser.open(SIGN_IN)) == ["Sign in with Plex"]
 
     page = sign_in_with_plex(other_browser, plex_tv, "a-guests-token")
@@ -232,7 +276,7 @@ def test_only_the_plex_account_that_made_the_connection_is_accepted(
 
 def test_with_either_both_work(browser, new_browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
-    choose_method(browser, "either", PASSWORD)
+    finish_setup(browser, "either", PASSWORD)
 
     first, second = new_browser(), new_browser()
     assert buttons(first.open(SIGN_IN)) == ["Sign in", "Sign in with Plex"]
@@ -244,7 +288,7 @@ def test_the_sign_in_page_goes_on_when_the_user_has_signed_in_to_plex(
     browser, other_browser, plex_tv, plex
 ):
     connect_plex(browser, plex_tv)
-    choose_method(browser, "media_server")
+    finish_setup(browser)
     code = start_sign_in(other_browser, SIGN_IN, "Sign in with Plex")["code"]
     check = other_browser.open("/sign-in/media-server").one("[hx-get]")["hx-get"]
     assert other_browser.open(check).status == 204
@@ -320,25 +364,23 @@ def test_a_plex_method_can_be_chosen_only_after_a_test(browser, plex_tv, plex, c
     choose_method(browser, "password", PASSWORD)
     clock.advance(hours=2)  # What worked long ago proves nothing.
 
-    page = browser.open("/settings/sign-in")
+    page = browser.open(METHOD)
     assert [r["value"] for r in page.all("[name=method][disabled]")] == ["media_server", "either"]
     for method in ("media_server", "either"):
-        refused = browser.post(
-            "/settings/sign-in", method=method, password=PASSWORD, again=PASSWORD
-        )
+        refused = browser.post(METHOD, method=method, password=PASSWORD, again=PASSWORD)
         assert "First test" in refused.text
 
     assert "isn't the account" in try_plex(browser, plex_tv, "a-guests-token").text
-    assert browser.open("/settings/sign-in").all("[name=method][disabled]")
+    assert browser.open(METHOD).all("[name=method][disabled]")
 
     page = try_plex(browser, plex_tv, "made-up-account-token")
-    assert page.path == "/settings/sign-in"
+    assert page.path == METHOD
     assert page.all("[name=method][disabled]") == []
     assert "Saved" in choose_method(browser, "media_server").text
 
 
 def try_plex(browser, plex_tv, token):
-    opened_with = start_sign_in(browser, "/settings/sign-in", "Test signing in with Plex")
+    opened_with = start_sign_in(browser, METHOD, "Test signing in with Plex")
     plex_tv.approve(opened_with["code"], token)
     return browser.open(opened_with["forwardUrl"])
 
@@ -347,7 +389,7 @@ def test_a_password_has_to_be_typed_twice_and_not_be_too_short(
     browser, other_browser, plex_tv, plex
 ):
     connect_plex(browser, plex_tv)
-    form = browser.open("/settings/sign-in")
+    form = browser.open(METHOD)
 
     for password, again, problem in [
         ("", "", "at least 8 characters"),
@@ -364,7 +406,7 @@ def test_a_new_password_can_be_set_with_either_without_a_new_test(
     browser, other_browser, plex_tv, plex, clock
 ):
     connect_plex(browser, plex_tv)
-    choose_method(browser, "either", PASSWORD)
+    finish_setup(browser, "either", PASSWORD)
     clock.advance(days=1)
 
     assert "Saved" in choose_method(browser, "either", "another password").text
@@ -389,7 +431,7 @@ def test_connecting_another_plex_account_changes_who_is_accepted(
 ):
     plex_tv.accounts["a-guests-token"] = GUEST
     connect_plex(browser, plex_tv)
-    choose_method(browser, "media_server")
+    finish_setup(browser)
     old = new_browser()
     sign_in_with_plex(old, plex_tv)
 
@@ -398,7 +440,8 @@ def test_connecting_another_plex_account_changes_who_is_accepted(
     servers = browser.open(SETUP)
     assert old.open("/artists").path == "/artists"  # Nothing changes before the last step.
     libraries = browser.submit(servers, "Connect", server="sample-machine-1")
-    assert browser.submit(libraries, "Use this library", library="1").path == "/artists"
+    page = browser.submit(libraries, "Use this library", library="1")
+    assert page.path == "/settings/connections"
 
     assert old.open("/artists").path == SIGN_IN
     assert "isn't the account" in sign_in_with_plex(old, plex_tv).text
@@ -527,7 +570,7 @@ def test_one_device_cannot_crowd_out_the_plex_sign_ins_of_others(
     assert answers[-1] == 429
     assert len(plex_tv.requests) - asked == 20
     plex_tv.approve(opened_with["code"])
-    assert owner.open(opened_with["forwardUrl"]).title == "Choose how to sign in"
+    assert owner.open(opened_with["forwardUrl"]).path == "/setup/setlistfm"
     clock.advance(minutes=31)
     assert stranger.post("/sign-in/media-server").response.is_redirect
 
@@ -537,7 +580,7 @@ def test_one_device_cannot_crowd_out_the_plex_sign_ins_of_others(
 
 def test_repeated_wrong_passwords_are_slowed_down(browser, new_browser, plex_tv, plex, clock):
     connect_plex(browser, plex_tv)
-    choose_method(browser, "password", PASSWORD)
+    finish_setup(browser, "password", PASSWORD)
     guesser = new_browser()
 
     for _ in range(5):
@@ -581,7 +624,7 @@ def test_a_reset_on_the_server_lets_a_locked_out_user_in(
     """The worst case: the password is forgotten and Plex is down. The app keeps running."""
     plex.add_artist("Sample Band")
     connect_plex(browser, plex_tv)
-    choose_method(browser, "password", PASSWORD)
+    finish_setup(browser, "password", PASSWORD)
     plex_tv.outage = plex.outage = "down"
 
     code = re.search(r"[0-9A-F]{4}(-[0-9A-F]{4})+", run_reset(tourtape.data_dir))[0]
@@ -594,9 +637,9 @@ def test_a_reset_on_the_server_lets_a_locked_out_user_in(
     assert "code is wrong" in wrong.text
 
     page = owner.submit(owner.open(SIGN_IN), "Sign in with the code", code=code.lower())
-    assert page.title == "Choose how to sign in"
+    assert page.path == METHOD
     assert "code is wrong" in stranger.post(SIGN_IN, code=code).text  # It works once.
-    assert choose_method(owner, "password", "another password").path == "/artists"
+    assert "Saved" in choose_method(owner, "password", "another password").text
     assert artist_names(owner.open("/artists")) == ["Sample Band"]
     assert sign_in_with_password(stranger, "another password").path == "/artists"
     assert code not in tourtape.log
@@ -619,7 +662,7 @@ def test_a_reset_says_when_there_is_nothing_to_reset(browser, tourtape, tmp_path
     assert "Setup isn't finished" in run_reset(tourtape.data_dir)
     assert "no Tourtape data" in run_reset(tmp_path / "elsewhere")
     assert not (tmp_path / "elsewhere").exists()
-    assert browser.open("/").path == SETUP
+    assert browser.open("/").path == WELCOME
 
 
 # Cookies

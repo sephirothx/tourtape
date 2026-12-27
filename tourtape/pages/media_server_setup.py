@@ -1,4 +1,5 @@
-"""Connecting the media server: sign in, choose a server, choose a music library.
+"""Connecting the media server: sign in, choose a server, choose a music library. These pages are
+a step of the setup wizard, and later change the connection.
 
 The answers are kept as a draft until the last step, so a working connection stays in use
 until its replacement is complete.
@@ -23,6 +24,9 @@ from tourtape.media_server import (
 )
 from tourtape.media_server_sign_in import MediaServerSignIn, Started
 from tourtape.pages import keep_session, render, services, takes_form
+from tourtape.pages.connections import CONNECTIONS, connections_page, works
+from tourtape.pages.setup import address as step_address
+from tourtape.pages.setup import wizard
 from tourtape.pages.sign_in import METHOD
 from tourtape.security import SETUP as START
 
@@ -94,6 +98,7 @@ def _sign_in_page(
         request,
         "setup/sign_in.html",
         status,
+        wizard=wizard(request, "media-server"),
         sign_in_url=started and started.url,
         problem=problem,
         # Setup may be open to everyone, but who else began it is nobody's business.
@@ -118,7 +123,7 @@ def show_servers(request: Request) -> Response:
     account = _account(request)
     if not account:
         return RedirectResponse(START, 303)
-    return _servers_page(request, account)
+    return _servers_page(request, account, **_entered(request))
 
 
 @takes_form
@@ -131,16 +136,32 @@ def choose_server(request: Request, form: FormData) -> Response:
         return _servers_page(request, account, "Choose a server first.", address=address)
     try:
         connection = services(request).media_server.connect(account, server_id, address or None)
+        draft, problem = {"connection": asdict(connection)}, None
     except MediaServerError as error:
-        return _servers_page(request, account, error, server_id, address)
+        # Kept, so that it needn't be typed again.
+        draft, problem = {"entered": {"server_id": server_id, "address": address}}, error
     try:
         with services(request).database.write() as conn:
             services(request).access.confirm(conn, request.state.session)
-            draft = {"account": asdict(account), "connection": asdict(connection)}
-            settings.put(conn, DRAFT, draft)
+            settings.put(conn, DRAFT, {"account": asdict(account), **draft})
     except Refused:
         return RedirectResponse(START, 303)
+    if problem:
+        return _servers_page(request, account, problem, server_id, address)
     return RedirectResponse(LIBRARY, 303)
+
+
+def _entered(request: Request) -> dict[str, str]:
+    """The server and address that were entered last."""
+    with services(request).database.read() as conn:
+        draft = settings.get(conn, DRAFT) or {}
+    if "entered" in draft:
+        return draft["entered"]
+    connection = _connection(request)
+    if not connection:
+        return {}
+    typed = connection.address if connection.address_typed else ""
+    return {"server_id": connection.server_id, "address": typed}
 
 
 def _servers_page(
@@ -160,6 +181,7 @@ def _servers_page(
         request,
         "setup/server.html",
         status,
+        wizard=wizard(request, "media-server", back=START),
         servers=servers,
         server_id=server_id or (servers[0].id if len(servers) == 1 else ""),
         address=address,
@@ -173,13 +195,13 @@ def _servers_page(
 
 
 def show_libraries(request: Request) -> Response:
-    connection = _draft_connection(request)
+    connection = _connection(request)
     return _libraries_page(request, connection) if connection else RedirectResponse(SERVER, 303)
 
 
 @takes_form
 def choose_library(request: Request, form: FormData) -> Response:
-    connection = _draft_connection(request)
+    connection = _connection(request)
     if not connection:
         return RedirectResponse(SERVER, 303)
     try:
@@ -204,7 +226,9 @@ def choose_library(request: Request, form: FormData) -> Response:
         return RedirectResponse(START, 303)
     services(request).library.read_in_background()
     services(request).playlists.go_on()
-    return RedirectResponse("/artists" if access.ways_in().method else METHOD, 303)
+    if wizard(request, "media-server"):
+        return RedirectResponse(step_address("setlistfm"), 303)
+    return works("media-server") if access.ways_in().method else RedirectResponse(METHOD, 303)
 
 
 def _libraries_page(
@@ -222,6 +246,10 @@ def _libraries_page(
         request,
         "setup/library.html",
         status,
+        wizard=wizard(request, "media-server", back=SERVER),
+        library_id=chosen.library.id
+        if chosen and chosen.connection.server_id == connection.server_id
+        else None,
         another_account=chosen and chosen.connection.account.id != connection.account.id,
         account_can_sign_in=services(request).access.ways_in().media_server,
         libraries=libraries,
@@ -231,10 +259,39 @@ def _libraries_page(
     )
 
 
-def _draft_connection(request: Request) -> Connection | None:
+def _connection(request: Request) -> Connection | None:
+    """The one that is being set up. Without a draft it is the one in use."""
     with services(request).database.read() as conn:
-        draft = settings.get(conn, DRAFT) or {}
-    return Connection.from_saved(draft["connection"]) if "connection" in draft else None
+        draft = settings.get(conn, DRAFT)
+    if draft:
+        return Connection.from_saved(draft["connection"]) if "connection" in draft else None
+    chosen = services(request).library.chosen()
+    return chosen and chosen.connection
+
+
+# Testing the connection in use, from Settings
+
+
+def test(request: Request) -> Response:
+    chosen = services(request).library.chosen()
+    if not chosen:
+        return RedirectResponse(START, 303)
+    media_server = services(request).media_server
+    try:
+        connection = media_server.reconnect(chosen.connection)
+        libraries = media_server.music_libraries(connection)
+    except MediaServerError as error:
+        return connections_page(request, media_server_problem=error)
+    if chosen.library.id not in {library.id for library in libraries}:
+        problem = (
+            f"{connection.server_name} answers, but the music library {chosen.library.name} "
+            "is gone. Choose another one."
+        )
+        return connections_page(request, media_server_problem=problem)
+    # What failed before gets another chance.
+    services(request).library.read_in_background()
+    services(request).playlists.go_on()
+    return works("media-server")
 
 
 routes = [
@@ -245,4 +302,5 @@ routes = [
     Route(SERVER, choose_server, methods=["POST"]),
     Route(LIBRARY, show_libraries),
     Route(LIBRARY, choose_library, methods=["POST"]),
+    Route(f"{CONNECTIONS}/media-server", test, methods=["POST"]),
 ]

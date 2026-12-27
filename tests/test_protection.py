@@ -13,7 +13,7 @@ def test_a_change_asked_for_by_another_site_is_refused(browser, tourtape, plex_t
     assert plex_tv.requests == []
 
 
-@pytest.mark.parametrize("path", ["/sign-in", "/sign-in/media-server", "/settings/sign-in"])
+@pytest.mark.parametrize("path", ["/sign-in", "/sign-in/media-server", "/settings/security"])
 def test_another_site_cannot_change_how_the_user_signs_in(browser, tourtape, plex_tv, plex, path):
     connect_plex(browser, plex_tv)
 

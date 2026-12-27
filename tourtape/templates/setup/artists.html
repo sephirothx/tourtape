@@ -1,0 +1,11 @@
+{% extends "setup/wizard.html" %}
+{% block title %}Pick your first artists{% endblock %}
+{% block scripts %}<script src="/static/artists.js" defer></script>{% endblock %}
+{% block main %}
+<h1>Pick your first artists</h1>
+<p>Turn on the artists whose tours you want to follow. You can change this at any time.</p>
+{% include "artists_find.html" %}
+{% endblock %}
+{% block next %}
+<form method="post" action="/setup/finish"><button id="next" class="main">Finish setup</button></form>
+{% endblock %}

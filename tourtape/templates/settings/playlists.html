@@ -1,0 +1,21 @@
+{% extends "settings/frame.html" %}
+{% from "look_choice.html" import look_choice %}
+{% from "setting.html" import setting %}
+{% block tab %}
+{% for id, name, chosen in [("artists-view", "artists", look.artists), ("tour-view", "tour", look.tour)] %}
+{% call setting(settings[id]) %}
+{{ look_choice(name, settings[id].label, settings[id].options, chosen, "/settings/playlists") }}
+{% endcall %}
+{% endfor %}
+<section class="block facts">
+  <h2>How tour playlists are made</h2>
+  <p>This is the same for every playlist, so there is nothing to choose.</p>
+  <ul>
+    <li><strong>Songs:</strong> the typical set in concert order, then the other songs of the tour, most-played first.</li>
+    <li><strong>Left out:</strong> recorded intros, and solos and jams, unless your library has a track with that exact title. Medleys are split into their songs.</li>
+    <li><strong>Covers:</strong> the recording of the artist on tour, or else that of the original artist.</li>
+    <li><strong>Several versions:</strong> the earliest studio album. Live albums and compilations are a last resort.</li>
+    <li><strong>Name:</strong> Artist – Tour (Year). You can rename a playlist in {{ media_server_name }}.</li>
+  </ul>
+</section>
+{% endblock %}

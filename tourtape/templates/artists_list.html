@@ -1,6 +1,6 @@
 {% from "look_choice.html" import look_choice -%}
 <div id="artists" class="block" data-search="{{ search }}" data-show="{{ show }}"
-     hx-get="/artists/list?seen={{ version }}" hx-sync="#found:abort"
+     hx-get="{{ page }}/list?seen={{ version }}" hx-sync="#found:abort"
      hx-trigger="every {{ '1s' if reading else '3s' if waiting and not trouble else '60s' }}">
   {% if problem %}
   <div class="problem" role="status">
@@ -19,8 +19,13 @@
   {% endif %}
   {% if was_read and key_missing %}
   <div class="notice">
+    {% if key_untested %}
+    <p>The setlist.fm key that you entered isn't in use yet, because it didn't pass its test. Without a key, Tourtape can't find the tours of the artists you track.</p>
+    <form method="post" action="{{ "/setup/setlistfm" if in_setup else "/settings/connections/setlistfm" }}/test"><button id="test-key">Test the key again</button></form>
+    {% else %}
     <p>Tourtape needs a setlist.fm key to find the tours of the artists you track.</p>
-    <a class="button" id="add-key" href="/setup/setlistfm">Add your key</a>
+    <a class="button" id="add-key" href="{{ "/setup/setlistfm" if in_setup else settings["setlistfm-key"].path }}">Add your key</a>
+    {% endif %}
   </div>
   {% elif waiting and trouble %}
   <div class="problem" role="status">{% include "tracking_trouble.html" %}</div>
@@ -28,11 +33,11 @@
   {% if was_read %}
   <div class="page-header">
     <p class="dim">{{ tracked }} tracked of {{ in_library }} in your library</p>
-    {{ look_choice("artists", "View", [("cards", "Cards"), ("table", "Table")], view, back) }}
+    {% if not in_setup %}{{ look_choice("artists", "View", settings["artists-view"].options, view, "/artists" ~ looking_for) }}{% endif %}
   </div>
   {% endif %}
   {% if artists %}
-  {% include "artists_table.html" if view == "table" else "artists_cards.html" %}
+  {% include {"table": "artists_table.html", "rows": "setup/artists_rows.html"}.get(view, "artists_cards.html") %}
   {% elif in_library and search.strip() %}
   <p role="status">No artist matches that search.</p>
   {% elif in_library %}

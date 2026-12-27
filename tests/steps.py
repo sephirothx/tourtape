@@ -7,7 +7,9 @@ from tests.fakes.lidarr import KEY
 from tests.fakes.plex import FakePlexTv
 from tests.harness import Browser, Page
 
+WELCOME = "/setup"
 SETUP = "/setup/media-server"
+CONNECTIONS = "/settings/connections"
 
 
 def start_sign_in(
@@ -43,7 +45,7 @@ def sign_in_with_password(browser: Browser, password: str) -> Page:
 def choose_method(browser: Browser, method: str, password: str = "") -> Page:
     """Chooses how to sign in to Tourtape: password, media_server or either."""
     return browser.submit(
-        browser.open("/settings/sign-in"), "Save", method=method, password=password, again=password
+        browser.open("/settings/security"), "Save", method=method, password=password, again=password
     )
 
 
@@ -78,8 +80,9 @@ def artist_names(page: Page) -> list[str]:
 SETLISTFM_SETUP = "/setup/setlistfm"
 
 
-def enter_key(browser: Browser, key: str = "made-up-key") -> Page:
-    return browser.submit(browser.open(SETLISTFM_SETUP), "Test and save", key=key)
+def enter_key(browser: Browser, key: str = "made-up-key", place: str = CONNECTIONS) -> Page:
+    """Enters a setlist.fm key, in Settings or in the setup wizard."""
+    return browser.submit(browser.open(place), "Test and save the key", key=key)
 
 
 def track(browser: Browser, artist) -> str:
@@ -151,7 +154,9 @@ def marks(page: Page) -> dict[str, str]:
 
 def check_now(browser: Browser) -> Page:
     """Starts a check, and returns the Activity page once it has ended."""
-    browser.submit(browser.open("/activity"), "Check now")
+    page = browser.open("/activity")
+    if not is_checking(page):  # The daily one can be due, if the test moved the clock.
+        browser.submit(page, "Check now")
     return ended_check(browser)
 
 
@@ -178,11 +183,31 @@ def albums(page: Page) -> dict[str, str | None]:
     }
 
 
-LIDARR = "/settings/lidarr"
+LIDARR_SETUP = "/setup/lidarr"
+LIDARR_MODE = "/settings/missing-songs"
 
 
-def connect_lidarr(browser: Browser, lidarr, address: str | None = None, key: str = KEY) -> Page:
-    """Enters the address and the key of a fake Lidarr."""
+def connect_lidarr(
+    browser: Browser,
+    lidarr,
+    address: str | None = None,
+    key: str = KEY,
+    place: str = CONNECTIONS,
+) -> Page:
+    """Enters the address and the key of a fake Lidarr, in Settings or in the setup wizard."""
     if address is None:
         address = lidarr.address
-    return browser.submit(browser.open(LIDARR), "Test and save", address=address, key=key)
+    page = browser.open(place)
+    return browser.submit(page, "Test and save Lidarr", address=address, key=key)
+
+
+def next_step(browser: Browser, page: Page | None = None, button: str = "Next") -> Page:
+    return browser.submit(page or browser.open("/"), button)
+
+
+def finish_setup(browser: Browser, method: str = "media_server", password: str = "") -> Page:
+    """Goes through what is left of the wizard after the media server, and skips the rest."""
+    lidarr = next_step(browser, browser.open(SETLISTFM_SETUP), "Go on without a key")
+    sign_in = next_step(browser, lidarr, "Skip Lidarr")
+    artists = browser.submit(sign_in, "Save", method=method, password=password, again=password)
+    return browser.submit(artists, "Finish setup")

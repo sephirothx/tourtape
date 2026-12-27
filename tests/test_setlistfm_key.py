@@ -6,6 +6,7 @@ import pytest
 
 from tests.fakes.base import Response
 from tests.steps import (
+    CONNECTIONS,
     SETLISTFM_SETUP,
     choose_method,
     connect_plex,
@@ -22,28 +23,43 @@ def signed_in(browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
 
 
-def test_a_key_that_works_is_saved(browser, setlistfm):
-    page = browser.open(SETLISTFM_SETUP)
+def key_part(page) -> str:
+    """What the page says about setlist.fm. In Settings there are other connections as well."""
+    [part] = page.all("#setlistfm") or page.all("main")
+    return " ".join(part.get_text(" ").split())
+
+
+@pytest.fixture(params=[SETLISTFM_SETUP, CONNECTIONS])
+def place(request):
+    """The same form is in the setup wizard and in Settings."""
+    return request.param
+
+
+def test_a_key_that_works_is_saved(browser, setlistfm, place):
+    page = browser.open(place)
     assert page.all("a[href='https://www.setlist.fm/settings/api']")
     assert "about a minute" in page.text
 
-    page = enter_key(browser)
+    page = enter_key(browser, place=place)
 
     assert page.status == 200
-    assert "Connected" in page.text
+    assert "Connected" in key_part(page)
 
 
-def test_a_new_key_that_is_refused_can_be_tested_again_without_typing_it(browser, setlistfm, clock):
-    page = enter_key(browser, "brand-new-key")
+def test_a_new_key_that_is_refused_can_be_tested_again_without_typing_it(
+    browser, tourtape, setlistfm, clock, place
+):
+    page = enter_key(browser, "brand-new-key", place)
 
     assert "refused this key" in page.one(".problem").get_text()
     assert "about a minute" in page.one(".problem").get_text()
-    assert "Connected" not in page.text
+    assert "Connected" not in key_part(page)
 
     setlistfm.keys.add("brand-new-key")
     clock.advance(minutes=1)
-    page = browser.submit(browser.open(SETLISTFM_SETUP), "Test again")
-    assert "Connected" in page.text
+    tourtape.restart()
+    page = browser.submit(browser.open(place), "Test again")
+    assert "Connected" in key_part(page)
     assert page.all(".problem") == []
 
 
@@ -72,7 +88,7 @@ def test_a_key_cannot_be_tested_while_setlistfm_is_away(browser, setlistfm, trou
 
     assert "setlist.fm" in page.one(".problem").get_text()
     assert "refused" not in page.one(".problem").get_text()
-    assert "Connected" not in page.text
+    assert "Connected" not in key_part(page)
 
 
 @pytest.mark.parametrize("key", ["", "two words", "ключ"])
@@ -163,5 +179,20 @@ def test_a_key_is_not_saved_if_the_session_ended_during_its_test(
 
     assert other_browser.pages[-1].path == "/sign-in"
     page = browser.open(SETLISTFM_SETUP)
-    assert "Connected" not in page.text
+    assert "Connected" not in key_part(page)
     assert "Test again" not in page.text
+
+
+def test_the_saved_key_can_be_tested_without_typing_it(browser, plex_tv, plex, setlistfm, clock):
+    enter_key(browser)
+    clock.advance(seconds=5)
+    page = browser.submit(browser.open(CONNECTIONS), "Test the saved key")
+    assert "accepted your key just now" in key_part(page)
+
+    setlistfm.keys.clear()
+    clock.advance(seconds=5)
+    page = browser.submit(page, "Test the saved key")
+    assert "refused this key" in page.one("#setlistfm .problem").get_text()
+
+    # It stays the key in use, for when setlist.fm accepts it again.
+    assert "Test again" not in browser.open(CONNECTIONS).text

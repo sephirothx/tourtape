@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "look_choice.html" import look_choice %}
+{% from "setting.html" import setting %}
+{% block title %}{{ tabs[tab] ~ " · " if tab }}Settings{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/settings.css">{% endblock %}
+{% block scripts %}<script src="/static/settings.js" defer></script>{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+<form id="find-setting" class="find" role="search" method="get" action="/settings/search" hx-get="/settings/search" hx-target="#results" hx-sync="this:replace"
+      hx-trigger="submit, input changed delay:200ms from:#search">
+  <label class="field">
+    <span class="unseen">Search settings</span>
+    <input type="search" id="search" name="search" value="{{ search }}" placeholder="Search settings" autocomplete="off" autocapitalize="none" spellcheck="false">
+  </label>
+  <noscript><button>Search</button></noscript>
+</form>
+{# While something is in here, the tabs are hidden. So what was typed there is still there after. #}
+<div id="results" role="region" aria-label="Settings found" aria-live="polite">{% block results %}{% endblock %}</div>
+<div class="settings-body block">
+  {% call setting(settings["theme"]) %}
+  {{ look_choice("theme", settings["theme"].label, settings["theme"].options, look.theme, "/settings/" ~ (tab or "connections")) }}
+  {% endcall %}
+  <nav class="tabs" aria-label="Settings">
+    {% for id, name in tabs.items() %}<a href="/settings/{{ id }}"{% if id == tab %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+  </nav>
+  {% block tab %}{% endblock %}
+</div>
+{% endblock %}

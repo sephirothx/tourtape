@@ -19,7 +19,7 @@
       <td>{% if artist.trackable %}{% include "tracking_switch.html" %}{% endif %}</td>
       <td>
         {% if artist.trackable %}
-        <a class="name" id="artist-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>
+        <a class="name" id="artist-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}{{ looking_for }}">{{ artist.name }}</a>
         {% if status %}{% include "state_chip.html" %}{% endif %}
         {% if tour %}<p class="dim narrow-only">{{ tour.label }}<br>{{ dates(tour) }}<br>{{ count(tour.shows, "show") }}</p>{% endif %}
         {% else %}

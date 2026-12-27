@@ -80,7 +80,7 @@ def no_new_check(browser, band, number):
 
 
 def choose_time(browser, time):
-    return browser.submit(browser.open("/settings/check"), "Save", time=time)
+    return browser.submit(browser.open("/settings/schedule"), "Save", time=time)
 
 
 # What a check does
@@ -641,5 +641,5 @@ def test_an_artist_untracked_during_the_check_is_left_out(browser, four, setlist
 
 
 def test_activity_and_logs_need_a_session(other_browser, followed):
-    for path in ("/activity", "/activity/part", "/settings/check", "/logs"):
+    for path in ("/activity", "/activity/part", "/settings/schedule", "/logs"):
         assert other_browser.open(path).path == "/sign-in"

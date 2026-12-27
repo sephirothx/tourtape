@@ -47,17 +47,17 @@
   {% if songs and lidarr.trouble %}
   <div class="problem lidarr-trouble" role="status">
     <p>{{ lidarr.trouble }}</p>
-    <p>Tourtape tries again by itself. <a id="check-lidarr" href="/settings/lidarr">Check the connection</a></p>
+    <p>Tourtape tries again by itself. <a id="check-lidarr" href="/settings/connections#lidarr">Check the connection</a></p>
   </div>
   {% endif %}
   {% if songs %}
   <p class="dim">{{ count(songs|length, "song") }} of your tracked artists' latest tours {{ "is" if songs|length == 1 else "are" }} not in your library. The most-played come first.</p>
   {% if lidarr.asks %}
-  <p class="dim">{% if lidarr.waiting %}Tourtape is asking Lidarr which albums have these songs.{% else %}A song gets a button if Lidarr knows its album. Covers don't get one.{% endif %} <a id="to-lidarr" href="/settings/lidarr">Lidarr settings</a></p>
+  <p class="dim">{% if lidarr.waiting %}Tourtape is asking Lidarr which albums have these songs.{% else %}A song gets a button if Lidarr knows its album. Covers don't get one.{% endif %} <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
   {% elif lidarr.connected %}
-  <p class="dim">Lidarr is turned off. <a id="to-lidarr" href="/settings/lidarr">Lidarr settings</a></p>
+  <p class="dim">Lidarr is turned off. <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
   {% else %}
-  <p class="dim">If you use Lidarr, it can add albums that have these songs. <a id="to-lidarr" href="/settings/lidarr">Connect Lidarr</a></p>
+  <p class="dim">If you use Lidarr, it can add albums that have these songs. <a id="to-lidarr" href="/settings/connections#lidarr">Connect Lidarr</a></p>
   {% endif %}
   {# A narrow screen has no room for all columns, so their contents move under the song there. #}
   <table class="table">

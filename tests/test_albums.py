@@ -11,7 +11,7 @@ from tests.fakes.base import Response
 from tests.fakes.lidarr import FAILED
 from tests.fakes.setlistfm import song
 from tests.steps import (
-    LIDARR,
+    LIDARR_MODE,
     built_page,
     check_now,
     choose_method,
@@ -292,7 +292,7 @@ def test_lidarr_is_looked_at_again_before_anything_is_sent(
     elif change == "refused":
         lidarr.key = "another-key"
     else:
-        browser.submit(browser.open(LIDARR), "Save", mode="off")
+        browser.submit(browser.open(LIDARR_MODE), "Save", mode="off")
 
     page = browser.submit(page, "Add the whole album")
 
@@ -489,7 +489,7 @@ def test_a_request_to_another_lidarr_does_not_count(browser, one_album, lidarr, 
 
 
 def test_off_means_that_lidarr_is_never_asked(browser, tourtape, one_album, lidarr):
-    browser.submit(browser.open(LIDARR), "Save", mode="off")
+    browser.submit(browser.open(LIDARR_MODE), "Save", mode="off")
     asked = len(lidarr.requests)
 
     tourtape.restart()
@@ -500,7 +500,7 @@ def test_off_means_that_lidarr_is_never_asked(browser, tourtape, one_album, lida
     assert "Lidarr is turned off" in page.text
     assert len(lidarr.requests) == asked
 
-    browser.submit(browser.open(LIDARR), "Save", mode="ask")
+    browser.submit(browser.open(LIDARR_MODE), "Save", mode="ask")
     assert "Add album" in albums(missing_page(browser))["Missing Song"]
 
 
@@ -510,10 +510,10 @@ def test_turning_lidarr_off_stops_what_is_being_asked(browser, tourtape, one_alb
     missing_page(browser)
     before = len(lidarr.requests)
     lidarr.gate.clear()
-    browser.submit(browser.open(LIDARR), "Save", mode="ask")  # It asks Lidarr again.
+    browser.submit(browser.open(LIDARR_MODE), "Save", mode="ask")  # It asks Lidarr again.
     browser.wait_for("/missing", lambda _: len(lidarr.requests) > before)
 
-    browser.submit(browser.open(LIDARR), "Save", mode="off")
+    browser.submit(browser.open(LIDARR_MODE), "Save", mode="off")
     lidarr.gate.set()
     check_now(browser)
 

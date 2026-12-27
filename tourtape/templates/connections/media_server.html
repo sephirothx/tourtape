@@ -1,0 +1,17 @@
+{% from "setting.html" import setting %}
+{% set chosen = media_server.chosen %}
+{% with problem = media_server.problem, sign_in_needed = media_server.sign_in_needed %}{% include "setup/problem.html" %}{% endwith %}
+{% if works == "media-server" %}
+<p role="status"><span class="chip good">Connected</span> {{ media_server_name }} answered just now, and the music library is there.</p>
+{% endif %}
+{% for id, value, link, text in [
+  ("media-server-account", chosen.connection.account.name, "/setup/media-server", "Sign in again"),
+  ("media-server-server", chosen.connection.server_name ~ " at " ~ chosen.connection.address, "/setup/media-server/server", "Change the server"),
+  ("media-server-library", chosen.library.name, "/setup/media-server/library", "Change the library"),
+] %}
+{% call setting(settings[id]) %}
+<p>{{ value }}</p>
+<p><a class="button" href="{{ link }}">{{ text }}</a></p>
+{% endcall %}
+{% endfor %}
+<form method="post" action="/settings/connections/media-server"><button>Test {{ media_server_name }}</button></form>

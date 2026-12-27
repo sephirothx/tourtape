@@ -231,7 +231,7 @@ def test_nothing_is_said_to_be_complete_before_the_shows_were_read(
 
     assert "Nothing is missing" not in page.text
     assert "still has to check Sample Band" in page.text
-    assert page.all(".problem a[href='/setup/setlistfm']")
+    assert page.all(".problem a[href='/settings/connections#setting-setlistfm-key']")
 
 
 def test_songs_that_were_not_looked_for_are_not_missing(

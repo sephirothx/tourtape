@@ -12,9 +12,9 @@
 </ol>
 {% endmacro %}
 {% set tour = status.tour %}
-<div id="tour" hx-get="/artists/{{ artist.mbid }}/tour?seen={{ version }}" hx-swap="outerHTML"
+<div id="tour" hx-get="/artists/{{ artist.mbid }}/tour{{ looking_for ~ "&" if looking_for else "?" }}seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '2s' if (status.waiting and not trouble) or (playlist.waiting and not playlist.trouble) else '60s' }}">
-  <p><a id="to-artists" href="/artists">← Artists</a></p>
+  <p><a id="to-artists" href="/artists{{ looking_for }}">← Artists</a></p>
   <header class="tour-header">
     <div class="picture">{% include "artist_picture.html" %}</div>
     <div class="about-tour">
@@ -33,7 +33,7 @@
       {% elif status.waiting and not tour and not trouble %}
       <p role="status">Tourtape is about to read their shows from setlist.fm. This can take a minute.</p>
       {% endif %}
-      <form method="post" action="/artists/{{ artist.mbid }}/tracking">
+      <form method="post" action="/artists/{{ artist.mbid }}/tracking{{ looking_for }}">
         <input type="hidden" name="tracked" value="{{ 'no' if status.tracked else 'yes' }}">
         {% if status.tracked %}
         <button id="track">Stop tracking</button>
@@ -54,7 +54,7 @@
   {% set typical = tour.songs|selectattr("typical")|list %}
   {% set encore = typical|selectattr("encore")|list %}
   {% set other = tour.songs|rejectattr("typical")|list %}
-  {{ look_choice("tour", "View", [("sheet", "Setlist sheet"), ("table", "Song table")], view, "/artists/" ~ artist.mbid) }}
+  {{ look_choice("tour", "View", settings["tour-view"].options, view, "/artists/" ~ artist.mbid ~ looking_for) }}
   {% if view == "table" %}
   {% include "song_table.html" %}
   {% else %}

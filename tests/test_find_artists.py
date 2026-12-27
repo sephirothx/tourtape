@@ -124,3 +124,21 @@ def test_a_search_cannot_change_the_page(browser, artists):
 
     assert page.one("#search")["value"] == '"><script>alert(1)</script>'
     assert "alert" not in "".join(script.get_text() for script in page.all("script"))
+
+
+def test_the_way_back_from_an_artist_leads_to_the_same_list(browser, artists, setlistfm):
+    page = find(browser, search="sample & trio", show="tracked")
+    assert page.path == "/artists"
+    page = find(browser, search="sample", show="tracked")
+    setlistfm.add_show(artists["Sample Trio"], "2026-06-01", ["One"])
+    tour_page(browser, artists["Sample Trio"])
+
+    page = browser.open(page.one(".card h2 a")["href"])
+    page = browser.submit(page, "Song table")
+    page = browser.open(page.one("#tour")["hx-get"].partition("seen=")[0])  # Replaces the page.
+    page = browser.submit(page, "Rebuild now")
+    page = browser.submit(page, "Stop tracking")
+
+    page = browser.open(page.one("#to-artists")["href"])
+    assert page.one("#search")["value"] == "sample"
+    assert page.one("[name=show][checked]")["value"] == "tracked"

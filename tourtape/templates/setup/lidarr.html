@@ -1,0 +1,7 @@
+{% extends "setup/wizard.html" %}
+{% block title %}Connect Lidarr{% endblock %}
+{% set skips = None if lidarr.connected else "Skip Lidarr" %}
+{% block main %}
+<h1>Connect Lidarr</h1>
+{% with action = "/setup/lidarr" %}{% include "connections/lidarr.html" %}{% endwith %}
+{% endblock %}

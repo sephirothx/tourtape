@@ -1,0 +1,15 @@
+{% extends "settings/frame.html" %}
+{% block tab %}
+<section class="block connection" id="media-server">
+  <h2>{{ media_server_name }}</h2>
+  {% include "connections/media_server.html" %}
+</section>
+<section class="block connection" id="setlistfm">
+  <h2>setlist.fm</h2>
+  {% with action = "/settings/connections/setlistfm" %}{% include "connections/setlistfm.html" %}{% endwith %}
+</section>
+<section class="block connection" id="lidarr">
+  <h2>Lidarr</h2>
+  {% with action = "/settings/connections/lidarr" %}{% include "connections/lidarr.html" %}{% endwith %}
+</section>
+{% endblock %}

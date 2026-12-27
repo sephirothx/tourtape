@@ -11,7 +11,7 @@ from starlette.routing import Route
 from tourtape import look
 from tourtape.library import Artist
 from tourtape.pages import not_found, render, services, takes_form
-from tourtape.pages.artists import list_context
+from tourtape.pages.artists import list_context, looking_for
 
 
 def show(request: Request) -> Response:
@@ -40,8 +40,9 @@ def set_tracking(request: Request, form: FormData) -> Response:
     else:
         return _unknown(request)
     if "hx-request" in request.headers:  # The switch on the artists page.
-        return render(request, "artists_list.html", **list_context(request, form))
-    return RedirectResponse(f"/artists/{mbid}", 303)
+        context = list_context(request, form, in_setup="in_setup" in form)
+        return render(request, "artists_list.html", **context)
+    return RedirectResponse("/setup/artists" if "in_setup" in form else _address(request), 303)
 
 
 def rebuild(request: Request) -> Response:
@@ -52,7 +53,11 @@ def rebuild(request: Request) -> Response:
     with services(request).database.write() as conn:
         playlists.ask(conn, mbid)
     playlists.go_on(mbid)
-    return RedirectResponse(f"/artists/{mbid}", 303)
+    return RedirectResponse(_address(request), 303)
+
+
+def _address(request: Request) -> str:
+    return f"/artists/{request.path_params['mbid']}{looking_for(request.query_params)}"
 
 
 def _tour(request: Request) -> dict[str, Any] | None:
@@ -75,6 +80,7 @@ def _tour(request: Request) -> dict[str, Any] | None:
         "trouble": trouble if status.waiting else None,
         "playlist": services(request).playlists.show(mbid),
         "key_missing": services(request).setlistfm.key() is None,
+        "looking_for": looking_for(request.query_params),
     }
     return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
 
