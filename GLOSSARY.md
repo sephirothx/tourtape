@@ -57,7 +57,7 @@ The track in the library chosen for a song in a setlist.
 A song the artist played that another artist originally recorded.
 
 **Original artist**:
-The artist who first recorded a cover. If setlist.fm gives only their name and it fits several library artists, the user chooses.
+The artist who first recorded a cover. If setlist.fm gives only their name and it isn't clear which library artist that is, the user chooses.
 _Avoid_: Covered artist, composer
 
 **Missing song**:
