@@ -33,6 +33,7 @@ class Runtime:
     clock: Clock = field(default_factory=SystemClock)
     timeout_seconds: float = 15  # For each wait on an outside service.
     service_urls: Mapping[str, str] = field(default_factory=dict)  # Only tests fill this.
+    setlistfm_requests_a_day: int = 1440  # What setlist.fm allows a standard key.
     migrations_dir: Path = Path(__file__).parent / "migrations"
 
     def service_url(self, name: str, default: str) -> str:

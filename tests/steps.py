@@ -1,5 +1,6 @@
 """Things a user does that many tests start with."""
 
+from collections.abc import Callable
 from urllib.parse import parse_qs, urlsplit
 
 from tests.fakes.plex import FakePlexTv
@@ -43,3 +44,47 @@ def is_reading(page: Page) -> bool:
 
 def artist_names(page: Page) -> list[str]:
     return [card.h2.get_text(strip=True) for card in page.all(".card")]
+
+
+SETLISTFM_SETUP = "/setup/setlistfm"
+
+
+def enter_key(browser: Browser, key: str = "made-up-key") -> Page:
+    return browser.submit(browser.open(SETLISTFM_SETUP), "Test and save", key=key)
+
+
+def track(browser: Browser, artist) -> str:
+    """Turns on the switch of an artist of the fake Plex. Returns where the tour page is."""
+    page = browser.submit(browser.open("/artists"), f"Track {artist.name}")
+    assert page.path == f"/artists/{artist.mbid}"
+    return page.path
+
+
+def let_time_pass(browser: Browser, path: str, until: Callable[[Page], bool]) -> Page:
+    """Reopens a page while the clock runs. Tourtape waits between requests to setlist.fm."""
+
+    def done(page: Page) -> bool:
+        if until(page):
+            return True
+        browser.app.clock.advance(seconds=0.25)
+        return False
+
+    return browser.wait_for(path, done)
+
+
+def tour_page(browser: Browser, artist) -> Page:
+    """The page of a tracked artist, once Tourtape has read their shows."""
+    return let_time_pass(
+        browser,
+        f"/artists/{artist.mbid}",
+        lambda page: state(page) != "Waiting for the first check",
+    )
+
+
+def state(page: Page) -> str:
+    return page.one(".tour-header .chip").get_text(strip=True)
+
+
+def played(page: Page, part: str) -> list[str]:
+    """The songs in a part of the setlist sheet: "main", "encore" or "other"."""
+    return [title.get_text(strip=True) for title in page.all(f".sheet .{part} .song")]

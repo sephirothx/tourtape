@@ -6,6 +6,8 @@ from tourtape.database import Database
 from tourtape.library import Library
 from tourtape.media_server import MediaServer
 from tourtape.runtime import Clock
+from tourtape.setlistfm import SetlistFm
+from tourtape.tracking import Tracking
 
 
 @dataclass(frozen=True)
@@ -14,3 +16,5 @@ class Services:
     database: Database
     media_server: MediaServer
     library: Library
+    setlistfm: SetlistFm
+    tracking: Tracking

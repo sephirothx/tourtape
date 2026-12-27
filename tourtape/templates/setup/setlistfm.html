@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Your setlist.fm key{% endblock %}
+{% block main %}
+<div class="narrow">
+  <h1>Your setlist.fm key</h1>
+  <p>Tourtape reads tours from setlist.fm, which needs a free key of your own. <a href="https://www.setlist.fm/settings/api" target="_blank" rel="noopener">Get a key at setlist.fm</a></p>
+  {% include "setup/problem.html" %}
+  {% if untested %}
+  <form method="post" action="/setup/setlistfm/test">
+    <p>The key that you entered isn't in use yet.{% if connected %} Your earlier key stays in use until then.{% endif %}</p>
+    <button class="main">Test again</button>
+  </form>
+  {% elif connected and not problem %}
+  <p role="status"><span class="chip good">Connected</span> setlist.fm accepted your key. <a href="/artists">Go to your artists</a></p>
+  {% endif %}
+  <form method="post" action="/setup/setlistfm">
+    <label class="field">
+      <span>{% if connected or untested %}Another key{% else %}Key{% endif %}</span>
+      <input type="password" name="key" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="key-hint">
+      <span class="dim" id="key-hint">A new key can take about a minute to work. Tourtape never shows a saved key.</span>
+    </label>
+    <button {% if not untested and not connected %}class="main"{% endif %}>Test and save</button>
+  </form>
+  <p class="dim requests">Tourtape has sent {{ "{:,}".format(requests_today) }} of {{ "{:,}".format(requests_a_day) }} requests that setlist.fm allows today.</p>
+</div>
+{% endblock %}

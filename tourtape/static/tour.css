@@ -1,0 +1,36 @@
+#tour { display: grid; gap: 20px; }
+.tour-header { display: grid; grid-template-columns: minmax(96px, 200px) minmax(0, 1fr); gap: 24px; align-items: center; }
+.about-tour { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.about-tour form { margin-top: 8px; }
+
+/* The sheet is paper in both themes. */
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  margin: 18px auto;
+  padding: 52px clamp(18px, 4vw, 48px) 36px;
+  background: #fdfcf7;
+  color: #17151a;
+  box-shadow: 0 10px 30px #0004;
+  transform: rotate(-0.4deg);
+}
+.sheet::before, .sheet::after { content: ""; position: absolute; top: -12px; width: 110px; height: 30px; background: #2c2930; }
+.sheet::before { left: -14px; transform: rotate(-5deg); }
+.sheet::after { right: -14px; transform: rotate(6deg); }
+.sheet p { color: #5b5560; font-size: 14px; }
+.sheet .artist-name, .sheet .song { color: #17151a; font-family: "Permanent Marker", "Marker Felt", "Segoe Print", "Comic Sans MS", cursive; font-weight: 400; overflow-wrap: anywhere; }
+.sheet .artist-name { font-size: clamp(30px, 5vw, 46px); line-height: 1.15; }
+.sheet h2 { margin-top: 14px; padding-top: 10px; border-top: 3px solid #17151a; color: #5b5560; font-size: 14px; font-weight: 600; }
+.sheet ol { margin: 0; padding: 0; list-style: none; }
+.sheet .main { margin-top: 18px; }
+.sheet li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sheet .song { min-width: 0; font-size: clamp(18px, 2.4vw, 24px); line-height: 1.45; }
+.sheet .about { flex: none; max-width: 45%; color: #5b5560; font-size: 14px; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .tour-header { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .sheet { padding: 40px 18px 24px; }
+  .sheet::before { left: -8px; }
+  .sheet::after { right: -8px; }
+}

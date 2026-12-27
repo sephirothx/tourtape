@@ -2,7 +2,7 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version is being built. So far you can connect Plex and see your library artists.
+**Status:** the first version is being built. So far you can connect Plex, enter a setlist.fm key, and track artists to see the typical set of their latest tour.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
@@ -31,9 +31,9 @@ Then start it, and open the address that it prints:
 | `--host` | `TOURTAPE_HOST` | `127.0.0.1`, so only this computer |
 | `--port` | `TOURTAPE_PORT` | `8788` |
 
-**Tourtape has no sign-in yet, so keep it on this computer.** Anyone who can open its pages can see your artists, change the connection, and get hold of your Plex token by pointing Tourtape at a server of their own.
+**Tourtape has no sign-in yet, so keep it on this computer.** Anyone who can open its pages can see your artists, change the connections, and get hold of your Plex token by pointing Tourtape at a server of their own.
 
-All data is in the one data folder: `tourtape.db` (settings, artists and the Plex token, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
+All data is in the one data folder: `tourtape.db` (settings, artists, tours, the Plex token and the setlist.fm key, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
 
 ## Work on it
 
@@ -53,7 +53,8 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Something that pages use**, such as a new connection: create it in `create_app` and add it to `Services`.
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.
-- **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`.
+- **setlist.fm:** ask it only through the one `SetlistFm` in `Services`, which keeps to two requests a second and 1,440 a day. A tour is worked out in `tourtape/tours.py` and nowhere else. To have an artist's shows read again, set `read_at` to NULL in `tracked_artists`, for example in a migration.
+- **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`. Use `let_time_pass` for a page that waits for setlist.fm.
 - **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`.
 
 **Dependencies:** edit `requirements.in` or `requirements-dev.in`, then lock them with [pip-tools](https://pypi.org/project/pip-tools/) under Python 3.14:

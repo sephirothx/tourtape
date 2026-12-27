@@ -21,27 +21,33 @@ def show(request: Request) -> Response:
     if not library.chosen():
         return RedirectResponse("/setup/media-server", 303)
     library.read_if_old()
-    return render(request, "artists.html", **_list(request))
+    return render(request, "artists.html", **list_context(request))
 
 
 def show_list(request: Request) -> Response:
     """The changing part of the page. The page asks for it again and again."""
     services(request).library.read_if_old()
-    context = _list(request)
+    context = list_context(request)
     if request.query_params.get("seen") == context["version"]:
         return Response(status_code=204)  # Nothing new, so the page is left as it is.
     return render(request, "artists_list.html", **context)
 
 
-def _list(request: Request) -> dict[str, Any]:
+def list_context(request: Request) -> dict[str, Any]:
     library = services(request).library
     # Asked for first: if reading ends right after this, the page asks once more.
     reading = library.reading
+    tracking = services(request).tracking
+    statuses = tracking.statuses()
     shown = {
         "reading": reading,
         "problem": library.problem,
         "was_read": library.was_read(),
         "artists": library.artists(),
+        "statuses": statuses,
+        "waiting": any(status.waiting for status in statuses.values()),
+        "trouble": tracking.trouble(),
+        "key_missing": services(request).setlistfm.key() is None,
     }
     return {**shown, "version": sha256(repr(shown).encode()).hexdigest()[:16]}
 
