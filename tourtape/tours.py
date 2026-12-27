@@ -1,11 +1,15 @@
 """Works out a tour from its shows: which songs were played, how often and where in a show."""
 
+import re
+from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 from statistics import mean, median
 from typing import NamedTuple
 
 from tourtape.setlistfm import Show, SongPlayed
+from tourtape.solos import is_solo
 
 
 class SongId(NamedTuple):
@@ -15,6 +19,11 @@ class SongId(NamedTuple):
     title: str
     original_artist: str  # Of a cover.
     original_artist_mbid: str
+
+    @property
+    def is_solo(self) -> bool:
+        """Whether this is a solo or jam, going by the title."""
+        return is_solo(self.title, cover=bool(self.original_artist))
 
 
 @dataclass(frozen=True)
@@ -47,23 +56,41 @@ class Tour:
 
 
 def usable(show: Show, today: date) -> bool:
-    """Shows in the future and shows without songs are ignored everywhere."""
-    return show.day <= today and bool(show.setlist)
+    """Shows in the future and shows without songs are ignored everywhere. Solos and jams are no
+    songs here even if the library has them, so that it never decides which tour is the latest."""
+    return show.day <= today and any(
+        not _identity(song, title).is_solo for song in show.setlist for title in _titles(song)
+    )
 
 
-def work_out(label: str, shows: list[Show]) -> Tour:
-    """The tour that these shows make up. All must be usable, and there must be at least one."""
+def solos(shows: list[Show]) -> set[str]:
+    """The titles of all solos and jams in these shows."""
+    return {
+        title
+        for show in shows
+        for song in show.setlist
+        for title in _titles(song)
+        if _identity(song, title).is_solo
+    }
+
+
+def work_out(label: str, shows: list[Show], solos_in_library: Collection[str]) -> Tour:
+    """The tour that these shows make up. All must be usable, and there must be at least one.
+
+    Solos and jams are left out, except those whose titles are in `solos_in_library`.
+    """
     shows = sorted(shows, key=lambda show: (show.day, show.id))
     played: dict[SongId, list[tuple[Show, float, bool]]] = {}
     lengths = []
-    for show in shows:
+    for show, entries in zip(shows, _songs(shows, solos_in_library), strict=True):
         # A song that was played twice counts once, where it came first.
-        songs = {_identity(song): song for song in reversed(show.setlist)}
-        in_order = sorted(songs.values(), key=show.setlist.index)
-        lengths.append(len(in_order))
-        for number, song in enumerate(in_order):
-            place = (number + 0.5) / len(in_order)
-            played.setdefault(_identity(song), []).append((show, place, song.encore))
+        songs: dict[SongId, bool] = {}
+        for identity, encore in entries:
+            songs.setdefault(identity, encore)
+        lengths.append(len(songs))
+        for number, (identity, encore) in enumerate(songs.items()):
+            place = (number + 0.5) / len(songs)
+            played.setdefault(identity, []).append((show, place, encore))
 
     # The most-played first. After a tie comes the song played more recently, and then an order
     # that stays the same each time.
@@ -101,5 +128,44 @@ def work_out(label: str, shows: list[Show]) -> Tour:
     )
 
 
-def _identity(song: SongPlayed) -> SongId:
-    return SongId(song.title, song.original_artist or "", song.original_artist_mbid or "")
+def _songs(shows: list[Show], solos_in_library: Collection[str]) -> list[list[tuple[SongId, bool]]]:
+    """The songs of each show and whether they were in an encore. Medleys are split, and then
+    solos and jams are left out.
+
+    setlist.fm names one original artist, or none, for a whole medley. So a song of a medley is
+    the one that was played outside of medleys under the same title, if there is one. Otherwise
+    the original artist that its medleys name most often counts.
+    """
+    alone: Counter[SongId] = Counter()
+    in_medleys: Counter[SongId] = Counter()
+    for show in shows:
+        for song in show.setlist:
+            titles = _titles(song)
+            (in_medleys if len(titles) > 1 else alone).update(_identity(song, t) for t in titles)
+    likeliest: dict[str, SongId] = {}
+    for identity in sorted(alone | in_medleys, key=lambda i: (alone[i], in_medleys[i], i)):
+        likeliest[identity.title] = identity
+
+    def name(song: SongPlayed) -> list[SongId]:
+        songs = [_identity(song, title) for title in _titles(song)]
+        return [i if i in alone else likeliest[i.title] for i in songs]
+
+    return [
+        [
+            (identity, song.encore)
+            for song in show.setlist
+            for identity in name(song)
+            if identity.title in solos_in_library or not identity.is_solo
+        ]
+        for show in shows
+    ]
+
+
+def _titles(song: SongPlayed) -> list[str]:
+    """The titles of the songs in a medley such as "A / B", or the one title of a song."""
+    parts = re.split(r"(?:^|\s+)/(?=\s|$)", song.title)
+    return [part.strip() for part in parts if part.strip()] or [song.title]
+
+
+def _identity(song: SongPlayed, title: str) -> SongId:
+    return SongId(title, song.original_artist or "", song.original_artist_mbid or "")

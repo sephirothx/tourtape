@@ -1,0 +1,310 @@
+"""Medleys, solos and jams: what counts as a song of a tour."""
+
+import pytest
+
+from tests.fakes.setlistfm import song
+from tests.steps import (
+    built_page,
+    connect_plex,
+    enter_key,
+    let_time_pass,
+    marks,
+    played,
+    rebuild,
+    state,
+    track,
+)
+
+
+@pytest.fixture
+def band(plex):
+    return plex.add_artist("Sample Band")
+
+
+@pytest.fixture
+def build(browser, plex_tv, setlistfm, band):
+    """Connects everything, tracks the band and waits until its playlist was dealt with."""
+
+    def run():
+        connect_plex(browser, plex_tv)
+        enter_key(browser)
+        track(browser, band)
+        return built_page(browser, band)
+
+    return run
+
+
+def shares(page) -> dict[str, str]:
+    return {
+        row.select_one(".song").get_text(strip=True): row.select_one(".share").get_text(strip=True)
+        for row in page.all(".sheet li")
+    }
+
+
+# Medleys
+
+
+def test_a_medley_counts_as_its_songs(build, plex, setlistfm, band):
+    for title in ("One", "Three", "Two"):
+        plex.add_track(band, title)
+    setlistfm.add_show(band, "2026-06-01", ["Opener", "One / Two / Three"], ["Four / Five"])
+
+    page = build()
+
+    assert played(page, "main") == ["Opener", "One", "Two", "Three"]
+    assert played(page, "encore") == ["Four", "Five"]
+    assert marks(page) == {
+        "Opener": "Missing",
+        "One": "In your library",
+        "Two": "In your library",
+        "Three": "In your library",
+        "Four": "Missing",
+        "Five": "Missing",
+    }
+    assert plex.playlists[0].songs == ["One", "Two", "Three"]
+
+
+def test_a_song_in_a_medley_and_outside_it_counts_once(build, plex, setlistfm, band):
+    for title in ("One", "Two", "Three"):
+        plex.add_track(band, title)
+    setlistfm.add_show(band, "2026-06-01", ["One / Two", "Three", "One"])
+    setlistfm.add_show(band, "2026-06-02", ["One", "Two", "Three"])
+
+    page = build()
+
+    assert played(page, "main") == ["One", "Two", "Three"]
+    assert set(shares(page).values()) == {"100%"}
+    assert plex.playlists[0].songs == ["One", "Two", "Three"]
+
+
+def test_a_song_of_a_medley_is_the_same_song_as_outside_it_whoever_wrote_it(build, setlistfm, band):
+    # setlist.fm names one original artist for a whole medley, or none.
+    setlistfm.add_show(
+        band, "2026-06-01", [song("Own / Borrowed", cover="Old Band"), "Second / Tribute"]
+    )
+    setlistfm.add_show(band, "2026-06-02", ["Own", song("Borrowed", cover="Old Band"), "Second"])
+    setlistfm.add_show(
+        band, "2026-06-03", ["Own", song("Tribute", cover="Other Band"), song("Only / Here")]
+    )
+    setlistfm.add_show(band, "2026-06-04", [song("Rare / Only", cover="Old Band")])
+
+    page = build()
+
+    rows = [" ".join(row.get_text(" ").split()) for row in page.all(".sheet li")]
+    by = {title: [row for row in rows if title in row] for title in ("Own", "Borrowed", "Tribute")}
+    assert all(len(found) == 1 for found in by.values())
+    assert "by" not in by["Own"][0].split()
+    assert "by Old Band" in by["Borrowed"][0]
+    assert "by Other Band" in by["Tribute"][0]
+    assert [row for row in rows if "Rare" in row and "by Old Band" in row]
+
+
+def test_only_a_slash_between_spaces_divides_songs(build, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["Left/Right", "One /", "Two / / Three", "/ Four", "/"])
+
+    page = build()
+
+    assert played(page, "main") == ["Left/Right", "One", "Two", "Three", "Four", "/"]
+
+
+# Solos and jams
+
+
+def test_solos_and_jams_are_left_out(build, plex, setlistfm, band):
+    not_songs = [
+        "Drum Solo",
+        "guitar solo",
+        "Bass & Drum Solo",
+        "Bass/Drum Solo",
+        "Pedal Steel Guitar Solo",
+        "Bass, Drums and Guitar Solo",
+        "Guitar Solo / Drum Solo",
+        "Drum Solo and Jam",
+        "Acoustic Guitar Solo",
+        "Drums Solo #2",
+        "Guitar Solos",
+        "Keyboard Solo 1",
+        "Sax-Solo",
+        "Drumsolo",
+        "Vocal Improvisation",
+        "Neil\u2019s Drum Solo",
+        "Drum Solo (Neil Sample)",
+        "Drum Solo by Neil Sample",
+        "Jam",
+        "Jam 2",
+        "Band Jam",
+        "Jam Session",
+        "Improvisation",
+        "Improv",
+    ]
+    setlistfm.add_show(band, "2026-06-01", ["Opener", *not_songs, "Closer"])
+
+    page = build()
+
+    assert marks(page) == {"Opener": "Missing", "Closer": "Missing"}
+    assert "0 of 2 songs" in page.text
+
+
+def test_songs_that_only_contain_such_a_word_are_kept(build, setlistfm, band):
+    songs = [
+        "Solo",
+        "Solo Flight",
+        "Han Solo",
+        "Space Jam",
+        "Funky Jam",
+        "Traffic Jam",
+        "Jamming",
+        "Jams",
+        "The Jam",
+        "Jam Master Sample",
+        "Jam (Everybody Up)",
+        "Improvisation on a Theme",
+        "Drums",
+        "Guitar Man",
+        "Drum Solo Blues",
+        "Old Whale (Drum Solo)",
+        "Old Whale Drum Solo",
+        "Solo Piano",
+    ]
+    setlistfm.add_show(
+        band, "2026-06-01", [*songs, song("Jam", cover="Pop Star"), "Slow / Jam Tonight"]
+    )
+
+    page = build()
+
+    assert played(page, "main") == [*songs, "Jam", "Slow", "Jam Tonight"]
+
+
+def test_a_jam_and_a_cover_with_that_title_are_told_apart(build, plex, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Jam", song("Two / Jam", cover="Old Band")])
+    assert set(marks(build())) == {"One", "Two"}
+
+
+def test_a_cover_called_jam_is_marked_even_if_there_were_jams(build, plex, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Jam"])
+    setlistfm.add_show(band, "2026-06-02", ["One", song("Jam", cover="Pop Star")])
+
+    assert marks(build()) == {"One": "Missing", "Jam": "Missing"}
+
+
+def test_an_odd_long_title_does_not_hold_up_the_reading(build, setlistfm, band):
+    odd = ["steel guitar " * 40 + "x", "a's " * 200 + "x", "drum solo and " * 60 + "x"]
+    odd += ["jam and drum solo " * 40 + "x"]
+    setlistfm.add_show(band, "2026-06-01", odd)
+
+    assert len(played(build(), "main")) == len(odd)
+
+
+def test_the_typical_set_is_as_long_as_a_show_without_its_solos(build, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["A", "Drum Solo", "Jam", "B"], ["Guitar Solo"])
+    setlistfm.add_show(band, "2026-06-02", ["A / Drum Solo / B", "Jam", "Rare"])
+    setlistfm.add_show(band, "2026-06-03", ["Bass Solo", "A", "Rarer"])
+
+    page = build()
+
+    assert played(page, "main") == ["A", "B"]
+    assert played(page, "other") == ["Rarer", "Rare"]
+
+
+def test_shows_with_nothing_but_solos_are_ignored(build, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One"])
+    setlistfm.add_show(band, "2026-06-02", ["Drum Solo / Jam"])
+    setlistfm.add_show(band, "2026-06-03", ["Guitar Solo"], tour="Next Tour")
+
+    page = build()
+
+    assert "Sample Tour , 1 June 2026" in page.text
+    assert "Based on 1 show " in page.text
+
+
+def test_a_solo_that_the_library_has_is_a_song(browser, build, plex, setlistfm, band):
+    other = plex.add_artist("Other Band")
+    plex.add_track(band, "One")
+    plex.add_track(band, "Drum Solo")
+    plex.add_track(band, "bass solo")
+    plex.add_track(band, "Jam (Live)")
+    plex.add_track(other, "Guitar Solo")
+    solos = ["Drum Solo", "Bass Solo", "Jam", "Guitar Solo"]
+    setlistfm.add_show(band, "2026-06-01", ["One", *solos])
+
+    page = until_played(browser, build(), ["One", "Drum Solo"])
+
+    built_page(browser, band)
+    assert marks(page) == {"One": "In your library", "Drum Solo": "In your library"}
+    assert plex.playlists[0].songs == ["One", "Drum Solo"]
+
+
+def test_a_solo_follows_the_library(browser, build, plex, setlistfm, band):
+    plex.add_track(band, "One")
+    setlistfm.add_show(band, "2026-06-01", ["Drum Solo / One"])
+    page = build()
+    assert played(page, "main") == ["One"]
+
+    solo = plex.add_track(band, "Drum Solo")
+    until_played(browser, rebuild(browser, band), ["Drum Solo", "One"])
+    built_page(browser, band)
+    [playlist] = plex.playlists
+    assert playlist.songs == ["Drum Solo", "One"]
+
+    plex.sections["1"].tracks.remove(solo)
+    until_played(browser, rebuild(browser, band), ["One"])
+    built_page(browser, band)
+    assert playlist.songs == ["One"]
+
+
+def test_a_solo_that_left_the_library_is_not_missing(browser, build, plex, setlistfm, band):
+    plex.add_track(band, "One")
+    solo = plex.add_track(band, "Drum Solo")
+    setlistfm.add_show(band, "2026-06-01", ["One", "Drum Solo"])
+    until_played(browser, build(), ["One", "Drum Solo"])
+    built_page(browser, band)
+
+    plex.sections["1"].tracks.remove(solo)
+    setlistfm.outage = "down"  # So its shows can't be read again yet.
+    page = rebuild(browser, band)
+
+    assert "Missing" not in marks(page).values()
+    assert "1 of 1 songs is in your library" in page.text
+
+
+def test_reading_shows_while_plex_is_away_decides_nothing_for_good(
+    browser, build, plex, setlistfm, band, clock
+):
+    plex.add_track(band, "Drum Solo")
+    setlistfm.add_show(band, "2026-06-01", ["One", "Drum Solo"])
+    until_played(browser, build(), ["One", "Drum Solo"])
+    built_page(browser, band)
+
+    # A solo that is known to be in the library stays, and a new one waits for Plex.
+    plex.add_track(band, "Bass Solo")
+    plex.maintenance = True
+    setlistfm.add_show(band, "2026-06-02", ["One", "Drum Solo", "Bass Solo"])
+    setlistfm.add_show(band, "2026-06-03", ["One", "Drum Solo", "Bass Solo"])
+    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    browser.submit(page, "Track Sample Band")
+    page = let_time_pass(browser, page.path, lambda page: "Based on 3 shows" in page.text)
+    assert played(page, "main") == ["One", "Drum Solo"]
+
+    plex.maintenance = False
+    clock.advance(minutes=16)
+    until_played(browser, page, ["One", "Drum Solo", "Bass Solo"])
+
+
+def test_a_rebuild_does_not_ask_setlistfm_about_solos_that_stay_as_they_are(
+    browser, build, plex, setlistfm, band
+):
+    plex.add_track(band, "Drum Solo")
+    setlistfm.add_show(band, "2026-06-01", ["One", "Drum Solo", "Jam"])
+    until_played(browser, build(), ["One", "Drum Solo"])
+    built_page(browser, band)
+    asked = len(setlistfm.requests)
+
+    page = rebuild(browser, band)
+
+    assert state(page) == "On tour"
+    let_time_pass(browser, page.path, lambda page: "is working" not in page.text)
+    assert len(setlistfm.requests) == asked
+
+
+def until_played(browser, page, songs):
+    return let_time_pass(browser, page.path, lambda page: played(page, "main") == songs)

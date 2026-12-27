@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from tourtape import solos
 from tourtape.database import Database
 from tourtape.library import Chosen, Library
 from tourtape.matching import match
@@ -63,6 +64,7 @@ class Playlists:
         self._library = library
         self._media_server = media_server
         self._clock = clock
+        self.shows_wanted = threading.Event()  # Set to have shows read, by Tracking.
         self._one_at_a_time = threading.Lock()
         self._wake = threading.Event()  # Set when there may be something new to do.
         self._lock = threading.Lock()  # Guards the fields below.
@@ -160,9 +162,16 @@ class Playlists:
                         "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
                     )
                 ]
-            matches = match(songs, self._library.tracks(chosen, mbid))
+            own_tracks = self._library.tracks(chosen, mbid)
             with self._database.write() as conn:
+                read_again = solos.look_up(conn, mbid, {track.title for track in own_tracks})
+                gone = solos.not_in_library(conn, mbid)
+                # A solo that left the library is no song any more, so it isn't missing either.
+                songs = [song for song in songs if not (song.is_solo and song.title in gone)]
+                matches = match(songs, own_tracks)
                 _save_matches(conn, tour["id"], matches)
+            if read_again:
+                self.shows_wanted.set()
             # Two songs can have the same match.
             track_ids = list(dict.fromkeys(track.id for track in matches.values() if track))
             if not track_ids:
