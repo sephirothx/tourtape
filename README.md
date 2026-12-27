@@ -106,7 +106,7 @@ Over plain http, others on the same network could read your password and session
 .venv/bin/ruff check && .venv/bin/ruff format --check
 ```
 
-Pull requests, `main` and `feature/first-version` run the same checks. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
+Pull requests, `main` and `feature/first-version` run the same checks, with the tests dealt out over three jobs. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
 
 To look at pages without real services, run `.venv/bin/python -m tests.demo`. It starts the app against the fakes.
 
@@ -119,7 +119,7 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Migration:** `tourtape/migrations/<ticket, 3 digits>-<what>.sql`. Each file runs once, in the order of the names, in its own transaction. Never edit one that was merged. A single value needs no migration: use `tourtape/settings.py`.
 - **Outside service:** get its address from `Runtime.service_url(name, default)` and its timeout from `Runtime.timeout_seconds`.
 - **Keys and tokens** are removed from everything that is logged (`tourtape/redaction.py`). For this, make each service's client with `outside.http_client`, and save secrets through `tourtape/settings.py` under a name that ends in `key`, `token`, `password` or `secret`. Log with `logging`, never `print`.
-- **Work in the background** with tours and tour playlists happens in one thread, in `tourtape/checks.py`, so nothing overlaps. Pages only store what is wanted and wake it.
+- **Work in the background** with tours and tour playlists happens in one thread, in `tourtape/checks.py`, so nothing overlaps. Pages only store what is wanted and wake it. Say what a check changed with `results.tell`, in the same transaction as the change.
 - **setlist.fm:** ask it only through the one `SetlistFm` in `Services`, which keeps to two requests a second and 1,440 a day. A tour is worked out in `tourtape/tours.py` and nowhere else. To have an artist's shows read again, set `read_at` to NULL in `tracked_artists`, for example in a migration.
 - **Solos and jams:** `tourtape/solos.py` recognises them by their title. They count as songs only while the library has a track with that exact title, which each rebuild looks up. If that changed, the rebuild has the artist's shows read again.
 - **Tour playlist:** `tourtape/playlists.py` keeps it, and `tourtape/matching.py` alone chooses the track for a song. To rebuild, call `ask` in a transaction and `go_on` after it. Neither asks setlist.fm.

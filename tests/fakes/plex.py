@@ -177,6 +177,7 @@ class FakePlexServer(FakeService):
         # others get an error.
         self.changes_left: dict[str, int] = {}
         self.loses_answers_to: set[str] = set()  # These are carried out all the same.
+        self.hangs_after_changes = False  # They are carried out, but never answered.
         self._keys = count(17)
         self._item_ids = count(5001)
         super().__init__()
@@ -275,6 +276,8 @@ class FakePlexServer(FakeService):
                 self.changes_left[request.method] -= 1
         if request.path.startswith("/playlists"):
             answer = self._playlist_request(request, account)
+            if self.hangs_after_changes and request.method != "GET":
+                self._released.wait(30)
             return NO_ANSWER if request.method in self.loses_answers_to else answer
         match request.path.strip("/").split("/"):
             case ["library", "sections"]:

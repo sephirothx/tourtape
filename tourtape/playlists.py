@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from tourtape import solos
+from tourtape import results, solos
 from tourtape.database import Database
 from tourtape.library import Chosen, Library
 from tourtape.matching import Match, match
@@ -55,17 +55,6 @@ class Trouble:
     def is_over(self, now: datetime) -> bool:
         # Before `since` means that the clock was set back.
         return not self.since <= now < self.until
-
-
-@dataclass(frozen=True)
-class Rebuilt:
-    """What a rebuild did."""
-
-    songs: int  # In the library.
-    created: bool
-    changed: bool
-    arrived: list[str]  # Songs that are in the library now, and weren't at the last rebuild.
-    gone: list[str]
 
 
 @dataclass(frozen=True)
@@ -192,7 +181,7 @@ class Playlists:
 
     # Rebuilding. Only the thread of the checks does this (see checks.py).
 
-    def _rebuild(self, chosen: Chosen, tour: sqlite3.Row, *, left_behind: bool) -> Rebuilt:
+    def _rebuild(self, chosen: Chosen, tour: sqlite3.Row, *, left_behind: bool) -> None:
         """Rebuilds the playlist of a tour. If it was left behind unfinished, because there is a
         newer tour or the artist isn't tracked any more, it is finished but never created.
 
@@ -222,19 +211,29 @@ class Playlists:
                 solos.look_up(conn, mbid, titles)
             before = _in_library(conn, tour["id"])
             _save_matches(conn, tour["id"], matches)
-        arrived = [song.title for song in songs if matches[song] and before.get(song) is False]
-        gone = [song.title for song in songs if not matches[song] and before.get(song)]
+            if not left_behind:
+                # Only songs that an earlier rebuild looked for can arrive or go.
+                arrived = [s.title for s in songs if matches[s] and before.get(s) is False]
+                gone = [s.title for s in songs if not matches[s] and before.get(s)]
+                results.tell(conn, mbid, results.about_library(arrived, gone))
         # Two songs can have the same match.
         track_ids = list(dict.fromkeys(found.track.id for found in matches.values() if found))
-        created = changed = False
         # No playlist without songs, and an existing one is never emptied.
         if track_ids or left_behind:
             playlist, created = self._own_playlist(chosen.connection, tour, track_ids, left_behind)
             if playlist and track_ids:
-                self._mark(tour["id"], chosen.connection, unfinished=True)
-                changed = self._media_server.fill_playlist(chosen.connection, playlist, track_ids)
-            self._mark(tour["id"], chosen.connection, unfinished=False)
-        return Rebuilt(len(track_ids), created, changed, arrived, gone)
+                self._media_server.fill_playlist(
+                    chosen.connection,
+                    playlist,
+                    track_ids,
+                    before_change=lambda: self._begin(tour["id"], chosen.connection),
+                )
+            with self._database.write() as conn:
+                # It may have been changed before a restart, and only be confirmed now.
+                changed = _end(conn, tour["id"], chosen.connection)
+                if changed and not left_behind:
+                    words = results.about_playlist(len(track_ids), created=created)
+                    results.tell(conn, mbid, words)
 
     def _own_playlist(
         self, connection: Connection, tour: sqlite3.Row, track_ids: list[str], left_behind: bool
@@ -283,12 +282,12 @@ class Playlists:
         waited = self._clock.now() - datetime.fromisoformat(since)
         return timedelta(0) <= waited < LONGEST_CREATION
 
-    def _mark(self, tour_id: int, connection: Connection, *, unfinished: bool) -> None:
+    def _begin(self, tour_id: int, connection: Connection) -> None:
         with self._database.write() as conn:
             conn.execute(
-                "UPDATE tour_playlists SET unfinished = ?"
+                "UPDATE tour_playlists SET unfinished = 1"
                 " WHERE tour_id = ? AND server_id = ? AND account_id = ?",
-                [unfinished, tour_id, connection.server_id, connection.account.id],
+                [tour_id, connection.server_id, connection.account.id],
             )
 
     def _remember(
@@ -327,14 +326,17 @@ class Playlists:
         retries = [failed[job.key].until for job in jobs]
         return min(retries, default=now + timedelta(days=1))
 
-    def do_now(self, mbid: str) -> Rebuilt | Trouble | None:
+    def do_now(self, mbid: str) -> Trouble | None:
         """Does the rebuild that was asked for this artist, unless there is trouble with the
-        media server already. None if there is nothing to do."""
+        media server already."""
         with self._lock:
             if self._trouble and not self._trouble.is_over(self._clock.now()):
                 return self._trouble
-        job = next((job for job in self._jobs() if job.key == mbid), None)
-        return self._do(job) if job else None
+        # Once more if it is asked for again meanwhile.
+        while job := next((job for job in self._jobs() if job.key == mbid), None):
+            if trouble := self._do(job):
+                return trouble
+        return None
 
     def _jobs(self) -> list[_Job]:
         chosen = self._library.chosen()
@@ -369,8 +371,8 @@ class Playlists:
         )
         return reached if same and timedelta(0) <= self._clock.now() - at < REACHED_FOR else None
 
-    def _do(self, job: _Job) -> Rebuilt | Trouble | None:
-        """None if it was asked for again meanwhile, or there is nothing to rebuild."""
+    def _do(self, job: _Job) -> Trouble | None:
+        """If it is asked for again meanwhile, it stays to be done."""
 
         def attempt[R](work: Callable[[], R]) -> R | Trouble:
             try:
@@ -416,7 +418,7 @@ class Playlists:
                 self._failed[job.key] = result
             elif not everyones:
                 self._failed.pop(job.key, None)
-        return result
+        return result if isinstance(result, Trouble) else None
 
 
 def playlist_name(artist: str, label: str, year: int | str) -> str:
@@ -468,6 +470,16 @@ def _remembered(
         "SELECT * FROM tour_playlists WHERE tour_id = ? AND server_id = ? AND account_id = ?",
         [tour_id, connection.server_id, connection.account.id],
     ).fetchone()
+
+
+def _end(conn: sqlite3.Connection, tour_id: int, connection: Connection) -> bool:
+    """The playlist is as it should be. Returns whether it was changed for that."""
+    ended = conn.execute(
+        "UPDATE tour_playlists SET unfinished = 0"
+        " WHERE unfinished = 1 AND tour_id = ? AND server_id = ? AND account_id = ?",
+        [tour_id, connection.server_id, connection.account.id],
+    )
+    return ended.rowcount > 0
 
 
 def _playlist(kept: sqlite3.Row) -> Playlist:

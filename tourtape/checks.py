@@ -1,26 +1,26 @@
 """The checks: once a day at the chosen time, or when the user starts one.
 
 One thread does all work with tours and tour playlists, one thing after the other, so nothing
-overlaps. First come rebuilds that were asked for, then artists who wait for their first reading,
-and then the artists of a check. What there is to do is in the database, so a restart goes on
+overlaps. First come rebuilds that were asked for, then the artists of a check, and then artists
+who wait for their first reading. What there is to do is in the database, so a restart goes on
 with it.
 """
 
 import logging
 import sqlite3
 import threading
-from collections.abc import Sequence
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
-from tourtape import playlists, settings
+from tourtape import results, settings
 from tourtape.database import Database
-from tourtape.playlists import Playlists, Rebuilt
+from tourtape.playlists import Playlists
 from tourtape.redaction import redact
 from tourtape.runtime import Clock
 from tourtape.schedule import last_before, next_after
-from tourtape.tracking import Artist, News, Tracking, Trouble
+from tourtape.tracking import Artist, Tracking, Trouble
 
 log = logging.getLogger(__name__)
 
@@ -53,11 +53,8 @@ class Check:
     by_user: bool
     running: bool
     problem: str | None  # Why it ended early.
+    checked: int  # How many artists. Results can also have one whose turn hasn't ended.
     results: list[Result]
-
-    @property
-    def checked(self) -> int:
-        return sum(len(result.artists) for result in self.results)
 
     def of(self, outcome: str) -> list[Result]:
         return [result for result in self.results if result.outcome == outcome]
@@ -122,7 +119,7 @@ class Checks:
         self._tracking.go_on()
         self._playlists.go_on()
         with self._database.write() as conn:
-            if _running(conn):
+            if results.running(conn):
                 return
             self._catch_up(conn)
             if conn.execute("SELECT 1 FROM tracked_artists").fetchone():
@@ -140,20 +137,28 @@ class Checks:
 
     def newest_first(self) -> list[Check]:
         with self._database.read() as conn:
-            results: dict[int, dict[tuple[str, str], list[Artist]]] = {}
+            checked: Counter[int] = Counter()
+            alike: dict[int, dict[tuple[Outcome, str], list[Artist]]] = {}
             for row in conn.execute("SELECT * FROM check_results ORDER BY rowid"):
-                same = results.setdefault(row["check_id"], {})
-                artists = same.setdefault((row["outcome"], row["message"]), [])
-                artists.append(Artist(row["artist_mbid"], row["artist_name"]))
+                checked[row["check_id"]] += row["checked"]
+                message = f"{row['changes']} {row['problem']}".strip()
+                outcome = Outcome.UNCHANGED
+                if message:
+                    outcome = Outcome.FAILED if row["problem"] else Outcome.CHANGED
+                same = alike.setdefault(row["check_id"], {})
+                same.setdefault((outcome, message), []).append(
+                    Artist(row["artist_mbid"], row["artist_name"])
+                )
             return [
                 Check(
                     started_at=datetime.fromisoformat(row["started_at"]),
                     by_user=bool(row["by_user"]),
                     running=row["ended_at"] is None,
                     problem=row["problem"],
+                    checked=checked[row["id"]],
                     results=[
-                        Result(Outcome(outcome), message, artists)
-                        for (outcome, message), artists in results.get(row["id"], {}).items()
+                        Result(outcome, message, artists)
+                        for (outcome, message), artists in alike.get(row["id"], {}).items()
                     ],
                 )
                 for row in conn.execute("SELECT * FROM checks ORDER BY id DESC")
@@ -180,11 +185,11 @@ class Checks:
         if not rebuild_at:
             return None
         with self._database.read() as conn:
-            check = _running(conn)
+            check = results.running(conn)
             unchecked = _unchecked(conn, check) if check else []
-        artist, read_at = self._tracking.next_waiting()
-        if not artist and unchecked:
-            artist = unchecked[0]
+        # Those who wait take their turn like all others in a check. If they went first, some
+        # that always fail could end every check before anyone else was checked.
+        artist, read_at = (unchecked[0], None) if unchecked else self._tracking.next_waiting()
         if artist:
             self._read(artist, check)
         elif check:
@@ -196,43 +201,23 @@ class Checks:
         return None
 
     def _read(self, artist: Artist, check: int | None) -> None:
-        news = self._tracking.read(artist)
-        if not news:
+        done = self._tracking.read(artist)
+        if not done:
             return
         if not check:
-            if isinstance(news, News):
+            if not isinstance(done, Trouble):
                 self._playlists.go_on(artist.mbid)  # The rebuild comes next.
             return
-        if isinstance(news, Trouble):
-            if not news.not_tried:
-                self._save(check, artist, Outcome.FAILED, news.message)
-            if news.stops_all:
-                self._end(check, news.message)
-            return
-        rebuilt = self._playlists.do_now(artist.mbid)
-        words = [*_about_tour(news), *_about_playlist(rebuilt)]
-        if isinstance(rebuilt, playlists.Trouble):
-            outcome = Outcome.FAILED
-        else:
-            outcome = Outcome.CHANGED if words else Outcome.UNCHANGED
-        self._save(check, artist, outcome, " ".join(words))
-
-    def _save(self, check: int, artist: Artist, outcome: Outcome, message: str) -> None:
-        message = redact(message)
-        with self._database.write() as conn:
-            # Shows are read twice if the rebuild finds out that a solo counts as a song now.
-            before = conn.execute(
-                "SELECT * FROM check_results WHERE check_id = ? AND artist_mbid = ?",
-                [check, artist.mbid],
-            ).fetchone()
-            if before and before["outcome"] == Outcome.CHANGED:
-                message = f"{before['message']} {message}".strip()
-                outcome = max(outcome, Outcome.CHANGED, key=[*Outcome].index)
-            conn.execute(
-                "REPLACE INTO check_results VALUES (?, ?, ?, ?, ?)",
-                [check, artist.mbid, artist.name, outcome, message],
-            )
-        log.info("Checked %s: %s", artist.name, message or "nothing changed")
+        problem = ""
+        if isinstance(done, Trouble):
+            problem = done.message
+        elif trouble := self._playlists.do_now(artist.mbid):
+            problem = f"The tour playlist could not be rebuilt. {trouble.message}"
+        if not (isinstance(done, Trouble) and done.not_tried):
+            with self._database.write() as conn:
+                results.finish(conn, check, artist.mbid, artist.name, problem)
+        if isinstance(done, Trouble) and done.stops_all:
+            self._end(check, done.message)
 
     def _end(self, check: int, problem: str | None = None) -> None:
         with self._database.write() as conn:
@@ -253,61 +238,12 @@ def _time(conn: sqlite3.Connection) -> time:
     return time.fromisoformat(chosen) if chosen else UNTIL_CHOSEN
 
 
-def _running(conn: sqlite3.Connection) -> int | None:
-    row = conn.execute("SELECT id FROM checks WHERE ended_at IS NULL").fetchone()
-    return row and row["id"]
-
-
 def _unchecked(conn: sqlite3.Connection, check: int) -> list[Artist]:
     """Who still has to be checked. First come those whose last turn is the longest ago."""
     rows = conn.execute(
         "SELECT mbid, name FROM tracked_artists WHERE mbid NOT IN"
-        " (SELECT artist_mbid FROM check_results WHERE check_id = ?)"
+        " (SELECT artist_mbid FROM check_results WHERE check_id = ? AND checked = 1)"
         " ORDER BY tried_at NULLS FIRST, tracked_at, mbid",
         [check],
     )
     return [Artist(row["mbid"], row["name"]) for row in rows]
-
-
-# In words for the user
-
-
-def _about_tour(news: News) -> list[str]:
-    before, now = news.before, news.now
-    if before == now:
-        return []
-    if not now:
-        return [f"setlist.fm no longer has the tour {before.label}."]
-    if not before or before.label != now.label:
-        return [f"New tour: {now.label}, based on {_count(now.shows, 'show')}."]
-    if now.shows > before.shows:
-        return [f"{_count(now.shows - before.shows, 'more show')}, {now.shows} in all."]
-    if now.shows < before.shows:
-        return [f"{_count(before.shows - now.shows, 'show')} fewer, {now.shows} in all."]
-    return ["The songs of the tour changed."]
-
-
-def _about_playlist(rebuilt: Rebuilt | playlists.Trouble | None) -> list[str]:
-    if not rebuilt:
-        return []
-    if isinstance(rebuilt, playlists.Trouble):
-        return [f"The tour playlist could not be rebuilt. {rebuilt.message}"]
-    words = []
-    if rebuilt.arrived:
-        words.append(f"Now in your library: {_list(rebuilt.arrived)}.")
-    if rebuilt.gone:
-        words.append(f"No longer in your library: {_list(rebuilt.gone)}.")
-    if rebuilt.created:
-        words.append(f"The tour playlist was created with {_count(rebuilt.songs, 'song')}.")
-    elif rebuilt.changed:
-        words.append(f"The tour playlist was rebuilt with {_count(rebuilt.songs, 'song')}.")
-    return words
-
-
-def _list(titles: Sequence[str], most: int = 5) -> str:
-    more = len(titles) - most
-    return ", ".join(titles[:most]) + (f" and {more} more" if more > 0 else "")
-
-
-def _count(number: int, thing: str) -> str:
-    return f"{number} {thing}{'' if number == 1 else 's'}"

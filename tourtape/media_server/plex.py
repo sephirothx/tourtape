@@ -319,13 +319,18 @@ class Plex:
 
     @_explains_nonsense
     def fill_playlist(
-        self, connection: Connection, playlist: Playlist, track_ids: list[str]
-    ) -> bool:
+        self,
+        connection: Connection,
+        playlist: Playlist,
+        track_ids: list[str],
+        before_change: Callable[[], None],
+    ) -> None:
         # Plex can't replace everything in one step. This order of steps never empties the
         # playlist, and doing it all again after a failure adds no track twice.
         before = self._items(connection, playlist)
         if list(before.values()) == track_ids:
-            return False
+            return
+        before_change()
         items = f"{_path(playlist)}/items"
         missing = [track for track in track_ids if track not in before.values()]
         for start in range(0, len(missing), TRACKS_AT_ONCE):
@@ -341,7 +346,6 @@ class Plex:
         self._put_in_order(connection, items, [item for item in now if item in wanted], wanted)
         if list(self._items(connection, playlist).values()) != track_ids:
             raise MediaServerError("Plex didn't put the songs of the playlist in order.")
-        return True
 
     def _put_in_order(
         self, connection: Connection, items: str, order: list[str], wanted: list[str]

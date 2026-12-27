@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -38,6 +39,7 @@ class FakeService:
 
     def __init__(self):
         self.outage: str | None = None  # None, "down" or "hanging"
+        self.drips: str | None = None  # "headers" or "body", to send that byte by byte.
         self.requests: list[Request] = []
         self.gate = threading.Event()  # Cleared by a test to hold every answer back.
         self.gate.set()
@@ -84,6 +86,9 @@ class FakeService:
                 if response is NO_ANSWER:
                     self.close_connection = True
                     return
+                if fake.drips:
+                    self.drip(response)
+                    return
                 self.send_response(response.status)
                 self.send_header("Content-Type", response.content_type)
                 self.send_header("Content-Length", str(len(response.body)))
@@ -91,6 +96,19 @@ class FakeService:
                     self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(response.body)
+
+            def drip(self, response):
+                self.close_connection = True
+                status = f"HTTP/1.1 {response.status} Some words\r\n".encode()
+                head = status + f"Content-Length: {len(response.body)}\r\n\r\n".encode()
+                if fake.drips == "body":
+                    self.wfile.write(head)
+                try:
+                    for byte in response.body if fake.drips == "body" else head + response.body:
+                        self.wfile.write(bytes([byte]))
+                        time.sleep(0.1)
+                except OSError:
+                    pass  # Tourtape gave up.
 
             do_GET = do_POST = do_PUT = do_DELETE = answer
 

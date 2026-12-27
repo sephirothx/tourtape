@@ -15,6 +15,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from hashlib import sha256
 
+from tourtape import results
 from tourtape import solos as known_solos
 from tourtape.database import Database
 from tourtape.playlists import Playlists
@@ -60,14 +61,6 @@ class State(StrEnum):
 class Artist:
     mbid: str
     name: str
-
-
-@dataclass(frozen=True)
-class News:
-    """The latest tour before and after reading."""
-
-    before: Tour | None
-    now: Tour | None
 
 
 @dataclass(frozen=True)
@@ -195,13 +188,7 @@ class Tracking:
             tracked = conn.execute(
                 "SELECT * FROM tracked_artists WHERE mbid = ?", [mbid]
             ).fetchone()
-            tour = conn.execute(
-                "SELECT * FROM tours WHERE artist_mbid = ? AND latest = 1", [mbid]
-            ).fetchone()
-            songs = tour and conn.execute(
-                "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
-            )
-            return self._status(tracked, tour and _tour(tour, songs))
+            return self._status(tracked, _latest_tour(conn, mbid))
 
     def _status(self, tracked: sqlite3.Row | None, tour: Tour | None) -> Status:
         if not tracked:
@@ -242,15 +229,15 @@ class Tracking:
         retries = [failed[row["mbid"]].until for row in rows]
         return None, min(retries, default=now + timedelta(days=1))
 
-    def read(self, artist: Artist) -> News | Trouble | None:
+    def read(self, artist: Artist) -> Trouble | bool:
         """Reads an artist's newest shows, and the whole tour if that is due. Asks for the
         rebuild of the tour playlist, unless reading failed.
 
-        None if it should be tried again at once, or the artist isn't tracked any more.
+        False if it should be tried again at once, or the artist isn't tracked any more.
         """
         key = self._setlistfm.key()
         try:
-            news = self._read(artist.mbid)
+            done = self._read(artist.mbid)
         except Exception as error:
             if isinstance(error, SetlistFmError):
                 log.warning("Could not read the shows of %s: %s", artist.name, error)
@@ -263,14 +250,15 @@ class Tracking:
             self._trouble = None
             self._failed.pop(artist.mbid, None)
             self._without_answer.clear()
-        return news
+        return done
 
-    def _read(self, mbid: str) -> News | None:
-        """Raises unless everything could be read, so half a tour is never kept."""
+    def _read(self, mbid: str) -> bool:
+        """Raises unless everything could be read, so half a tour is never kept. False if the
+        artist isn't tracked now."""
         with self._database.read() as conn:
             row = conn.execute("SELECT * FROM tracked_artists WHERE mbid = ?", [mbid]).fetchone()
         if not row:
-            return None
+            return False
         known = self.status(mbid).tour
         today = self._today()
         listed = _Listed(self._setlistfm.shows(mbid), mbid, today)
@@ -282,11 +270,8 @@ class Tracking:
         before = json.loads(row["newest_shows"] or "[]")
         if not (_differ(before, marks) or self._is_whole_reading_due(row["read_at"], known)):
             # The longer list tells more, and its newest part is the same.
-            self._save(mbid, max(before, marks, key=len))
-            return News(known, known)
-        found = self._read_latest_tour(listed, known)
-        saved = self._save(mbid, marks, found, whole=True)
-        return News(known, self.status(mbid).tour) if saved else None
+            return self._save(mbid, max(before, marks, key=len))
+        return self._save(mbid, marks, self._read_latest_tour(listed, known), whole=True)
 
     def _is_whole_reading_due(self, read_at: str | None, tour: Tour | None) -> bool:
         if not read_at:
@@ -360,10 +345,12 @@ class Tracking:
                 conn.execute("UPDATE tracked_artists SET read_at = ? WHERE mbid = ?", [now, mbid])
             if found:
                 label, shows = found
+                before = _latest_tour(conn, mbid)
                 conn.execute("UPDATE tours SET latest = 0 WHERE artist_mbid = ?", [mbid])
                 if label and shows:
                     in_library = known_solos.in_library(conn, mbid)
                     _save_tour(conn, mbid, work_out(label, shows, in_library))
+                results.tell(conn, mbid, results.about_tour(before, _latest_tour(conn, mbid)))
                 known_solos.remember(conn, mbid, solos(shows))
                 conn.execute(
                     "UPDATE tours SET artist_name ="
@@ -376,7 +363,7 @@ class Tracking:
 
     def _remember_trouble(
         self, mbid: str, error: Exception, message: str, key: str | None
-    ) -> Trouble | None:
+    ) -> Trouble | bool:
         now = self._clock.now()
         key_needed = isinstance(error, KeyMissing | KeyRefused)
         stops_all = not_tried = key_needed or isinstance(error, LimitReached)
@@ -386,7 +373,7 @@ class Tracking:
             until = datetime.combine(now.date() + timedelta(days=1), time(0, 1), UTC)
         with self._lock:
             if self._setlistfm.key() != key:
-                return None  # Another key is in use by now, so try again at once.
+                return False  # Another key is in use by now, so try again at once.
             if isinstance(error, Unreachable):
                 # It can be about this artist only, until it happens with several in a row.
                 self._without_answer.add(mbid)
@@ -480,6 +467,16 @@ def _save_tour(conn: sqlite3.Connection, mbid: str, tour: Tour) -> None:
         "INSERT INTO tour_songs (tour_id, number, title, original_artist, original_artist_mbid,"
         " shows, position, encore_share, typical) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [(tour_id, number, *astuple(song)) for number, song in enumerate(tour.songs)],
+    )
+
+
+def _latest_tour(conn: sqlite3.Connection, mbid: str) -> Tour | None:
+    row = conn.execute(
+        "SELECT * FROM tours WHERE artist_mbid = ? AND latest = 1", [mbid]
+    ).fetchone()
+    return row and _tour(
+        row,
+        conn.execute("SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [row["id"]]),
     )
 
 

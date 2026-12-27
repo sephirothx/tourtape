@@ -23,7 +23,9 @@ CREATE TABLE check_results (
     check_id INTEGER NOT NULL REFERENCES checks (id) ON DELETE CASCADE,
     artist_mbid TEXT NOT NULL,
     artist_name TEXT NOT NULL,
-    outcome TEXT NOT NULL, -- changed, unchanged or failed
-    message TEXT NOT NULL, -- What changed or went wrong, in words for the user.
+    -- In words for the user. A change is added at once, also before the artist's turn has ended.
+    changes TEXT NOT NULL DEFAULT '',
+    problem TEXT NOT NULL DEFAULT '',
+    checked INTEGER NOT NULL DEFAULT 0, -- 1 when the artist's turn has ended.
     PRIMARY KEY (check_id, artist_mbid)
 ) STRICT;

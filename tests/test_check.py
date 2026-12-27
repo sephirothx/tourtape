@@ -7,6 +7,7 @@ import pytest
 from tests.fakes.base import Response
 from tests.steps import (
     activity,
+    artists_page,
     built_page,
     check_now,
     connect_plex,
@@ -175,6 +176,80 @@ def test_a_correction_among_the_newest_shows_is_noticed(
 
     assert setlistfm.whole_readings == readings + 1
     assert "Nothing changed" not in check
+    assert ("The songs of the tour changed." in check) == (change in ("song", "cover", "encore"))
+    assert ("The dates of the tour changed." in check) == (change == "day")
+
+
+def test_a_new_link_to_setlistfm_is_no_change_to_show(browser, followed, setlistfm, band, clock):
+    setlistfm.shows[0].artist = "Renamed Band"  # It is a part of the address.
+    clock.advance(days=7)  # So the whole tour is read again.
+
+    assert "Nothing changed" in activity(check_now(browser))[0]
+    assert "setlists/renamed-band" in browser.open(f"/artists/{band.mbid}").response.text
+
+
+def test_the_check_says_what_it_did_before_a_restart(
+    browser, tourtape, followed, plex, setlistfm, band
+):
+    plex.add_track(band, "Two")
+    setlistfm.add_show(band, "2026-06-20", ["One", "Two"])
+    plex.outage = "hanging"
+    browser.submit(browser.open("/activity"), "Check now")
+    let_time_pass(browser, f"/artists/{band.mbid}", lambda page: "2 shows" in page.text)
+
+    tourtape.stop()
+    plex.outage = None
+    tourtape.start()
+
+    [check] = activity(ended_check(browser))
+    assert "Sample Band : 1 more show, 2 in all. Now in your library: Two." in check
+    assert check.count("rebuilt with 2 songs") == 1
+    assert "1 artist checked" in check
+    assert followed.songs == ["One", "Two"]
+
+
+def test_the_check_says_that_it_changed_a_playlist_just_before_a_restart(
+    browser, tourtape, followed, plex, band
+):
+    tourtape.timeout_seconds = 20
+    tourtape.restart()
+    plex.add_track(band, "Two")
+    plex.hangs_after_changes = True
+    browser.submit(browser.open("/activity"), "Check now")
+    let_time_pass(browser, "/activity", lambda _: followed.songs == ["One", "Two"])
+
+    tourtape.stop()
+    plex.hangs_after_changes = False
+    tourtape.start()
+
+    [check] = activity(ended_check(browser))
+    assert "Now in your library: Two. The tour playlist was rebuilt with 2 songs." in check
+
+
+def test_the_check_says_what_it_did_if_rebuild_now_is_pressed_meanwhile(
+    browser, followed, plex, band
+):
+    plex.add_track(band, "Two")
+    asked = len(plex.requests)
+    plex.gate.clear()
+    browser.submit(browser.open("/activity"), "Check now")
+    let_time_pass(browser, "/activity", lambda _: len(plex.requests) > asked)
+
+    browser.post(f"/artists/{band.mbid}/rebuild")
+    plex.gate.set()
+
+    [check] = activity(ended_check(browser))
+    assert "Now in your library: Two. The tour playlist was rebuilt with 2 songs." in check
+
+
+def test_a_playlist_that_could_not_be_looked_at_was_not_changed(browser, followed, plex, clock):
+    plex.outage = "down"
+    assert "Failed" in activity(check_now(browser))[0]
+
+    plex.outage = None
+    clock.advance(minutes=1)
+
+    assert "Nothing changed" in activity(check_now(browser))[0]
 
 
 def test_a_correction_to_an_older_show_is_found_within_a_week_while_the_tour_is_running(
@@ -434,6 +509,39 @@ def test_one_artists_failure_does_not_hold_up_a_first_reading(
     track(browser, other)
 
     assert state(built_page(browser, other)) == "On tour"
+
+
+def test_artists_that_always_fail_do_not_keep_the_others_from_being_checked(
+    browser, four, plex, setlistfm, clock
+):
+    broken = [plex.add_artist(f"Broken {number}") for number in range(3)]
+    clock.advance(minutes=6)
+    artists_page(browser)
+    browser.wait_for("/artists", lambda page: "Broken 2" in page.text)
+    for band in broken:
+        setlistfm.errors[band.mbid] = BROKEN
+        track(browser, band)
+    let_time_pass(browser, f"/artists/{broken[2].mbid}", lambda page: page.all(".problem"))
+    choose_time(browser, "20:00")
+
+    for day in (1, 2, 3):
+        clock.set(datetime(2026, 7, day, 20, tzinfo=UTC))
+        newest = activity(checks(browser, day))[0]
+        assert "Nothing changed for Band A , Band B , Band C , Band D" in newest
+        assert "Failed Broken" in newest
+
+
+@pytest.mark.parametrize("part", ["headers", "body"])
+def test_an_answer_that_trickles_in_does_not_hold_up_everything(
+    browser, tourtape, followed, setlistfm, part
+):
+    tourtape.timeout_seconds = 0.3
+    tourtape.restart()
+    setlistfm.drips = part
+
+    [check] = activity(check_now(browser))
+
+    assert "Failed Sample Band : Tourtape can't reach setlist.fm." in check
 
 
 def test_a_failure_with_one_playlist_does_not_stop_the_others(browser, four, plex):

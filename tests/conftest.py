@@ -12,6 +12,19 @@ FAKES = [f"tests.fakes.{module.name}" for module in pkgutil.iter_modules(fakes._
 pytest_plugins = FAKES
 
 
+def pytest_addoption(parser):
+    parser.addoption("--part", help="Run only this part of the tests, such as 1/3.")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Deals the tests out in turn, so every test is in exactly one part."""
+    if chosen := config.getoption("part"):
+        part, parts = map(int, chosen.split("/"))
+        if not 1 <= part <= parts:
+            raise pytest.UsageError(f"There is no part {chosen}.")
+        items[:] = items[part - 1 :: parts]
+
+
 @pytest.fixture
 def clock(tmp_path):
     return Clock(tmp_path / "clock")
