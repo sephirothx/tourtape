@@ -174,6 +174,16 @@ def test_every_library_in_the_image_has_its_licence(tourtape):
     assert [p for p in packages if f"/usr/share/doc/{p}/copyright" not in documented] == []
 
 
+def test_fonts_are_served_as_fonts(tourtape, browser):
+    """Python also asks the system which type a file has, so this can differ in the image."""
+    css = browser.open("/static/style.css").response.text
+    font = browser.open(re.search(r"/static/[\w.-]+\.woff2", css)[0]).response
+    assert (font.status_code, font.headers["content-type"]) == (200, "font/woff2")
+    licences = tourtape.run("cat", "/app/LICENCES.txt")
+    assert "\nfigtree 2.002\n" in licences
+    assert "\npermanent-marker 1.001\n" in licences
+
+
 def test_a_program_on_the_host_counts_as_the_gateway(tourtape, browser):
     """The guide names this address for a proxy on the host."""
     browser.open("/")
