@@ -73,6 +73,8 @@ main:focus, #found:focus { outline: none; } /* Not controls: they only take the 
 .sidebar button { width: 100%; color: var(--dim); cursor: pointer; }
 .sidebar form { display: block; margin-top: auto; }
 .sidebar :focus-visible { outline-offset: -3px; } /* Inside, as the sidebar cuts off the rest. */
+.sidebar .count { padding: 1px 8px; border: 1px solid var(--warning); border-radius: 6px; color: var(--warning); font-size: 13px; font-weight: 600; }
+#missing-count { margin-left: auto; }
 .icon { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Signed out: no sidebar */
@@ -197,15 +199,21 @@ tr:has(:checked), .opened { background: var(--card); }
   .collapsed body { grid-template-columns: 68px minmax(0, 1fr); }
   .collapsed .sidebar .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .collapsed .sidebar .icon { margin: 0 auto; }
+  .collapsed .sidebar a { position: relative; }
+  .collapsed #missing-count { position: absolute; top: 0; right: 0; }
+  .collapsed .sidebar .count { padding: 0 4px; background: var(--side); font-size: 11px; }
   .collapsed .sidebar .collapse .icon { transform: rotate(180deg); }
 }
 
 @media (max-width: 760px) {
   body { display: block; }
-  .sidebar { position: static; height: auto; flex-direction: row; overflow-x: auto; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .sidebar .brand { padding: 4px 6px; }
+  .sidebar { position: static; height: auto; flex-direction: row; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sidebar .brand { padding: 4px 2px; }
+  .sidebar a { gap: 6px; padding: 0 6px; } /* So that the number of missing songs is in sight. */
   .sidebar form { margin-top: 0; }
   .sidebar .brand .label, .sidebar .collapse { display: none; }
+  #missing-count { margin-left: 0; }
+  #missing-count:empty { display: none; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wide { display: none; }
   .narrow-only { display: block; }
