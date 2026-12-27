@@ -45,6 +45,7 @@ class Tourtape:
         self.migrations_dir: Path | None = None
         self.timeout_seconds = 1.0
         self.setlistfm_requests_a_day = 1440
+        self.host_names: list[str] = []
         self.process: subprocess.Popen | None = None
         self.url = ""
 
@@ -55,6 +56,7 @@ class Tourtape:
             "service_urls": self.service_urls,
             "timeout_seconds": self.timeout_seconds,
             "setlistfm_requests_a_day": self.setlistfm_requests_a_day,
+            "host_names": self.host_names,
             "migrations_dir": str(self.migrations_dir) if self.migrations_dir else None,
         }
         with self.log_file.open("a") as log:
@@ -144,8 +146,13 @@ class Browser:
             self.pages.append(Page(response))
         return self.pages[-1]
 
-    def open(self, path: str) -> Page:
-        return self._send("GET", urljoin(self.app.url, path))
+    def open(self, path: str, headers: dict[str, str] | None = None) -> Page:
+        return self._send("GET", urljoin(self.app.url, path), headers=headers)
+
+    def post(self, path: str, **fields: str) -> Page:
+        """Sends a form that no page offered."""
+        origin = {"Origin": self.app.url}
+        return self._send("POST", urljoin(self.app.url, path), data=fields, headers=origin)
 
     def submit(self, page: Page, button: str, **fields: str) -> Page:
         """Fills in the form with this button and presses it, as far as a browser would allow."""
@@ -159,7 +166,8 @@ class Browser:
             controls = form.select(f"[name='{name}']")
             assert controls, f"no field {name!r} in the form with {button!r}"
             if controls[0].get("type") == "radio":
-                assert value in [c["value"] for c in controls], f"no choice {value!r}"
+                choices = [c["value"] for c in controls if not c.has_attr("disabled")]
+                assert value in choices, f"no choice {value!r}"
             data[name] = value
         return self._send(
             form["method"].upper(),

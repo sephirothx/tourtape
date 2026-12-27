@@ -5,7 +5,21 @@ from threading import Thread
 import pytest
 
 from tests.fakes.base import Response
-from tests.steps import SETLISTFM_SETUP, connect_plex, enter_key, let_time_pass, track
+from tests.steps import (
+    SETLISTFM_SETUP,
+    choose_method,
+    connect_plex,
+    enter_key,
+    let_time_pass,
+    sign_in_with_password,
+    sign_in_with_plex,
+    track,
+)
+
+
+@pytest.fixture(autouse=True)
+def signed_in(browser, plex_tv, plex):
+    connect_plex(browser, plex_tv)
 
 
 def test_a_key_that_works_is_saved(browser, setlistfm):
@@ -110,6 +124,7 @@ def test_never_more_than_two_requests_a_second(
             setlistfm.add_show(artist, f"2026-06-{day:02}", ["First Song"])
     connect_plex(browser, plex_tv)
     enter_key(browser)
+    sign_in_with_plex(other_browser, plex_tv)
     paths = [track(browser, artist) for artist in artists]
     test_meanwhile = Thread(target=enter_key, args=[other_browser], daemon=True)
     test_meanwhile.start()
@@ -124,3 +139,29 @@ def test_never_more_than_two_requests_a_second(
         let_time_pass(browser, path, lambda page: "First Song" in page.text)
 
     assert setlistfm.most_in_a_second <= 2
+
+
+@pytest.mark.parametrize("key", ["made-up-key", "refused-key"])
+def test_a_key_is_not_saved_if_the_session_ended_during_its_test(
+    browser, other_browser, tourtape, plex_tv, setlistfm, key
+):
+    tourtape.timeout_seconds = 30
+    tourtape.restart()
+    choose_method(browser, "either", "a sample password")
+    sign_in_with_password(other_browser, "a sample password")
+    setlistfm.gate.clear()
+    slow = Thread(target=enter_key, args=[other_browser, key], daemon=True)
+    slow.start()
+    deadline = time.monotonic() + 8
+    while not setlistfm.requests:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+    choose_method(browser, "either", "another password")  # It ends the other sessions.
+    setlistfm.gate.set()
+    slow.join(8)
+
+    assert other_browser.pages[-1].path == "/sign-in"
+    page = browser.open(SETLISTFM_SETUP)
+    assert "Connected" not in page.text
+    assert "Test again" not in page.text

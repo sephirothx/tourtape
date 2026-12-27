@@ -34,6 +34,8 @@ class FakeService:
     def __init__(self):
         self.outage: str | None = None  # None, "down" or "hanging"
         self.requests: list[Request] = []
+        self.gate = threading.Event()  # Cleared by a test to hold every answer back.
+        self.gate.set()
         self._released = threading.Event()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._server.daemon_threads = True
@@ -46,6 +48,7 @@ class FakeService:
 
     def close(self) -> None:
         self._released.set()
+        self.gate.set()
         self._server.shutdown()
         self._server.server_close()
 
@@ -65,6 +68,7 @@ class FakeService:
                     self.rfile.read(int(self.headers.get("Content-Length", 0))).decode(),
                 )
                 fake.requests.append(request)
+                fake.gate.wait(20)
                 if fake.outage == "hanging":
                     fake._released.wait(30)
                 if fake.outage:

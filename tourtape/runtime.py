@@ -1,6 +1,6 @@
 """What differs between a normal start and a test: the clock, the data folder, the outside."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +34,7 @@ class Runtime:
     timeout_seconds: float = 15  # For each wait on an outside service.
     service_urls: Mapping[str, str] = field(default_factory=dict)  # Only tests fill this.
     setlistfm_requests_a_day: int = 1440  # What setlist.fm allows a standard key.
+    host_names: Collection[str] = ()  # Extra names that Tourtape is reached by.
     migrations_dir: Path = Path(__file__).parent / "migrations"
 
     def service_url(self, name: str, default: str) -> str:

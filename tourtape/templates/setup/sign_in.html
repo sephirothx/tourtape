@@ -5,11 +5,7 @@
   <h1>Connect your media server</h1>
   {% include "setup/problem.html" %}
   {% if sign_in_url %}
-  <div class="narrow" hx-get="/setup/media-server/sign-in" hx-trigger="every 2s" hx-swap="none">
-    <p role="status">Waiting for you to sign in to {{ media_server_name }}. This page goes on by itself when you're done.</p>
-    <p><a class="button main" href="{{ sign_in_url }}" target="_blank" rel="noopener">Open {{ media_server_name }}</a></p>
-    <p class="dim">Did something go wrong there? Start again:</p>
-  </div>
+  {% with check = "/setup/media-server/sign-in" %}{% include "media_server_waiting.html" %}{% endwith %}
   {% else %}
   <p>Tourtape reads the artists in your music library. Sign in at {{ media_server_name }}, and it sends you back here.</p>
   {% endif %}

@@ -2,6 +2,7 @@
 
 import logging
 import re
+import sqlite3
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -97,25 +98,21 @@ class SetlistFm:
         """The key in use. Never show or log it."""
         return self._setting(KEY)
 
-    def has_new_key(self) -> bool:
-        """Whether a key was entered that setlist.fm hasn't accepted yet."""
-        return self._setting(NEW_KEY) is not None
+    def new_key(self) -> str | None:
+        """A key that was entered, but didn't pass its test yet. Never show or log it."""
+        return self._setting(NEW_KEY)
 
-    def enter_key(self, key: str) -> None:
-        """Keeps a key until it is tested. The one in use stays in use meanwhile."""
-        with self._database.write() as conn:
-            settings.put(conn, NEW_KEY, key)
-
-    def test_new_key(self) -> None:
-        """Puts the entered key in use if setlist.fm accepts it, and raises otherwise."""
-        key = self._setting(NEW_KEY)
-        if key is None:
-            raise KeyMissing
+    def test_key(self, key: str) -> None:
+        """Raises unless setlist.fm accepts the key."""
         self._ask("/search/artists", {"artistName": "Sample", "p": 1}, key)
-        with self._database.write() as conn:
+
+    def save_key(self, conn: sqlite3.Connection, key: str, *, works: bool) -> None:
+        """Puts a key in use if it works. Otherwise it is kept aside, to be tested again."""
+        if works:
             settings.put(conn, KEY, key)
-            if settings.get(conn, NEW_KEY) == key:
-                settings.remove(conn, NEW_KEY)
+            settings.remove(conn, NEW_KEY)
+        else:
+            settings.put(conn, NEW_KEY, key)
 
     def _setting(self, name: str) -> str | None:
         with self._database.read() as conn:
