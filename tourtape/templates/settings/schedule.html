@@ -1,0 +1,15 @@
+{% extends "settings/frame.html" %}
+{% from "setting.html" import setting %}
+{% from "tour_words.html" import moment %}
+{% block tab %}
+<p>Once a day Tourtape looks for new shows of the artists you track, and rebuilds the tour playlists that changed.</p>
+{% if saved %}<p role="status"><span class="chip good">Saved</span></p>{% endif %}
+{% include "setup/problem.html" %}
+<form method="post" action="/settings/schedule">
+  {% call setting(settings["check-time"], "check-time", "In the server's time zone, " ~ zone ~ ".") %}
+  <input type="time" id="check-time" name="time" value="{{ time }}" required aria-describedby="check-time-hint">
+  {% endcall %}
+  <button class="main">Save</button>
+</form>
+<p>Next daily check: {{ moment(next_at, zone) }}. To check at once, use Check now in <a href="/activity">Activity</a>.</p>
+{% endblock %}

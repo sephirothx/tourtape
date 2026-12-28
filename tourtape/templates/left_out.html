@@ -1,0 +1,3 @@
+{% if playlist.other_songs_left_out %}
+<p class="dim left-out">{% if playlist.links and not playlist.recordings %}Tourtape doesn't look for these songs in your library.{% else %}These songs aren't in the tour playlist.{% endif %} You chose to leave them out in <a id="to-other-songs" href="{{ settings["other-songs"].path }}">Settings</a>.</p>
+{% endif %}

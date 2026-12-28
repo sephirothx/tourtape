@@ -1,0 +1,15 @@
+{% extends "setup/wizard.html" %}
+{% block title %}Connect Lidarr{% endblock %}
+{% block main %}
+<h1>Connect Lidarr</h1>
+{% with action = "/setup/lidarr" %}{% include "connections/lidarr.html" %}{% endwith %}
+{% if lidarr.untested %}
+<p class="dim">You don't have to wait for Lidarr: go on, and test it again in Settings.</p>
+{% elif not lidarr.connected %}
+<p class="dim">To skip Lidarr, leave both fields empty and press Next. You can connect it later in Settings.</p>
+{% elif lidarr.problem %}
+<p class="dim">To go on without this change, empty both fields and press Next.</p>
+{% endif %}
+{% endblock %}
+{# Next submits the form, so that nothing entered is lost. An empty field changes nothing. #}
+{% block next %}<button class="main" id="next" form="step" name="next" value="yes" formnovalidate>Next</button>{% endblock %}

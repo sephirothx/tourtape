@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "tour_words.html" import moment %}
+{% block title %}Logs{% endblock %}
+{% block main %}
+<h1>Logs</h1>
+<p>The newest entries since Tourtape started, without keys and tokens. Times are in the server's time zone, {{ zone }}.</p>
+{% if entries %}
+<ul class="rows">
+  {% for entry in entries %}
+  <li class="row log">
+    <span class="dim">{{ moment(entry.at, zone, seconds=true) }}</span>
+    <span class="chip {{ 'quiet' if entry.level == 'INFO' else 'warning' }}">{{ entry.level|capitalize }}</span>
+    <pre>{{ entry.text }}</pre>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Nothing was logged yet.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,158 @@
+"""Settings: the frame around its tabs, the search, and the tabs that are small.
+
+Connections is in connections.py and Security in sign_in.py.
+"""
+
+import re
+from datetime import time
+from typing import Any
+
+from starlette.datastructures import FormData
+from starlette.requests import Request
+from starlette.responses import RedirectResponse, Response
+from starlette.routing import Route
+
+from tourtape import look, playlist_choices
+from tourtape.pages import SidebarEntry, render, services, takes_form
+from tourtape.setting_list import TABS, find, settings_for
+
+SETTINGS = "/settings"
+PLAYLISTS = f"{SETTINGS}/playlists"
+LOOK = f"{SETTINGS}/look"
+MISSING_SONGS = f"{SETTINGS}/missing-songs"
+SCHEDULE = f"{SETTINGS}/schedule"
+
+# Connecting the media server again takes several pages, which are those of the setup wizard.
+sidebar = SidebarEntry(
+    "Settings", SETTINGS, icon="settings", position=50, also=("/setup/media-server",)
+)
+
+
+def render_tab(request: Request, tab: str, *, status: int = 200, **context: Any) -> Response:
+    template = f"settings/{tab}.html"
+    return render(request, template, status, tabs=TABS, tab=tab, search="", **context)
+
+
+def show(_: Request) -> Response:
+    return RedirectResponse(f"{SETTINGS}/{next(iter(TABS))}", 303)
+
+
+def search(request: Request) -> Response:
+    wanted = request.query_params.get("search", "").strip()
+    is_part = "hx-request" in request.headers  # Shown above the open tab, which stays there.
+    if not wanted:
+        return Response("") if is_part else show(request)
+    found = find(settings_for(services(request).media_server.name).values(), wanted)
+    template = "settings/results.html" if is_part else "settings/search.html"
+    return render(request, template, tabs=TABS, tab=None, search=wanted, found=found)
+
+
+# Playlists, and how pages look
+
+
+def show_playlists(request: Request) -> Response:
+    with services(request).database.read() as conn:
+        chosen, name = playlist_choices.chosen(conn), playlist_choices.name(conn)
+    saved = "saved" in request.query_params
+    return _playlists_tab(request, chosen=chosen, name=name, saved=saved)
+
+
+def _playlists_tab(request: Request, **context: Any) -> Response:
+    longest_name = playlist_choices.LONGEST_NAME
+    return render_tab(request, "playlists", longest_name=longest_name, **context)
+
+
+@takes_form
+def choose_playlists(request: Request, form: FormData) -> Response:
+    """Saves everything or, if the name doesn't work, nothing."""
+    library, playlists = services(request).library, services(request).playlists
+    with services(request).database.write() as conn:
+        name = str(form.get(playlist_choices.NAME, playlist_choices.name(conn)))
+        problem = playlist_choices.problem_with(name)
+        if not problem:
+            playlist_choices.choose_name(conn, name)
+            if playlist_choices.choose(conn, form):
+                library.ask(conn)
+                playlists.ask(conn)
+        chosen = playlist_choices.chosen(conn)
+    if problem:
+        entered = {id: str(form.get(id, value)) for id, value in chosen.items()}
+        return _playlists_tab(request, status=422, problem=problem, chosen=entered, name=name)
+    playlists.go_on()
+    return RedirectResponse(f"{PLAYLISTS}?saved", 303)
+
+
+@takes_form
+def choose_look(request: Request, form: FormData) -> Response:
+    with services(request).database.write() as conn:
+        look.choose(conn, form)
+    back = str(form.get("back", ""))
+    # Only to a page of Tourtape. Browsers read "//" and "/\" as the start of another site.
+    if not back.startswith("/") or back[1:2] in ("/", "\\"):
+        back = "/"
+    return RedirectResponse(back, 303)
+
+
+# Missing songs
+
+
+def show_missing_songs(request: Request) -> Response:
+    lidarr = services(request).lidarr
+    with services(request).database.read() as conn:
+        connected, asks = lidarr.connection(conn) is not None, lidarr.asks(conn)
+    return render_tab(
+        request,
+        "missing-songs",
+        connected=connected,
+        mode="ask" if asks else "off",
+        saved="saved" in request.query_params,
+    )
+
+
+@takes_form
+def choose_mode(request: Request, form: FormData) -> Response:
+    if form.get("mode") not in ("ask", "off"):
+        return RedirectResponse(MISSING_SONGS, 303)
+    with services(request).database.write() as conn:
+        services(request).albums.turn(conn, on=form["mode"] == "ask")
+    services(request).albums.go_on()
+    return RedirectResponse(f"{MISSING_SONGS}?saved", 303)
+
+
+# Schedule
+
+
+def show_schedule(request: Request, problem: str | None = None) -> Response:
+    checks = services(request).checks
+    return render_tab(
+        request,
+        "schedule",
+        status=422 if problem else 200,
+        problem=problem,
+        saved=not problem and "saved" in request.query_params,
+        time=checks.daily_time().isoformat("minutes"),
+        next_at=checks.next_at(),
+        zone=checks.time_zone,
+    )
+
+
+@takes_form
+def choose_time(request: Request, form: FormData) -> Response:
+    chosen = str(form.get("time", ""))
+    if not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", chosen):
+        return show_schedule(request, "Type a time between 00:00 and 23:59.")
+    services(request).checks.choose_time(time.fromisoformat(chosen))
+    return RedirectResponse(f"{SCHEDULE}?saved", 303)
+
+
+routes = [
+    Route(SETTINGS, show),
+    Route(f"{SETTINGS}/search", search),
+    Route(PLAYLISTS, show_playlists),
+    Route(PLAYLISTS, choose_playlists, methods=["POST"]),
+    Route(LOOK, choose_look, methods=["POST"]),
+    Route(MISSING_SONGS, show_missing_songs),
+    Route(MISSING_SONGS, choose_mode, methods=["POST"]),
+    Route(SCHEDULE, show_schedule),
+    Route(SCHEDULE, choose_time, methods=["POST"]),
+]

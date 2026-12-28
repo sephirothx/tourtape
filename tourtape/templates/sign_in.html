@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block main %}
+<div class="narrow">
+  <h1>Sign in to Tourtape</h1>
+  {% include "setup/problem.html" %}
+  {% if ways.code %}
+  <form method="post" action="/sign-in">
+    <label class="field">
+      <span>Reset code</span>
+      <input type="text" name="code" required autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="code-hint">
+      <span class="dim" id="code-hint">The reset command printed it. It works once.</span>
+    </label>
+    <button class="main">Sign in with the code</button>
+  </form>
+  {% endif %}
+  {% if ways.password %}
+  <form method="post" action="/sign-in">
+    <label class="field">
+      <span>Tourtape password</span>
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button class="main">Sign in</button>
+  </form>
+  {% endif %}
+  {% if ways.media_server %}
+  {% if sign_in_url %}
+  {% with check = "/sign-in/media-server/check" %}{% include "media_server_waiting.html" %}{% endwith %}
+  {% endif %}
+  <form method="post" action="/sign-in/media-server">
+    <button {% if not (ways.password or ways.code or sign_in_url) %}class="main"{% endif %}>Sign in with {{ media_server_name }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

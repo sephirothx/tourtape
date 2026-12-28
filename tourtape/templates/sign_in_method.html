@@ -1,0 +1,34 @@
+{% from "setting.html" import choices, setting %}
+{% if saved %}<p role="status"><span class="chip good">Saved</span> Every other browser was signed out.</p>{% endif %}
+{% include "setup/problem.html" %}
+{% if not current %}<p>Until you choose, Tourtape accepts the {{ media_server_name }} account that connected it.</p>{% endif %}
+{% if current in ("password", "either") %}<p>A password is saved. Tourtape never shows it.</p>{% endif %}
+{% if untested or sign_in_url %}
+<div class="problem">
+  <p>To use your {{ media_server_name }} account, first show that it works. Only the account that connected Tourtape is accepted.</p>
+  {% if sign_in_url %}
+  {% with check = "/sign-in/media-server/check" %}{% include "media_server_waiting.html" %}{% endwith %}
+  {% endif %}
+  <form method="post" action="/sign-in/media-server">
+    <button>Test signing in with {{ media_server_name }}</button>
+  </form>
+</div>
+{% endif %}
+<form method="post" action="{{ action }}" class="sign-in-method"{% if wizard %} id="step"{% endif %}>
+  {% call setting(settings["sign-in"]) %}
+  {{ choices(settings["sign-in"], "method", wanted, untested) }}
+  <div class="passwords">
+    <label class="field">
+      <span>Password</span>
+      <input type="password" name="password" autocomplete="new-password" aria-describedby="password-hint">
+      <span class="dim" id="password-hint">At least {{ shortest_password }} characters.{% if current in ("password", "either") %} {{ "Leave both empty to keep it all as it is." if wizard else "Type it here even if you keep the one you have." }}{% endif %}</span>
+    </label>
+    <label class="field">
+      <span>Password again</span>
+      <input type="password" name="again" autocomplete="new-password">
+    </label>
+  </div>
+  {% endcall %}
+  {% if not wizard %}<button class="main">Save</button>{% endif %}
+  <p class="dim">{{ "Saving a change" if wizard and current else "Saving" }} signs out every other browser.</p>
+</form>

@@ -1,0 +1,46 @@
+{% from "look_choice.html" import look_choice -%}
+<div id="artists" class="block" data-search="{{ search }}" data-show="{{ show }}"
+     hx-get="{{ page }}/list?seen={{ version }}" hx-sync="#found:abort"
+     hx-trigger="every {{ '1s' if reading else '3s' if waiting and not trouble else '60s' }}">
+  {% if problem %}
+  <div class="problem" role="status">
+    <p>{{ problem.message }}</p>
+    {% if was_read %}<p>These are the artists from the last time it worked.</p>{% endif %}
+    {% if problem.sign_in_needed %}
+    <a class="button" id="sign-in-again" href="/setup/media-server">Sign in again</a>
+    {% else %}
+    <p>Tourtape keeps trying. <a id="change-connection" href="{{ "/setup/media-server/server" if in_setup else settings["media-server-server"].path }}">Change the connection</a></p>
+    {% endif %}
+  </div>
+  {% elif not was_read %}
+  <p role="status">Reading your library…</p>
+  {% elif not in_library %}
+  <p>This music library has no artists yet.</p>
+  {% endif %}
+  {% if was_read and key_missing %}
+  <div class="notice">
+    {% if key_untested %}
+    <p>The setlist.fm key that you entered isn't in use yet, because it didn't pass its test. Without a key, Tourtape can't find the tours of the artists you track.</p>
+    <form method="post" action="{{ "/setup/setlistfm" if in_setup else "/settings/connections/setlistfm" }}"><button id="test-key">Test the key again</button></form>
+    {% else %}
+    <p>Tourtape needs a setlist.fm key to find the tours of the artists you track.</p>
+    <a class="button" id="add-key" href="{{ "/setup/setlistfm" if in_setup else settings["setlistfm-key"].path }}">Add your key</a>
+    {% endif %}
+  </div>
+  {% elif waiting and trouble %}
+  <div class="problem" role="status">{% include "tracking_trouble.html" %}</div>
+  {% endif %}
+  {% if was_read %}
+  <div class="page-header">
+    <p class="dim">{{ tracked }} tracked of {{ in_library }} in your library</p>
+    {% if not in_setup %}{{ look_choice("artists", "View", settings["artists-view"].options, view, "/artists" ~ looking_for) }}{% endif %}
+  </div>
+  {% endif %}
+  {% if artists %}
+  {% include {"table": "artists_table.html", "rows": "setup/artists_rows.html"}.get(view, "artists_cards.html") %}
+  {% elif in_library and search.strip() %}
+  <p role="status">No artist matches that search.</p>
+  {% elif in_library %}
+  <p role="status">{% if show == "tracked" %}You don't track any artists yet.{% else %}You track all your artists.{% endif %}</p>
+  {% endif %}
+</div>

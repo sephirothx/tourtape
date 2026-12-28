@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Tourtape</Name>
+  <Repository>ghcr.io/sephirothx/tourtape:latest</Repository>
+  <Registry>https://github.com/sephirothx/tourtape/pkgs/container/tourtape</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/sephirothx/tourtape/issues</Support>
+  <Project>https://github.com/sephirothx/tourtape</Project>
+  <ReadMe>https://github.com/sephirothx/tourtape/blob/main/docs/unraid.md</ReadMe>
+  <Overview>Follows the tours of artists in your Plex music library and keeps one playlist per tour up to date, for listening in Plexamp. Needs a free setlist.fm key. Lidarr is optional. Open it right after the first start: until setup has a music library, anyone on your network could set it up.</Overview>
+  <Category>MediaApp:Music MediaServer:Music</Category>
+  <WebUI>http://[IP]:[PORT:8788]/</WebUI>
+  <TemplateURL/>
+  <Icon/>
+  <ExtraParams>--read-only --cap-drop=ALL --security-opt=no-new-privileges</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>A Plex Media Server with a music library</Requires>
+  <Config Name="Web page" Target="8788" Default="8788" Mode="tcp" Description="The port that Tourtape's pages are at." Type="Port" Display="always" Required="true" Mask="false">8788</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/tourtape" Mode="rw" Description="Everything that Tourtape keeps, including its keys, so keep the folder private." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/tourtape</Config>
+  <Config Name="Own host names" Target="TOURTAPE_HOSTNAMES" Default="" Mode="" Description="Only for names of your own that lead to Tourtape, such as tourtape.example.com, separated by commas. IP addresses, short names, .local, .lan and .ts.net always work." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Reverse proxy" Target="FORWARDED_ALLOW_IPS" Default="127.0.0.1" Mode="" Description="Only with a reverse proxy: its address as Tourtape sees it, so that it can tell visitors apart. For Tailscale Serve or a proxy on this server, that is usually not the server's own address: see the guide. Never use *." Type="Variable" Display="advanced" Required="false" Mask="false">127.0.0.1</Config>
+</Container>

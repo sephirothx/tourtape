@@ -1,0 +1,23 @@
+{% extends "setup/wizard.html" if wizard else "base.html" %}
+{% set change_failed = true %}
+{% block title %}Connect your media server{% endblock %}
+{% block main %}
+<div class="narrow">
+  {% if not wizard %}<p><a href="/settings/connections">← Connections</a></p>{% endif %}
+  <h1>Connect your media server</h1>
+  {% include "setup/problem.html" %}
+  {% if account and not sign_in_url %}
+  <p>You're signed in to {{ media_server_name }} as {{ account.name }}.</p>
+  <p><a class="button main" href="/setup/media-server/server">Go on as {{ account.name }}</a></p>
+  <p class="dim">To use another account, sign in again:</p>
+  {% elif sign_in_url %}
+  {% with check = "/setup/media-server/sign-in" %}{% include "media_server_waiting.html" %}{% endwith %}
+  {% else %}
+  <p>Tourtape reads the artists in your music library. Sign in at {{ media_server_name }}, and it sends you back here.</p>
+  {% endif %}
+  <form method="post" action="/setup/media-server/sign-in">
+    <button {% if not sign_in_url and not account %}class="main"{% endif %}>Sign in to {{ media_server_name }}</button>
+  </form>
+</div>
+{% endblock %}
+{% block next %}{% if problem or sign_in_url %}{{ super() }}{% endif %}{% endblock %}

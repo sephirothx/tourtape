@@ -1,0 +1,28 @@
+{# Next to a cover: who its original artist is, if a name alone doesn't tell. #}
+{% macro some_albums(candidate) %}
+{%- set titles = candidate.some_albums -%}
+{% if not candidate.albums %}No albums{% else %}{{ candidate.albums }} album{% if candidate.albums != 1 %}s{% endif %}{{ ", such as " if candidate.albums > titles|length else ": " }}{{ titles|join(", ") }}{% endif %}
+{%- endmacro %}
+{% macro buttons(id, name, question, action) %}
+<form class="candidates" method="post" action="{{ action }}">
+  <input type="hidden" name="name" value="{{ name }}">
+  <input type="hidden" name="at" value="{{ id }}">
+  {% for candidate in question.candidates %}
+  <button id="{{ id }}-{{ loop.index }}" name="artist" value="{{ candidate.key }}" aria-pressed="{{ 'true' if candidate.key == question.choice else 'false' }}"><span>{{ candidate.name }} <span class="albums">{{ some_albums(candidate) }}</span></span></button>
+  {% endfor %}
+  <button id="{{ id }}-none" name="artist" value="none" aria-pressed="{{ 'true' if question.choice == 'none' else 'false' }}">None of these</button>
+</form>
+{% endmacro %}
+{% macro original_artist(id, name, question, action) %}
+<div class="original-artist" id="{{ id }}">
+  {% if question.choice %}
+  <details>
+    <summary id="{{ id }}-change">{% if question.choice == "none" %}You chose none of the artists in your library as {{ name }}.{% else %}You chose who {{ name }} is.{% endif %} <span class="change">Change</span></summary>
+    {{ buttons(id, name, question, action) }}
+  </details>
+  {% else %}
+  <p>Which artist in your library is {{ name }}? Your answer counts for every tour.</p>
+  {{ buttons(id, name, question, action) }}
+  {% endif %}
+</div>
+{% endmacro %}

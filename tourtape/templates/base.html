@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-theme="{{ look.theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="{{ 'light dark' if look.theme == 'device' else look.theme }}">
+  <meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false}'>
+  <title>{% block title %}{% endblock %} · Tourtape</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  {% block styles %}{% endblock %}
+  <script src="/static/sidebar.js"></script>
+  <script src="/static/htmx-2.0.11.min.js" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body{% if wizard %} class="setup"{% elif not signed_in %} class="alone"{% endif %}>
+  {% block page %}
+  {% if signed_in %}
+  <a class="button skip" href="#main">Skip to the page</a>
+  <nav class="sidebar" aria-label="Main">
+    <div class="brand"><img src="/static/logo.svg" alt="" width="32" height="24"><span class="label">Tourtape</span></div>
+    {% for entry in sidebar %}
+    <a href="{{ entry.path }}" title="{{ entry.label }}"
+       {%- if entry.holds(request.url.path) %} aria-current="page"{% endif %}>
+      {% include "icons/" ~ entry.icon ~ ".svg" %}<span class="label">{{ entry.label }}</span>
+      {%- if entry.path == "/missing" %}{% include "missing_count.html" %}{% endif %}
+    </a>
+    {% endfor %}
+    <form method="post" action="/sign-out">
+      <button title="Sign out">{% include "icons/sign_out.svg" %}<span class="label">Sign out</span></button>
+    </form>
+    <button type="button" class="collapse" aria-pressed="false" title="Collapse">
+      {% include "icons/collapse.svg" %}<span class="label">Collapse</span>
+    </button>
+  </nav>
+  {% endif %}
+  <main id="main" tabindex="-1">
+    {% if not signed_in %}
+    <div class="brand"><img src="/static/logo.svg" alt="" width="32" height="24"><span>Tourtape</span></div>
+    {% endif %}
+    {% if setup_unfinished %}
+    <div class="unfinished">
+      <p>Setup isn't finished yet. You can look around, and go on where you left off.</p>
+      <a class="button" href="/">Go on with setup</a>
+    </div>
+    {% endif %}
+    {% block main %}{% endblock %}
+  </main>
+  {% endblock %}
+</body>
+</html>

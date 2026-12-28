@@ -1,0 +1,22 @@
+<ul class="cards">
+  {% for artist in artists %}
+  {% set status = statuses.get(artist.mbid) %}
+  <li class="card">
+    {% if artist.trackable %}
+    <a class="picture" href="/artists/{{ artist.mbid }}{{ looking_for }}" tabindex="-1" aria-hidden="true">{% include "artist_picture.html" %}</a>
+    <div class="card-name">
+      <h2><a id="artist-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}{{ looking_for }}">{{ artist.name }}</a></h2>
+      {% include "tracking_switch.html" %}
+    </div>
+    {% if status %}
+    {% include "state_chip.html" %}
+    {% if status.tour %}<p class="dim">{{ status.tour.label }}</p>{% endif %}
+    {% endif %}
+    {% else %}
+    <div class="picture">{% include "artist_picture.html" %}</div>
+    <h2>{{ artist.name }}</h2>
+    {% include "not_trackable.html" %}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
