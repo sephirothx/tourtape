@@ -130,6 +130,9 @@ button.main, .button.main { background: var(--accent); border-color: var(--accen
 
 form { display: grid; gap: 20px; justify-items: start; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+/* A mouse or touchpad as the main way to point tells a computer from a phone or tablet. */
+@media (pointer: fine) { .for-phone { display: none !important; } }
+@media not all and (pointer: fine) { .for-computer { display: none !important; } }
 fieldset { display: grid; gap: 8px; width: 100%; min-width: 0; }
 legend { padding: 0 0 6px; font-weight: 600; }
 .choice { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow-wrap: anywhere; cursor: pointer; }

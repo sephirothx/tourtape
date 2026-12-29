@@ -16,14 +16,14 @@
   {% endif %}
   <div class="actions">
     {% for link in playlist.links %}
-    <a id="open-playlist-{{ loop.index }}" class="button{% if loop.first %} main{% endif %}" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>
+    <a id="open-playlist-{{ loop.index }}" class="button{% if loop.first or link.device %} main{% endif %}{% if link.device %} for-{{ link.device }}{% endif %}" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>
     {% endfor %}
     {% if status.tracked and (playlist.trouble or not playlist.waiting) %}
     <form method="post" action="/artists/{{ artist.mbid }}/rebuild{{ looking_for }}"><button id="rebuild">Rebuild now</button></form>
     {% endif %}
   </div>
   {% for link in playlist.links if link.hint %}
-  <p class="dim">{{ link.hint }}</p>
+  <p class="dim{% if link.device %} for-{{ link.device }}{% endif %}">{{ link.hint }}</p>
   {% endfor %}
 </section>
 {% if playlist.trouble %}

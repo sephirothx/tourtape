@@ -364,15 +364,30 @@ class Plex:
         return {str(row["playlistItemID"]): str(row["ratingKey"]) for row in rows}
 
     def playlist_links(self, connection: Connection, playlist: Playlist) -> list[Link]:
-        # No link that opens a playlist in Plexamp is documented. This one is what Plexamp's own
-        # NFC tags hold: on a phone with the app it should start playing. See ticket #4.
+        # No link to a playlist in Plexamp is documented. Both of these start playing. The first is
+        # what Plexamp's own NFC tags hold, for the phone app. The second asks the web server that
+        # the desktop app (tried with 4.13.2) runs for its remote control, on the user's computer.
+        play = "/player/playback/playMedia"
         uri = f"{_server_uri(connection)}/playlists/{playlist.id}"
+        on_computer = {
+            "machineIdentifier": connection.server_id,
+            "uri": uri,
+            "playlistID": playlist.id,
+            "shuffle": "0",
+        }
         return [
             Link(
-                "Open in Plexamp",
-                f"https://listen.plex.tv/player/playback/playMedia?uri={quote(uri, safe='')}",
-                "Open in Plexamp is for a phone with the app, and starts playing. "
-                "Elsewhere, use Open in Plex.",
+                "Play in Plexamp",
+                f"https://listen.plex.tv{play}?uri={quote(uri, safe='')}",
+                "Play in Plexamp needs the Plexamp app on this device.",
+                device="phone",
+            ),
+            Link(
+                "Play in Plexamp",
+                f"http://127.0.0.1:32500{play}?{urlencode(on_computer)}",
+                "Play in Plexamp needs Plexamp to be open on this computer, with Remote Control on "
+                "in its settings.",
+                device="computer",
             ),
             Link(
                 "Open in Plex",
