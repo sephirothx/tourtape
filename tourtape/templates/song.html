@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "tour_words.html" import about_track, count %}
+{% block title %}{{ song.title }}{% endblock %}
+{% set here = "/artists/" ~ mbid ~ "/songs/" ~ song.key %}
+{% set from = "from=" ~ came_from if came_from else "" %}
+{% macro action(answer, label) %}
+<form method="post" action="{{ here }}{{ "?" ~ from if from }}">
+  <input type="hidden" name="answer" value="{{ answer }}">
+  <button>{{ label }}</button>
+</form>
+{% endmacro %}
+{% macro track_list(tracks) %}
+<ul class="rows tracks">
+  {% for track in tracks %}
+  {% set is_mine = choice and choice.picked and choice.picked.id == track.id %}
+  <li class="row">
+    <div class="row-text">
+      <h3>{{ track.title }}</h3>
+      <p class="dim">{{ about_track(track) }}</p>
+    </div>
+    {% if is_mine %}
+    <span class="chip good">Your choice</span>
+    {% else %}
+    <form method="post" action="{{ here }}{{ "?" ~ from if from }}">
+      <input type="hidden" name="answer" value="track">
+      <input type="hidden" name="track" value="{{ track.id }}">
+      <button>Use this track<span class="unseen">: {{ track.title }}, {{ about_track(track) }}</span></button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% block main %}
+<div class="narrow">
+  <p><a href="{{ back }}">← {{ back_label }}</a></p>
+  <header class="block song-header">
+    <h1>{{ song.title }}</h1>
+    <p class="dim">Played by {{ artist }}{% if song.original_artist %}, original by {{ song.original_artist }}{% endif %}</p>
+  </header>
+  {% include "setup/problem.html" %}
+  <section class="notice" aria-label="Now">
+    {% if choice and choice.ignored %}
+    <p><strong>You ignore this song.</strong> It isn't in the tour playlist and doesn't count as missing.</p>
+    {% elif choice %}
+    <p>You chose <strong>{{ choice.picked.title }}</strong>, {{ about_track(choice.picked) }}.</p>
+    {% if looked_for and not recording %}<p>It isn't in your library any more, so this song is missing.</p>{% endif %}
+    {% if choice.better %}<p><a href="/better-matches">There is a better match</a></p>{% endif %}
+    {% elif recording %}
+    <p>Tourtape uses <strong>{{ recording.title or song.title }}</strong>{% if recording.album %}, from {{ recording.album }}{% endif %}{% if recording.by_original_artist and song.original_artist %}, by {{ song.original_artist }}{% endif %}.</p>
+    {% elif looked_for %}
+    <p>Tourtape found no track with this title.</p>
+    {% else %}
+    <p>Tourtape hasn't looked for this song yet, or it isn't in the tour playlist.</p>
+    {% endif %}
+    <div class="actions">
+      {% if choice %}{{ action("reset", "Stop ignoring" if choice.ignored else "Let Tourtape decide") }}{% endif %}
+      {% if not (choice and choice.ignored) %}{{ action("ignore", "Ignore this song") }}{% endif %}
+    </div>
+  </section>
+  <p class="dim">What you choose counts for this song on every tour of {{ artist }}.</p>
+  <form class="find" role="search" method="get" action="{{ here }}">
+    {% if came_from %}<input type="hidden" name="from" value="{{ came_from }}">{% endif %}
+    <label class="field">
+      <span>Search your whole library by title</span>
+      <input type="search" name="search" value="{{ search }}" autocomplete="off" spellcheck="false">
+    </label>
+    <button>Search</button>
+  </form>
+  {% if found is not none %}
+  <section class="block" aria-label="Found">
+    {% if found %}
+    {% if found|length == most_found %}<p class="dim">These are the first {{ most_found }}. Type more of the title to find others.</p>{% endif %}
+    {{ track_list(found) }}
+    {% else %}
+    <p>No track in your library has “{{ search }}” in its title.</p>
+    {% endif %}
+    <p><a href="{{ here }}{{ "?" ~ from if from }}">Back to the suggestions</a></p>
+  </section>
+  {% elif tracks %}
+  <section class="block">
+    <h2>{{ "All tracks" if everything else "Most similar titles" }}</h2>
+    {{ track_list(tracks) }}
+    {% if everything %}
+    <p><a href="{{ here }}{{ "?" ~ from if from }}">Show only the most similar titles</a></p>
+    {% elif total > tracks|length %}
+    <p><a href="{{ here }}?all=1{{ "&" ~ from if from }}">Show all {{ total }} tracks by {{ artist }}{% if song.original_artist %} and the original artist{% endif %}</a></p>
+    {% endif %}
+  </section>
+  {% elif not problem %}
+  <p>Your library has no albums by {{ artist }} now.</p>
+  {% endif %}
+</div>
+{% endblock %}

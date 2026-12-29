@@ -12,6 +12,7 @@ CHOICES = {
     "other-songs": ("include", "leave_out"),
     "covers": ("original", "missing"),
     "version": ("earliest", "latest"),
+    "better-matches": ("ask", "use"),
 }
 NAME = "playlist-name"
 # Control and format characters, line breaks and the like.

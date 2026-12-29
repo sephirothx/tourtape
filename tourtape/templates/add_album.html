@@ -7,6 +7,7 @@
   {% include "setup/problem.html" %}
   {% if offer %}
   <p>{{ song.title }} is on <strong>{{ offer.title }}</strong> by {{ song.artist }}{% if offer.released %}, from {{ offer.released[:4] }}{% endif %}.{% if offer.types != "Album" %} Lidarr lists it as: {{ offer.types }}.{% endif %}</p>
+  <p>Already have this song under another title? <a href="/artists/{{ song.artist_mbid }}/songs/{{ song.key }}?from=missing">Choose it from your library</a></p>
   <p>Lidarr will search for it and download the <strong>whole album</strong>, not only this song.</p>
   {% if not offer.artist_monitored %}
   <p class="notice">{{ song.artist }} isn't monitored in Lidarr. Lidarr searches once now, but if it finds nothing, it won't get the album by itself later. To change that, monitor the artist in Lidarr.</p>

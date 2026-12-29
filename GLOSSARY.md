@@ -53,6 +53,18 @@ _Avoid_: Sync, refresh
 **Match**:
 The track in the library chosen for a song in a setlist.
 
+**Choice**:
+The track the user picked for a song, or that they ignore it. It counts on every tour of the artist who plays the song.
+_Avoid_: Override, manual match
+
+**Ignored song**:
+A song the user left out of the tour playlist and the missing songs.
+_Avoid_: Hidden song, skipped song
+
+**Better match**:
+A track that Tourtape would now match by itself, and that wasn't in the library when the user made their choice.
+_Avoid_: Upgrade, replacement
+
 **Cover**:
 A song the artist played that another artist originally recorded.
 

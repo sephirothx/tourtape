@@ -31,6 +31,7 @@ from tourtape.media_server import (
 )
 from tourtape.outside import http_client
 from tourtape.runtime import Runtime
+from tourtape.spelling import simple
 
 log = logging.getLogger(__name__)
 
@@ -253,6 +254,40 @@ class Plex:
             # In case a server ignores the filter: a wrong song is worse than a missing one.
             if row.get("title") and str(row.get("grandparentRatingKey", artist_id)) == artist_id
         ]
+        return self._with_albums(connection, rows)
+
+    @_explains_nonsense
+    def track(self, connection: Connection, library_id: str, track_id: str) -> Track | None:
+        path = f"/library/metadata/{quote(track_id, safe='')}"
+        response = self._request(connection, "GET", path)
+        if response.status_code == 404:
+            return None
+        rows = [
+            row
+            for row in _container(response, _where(connection)).get("Metadata", [])
+            if row.get("type") == "track"
+            and row.get("title")
+            and str(row["ratingKey"]) == track_id
+            and str(row.get("librarySectionID", library_id)) == library_id
+        ]
+        return self._with_albums(connection, rows)[0] if rows else None
+
+    @_explains_nonsense
+    def search_tracks(
+        self, connection: Connection, library_id: str, title: str, most: int
+    ) -> list[Track]:
+        listed = self._ask_for_all(
+            connection,
+            f"/library/sections/{quote(library_id, safe='')}/all",
+            # For a text, a single equals sign means "contains".
+            {"type": "10", "title": title, "sort": "titleSort"},
+            most=most,
+        )
+        # In case a server ignores the filter.
+        rows = [row for row in listed if simple(title) in simple(row.get("title") or "")]
+        return self._with_albums(connection, rows[:most])
+
+    def _with_albums(self, connection: Connection, rows: list[dict]) -> list[Track]:
         # Only the details of an album tell its type and its full date.
         album_ids = dict.fromkeys(
             str(row["parentRatingKey"]) for row in rows if "parentRatingKey" in row
@@ -404,8 +439,9 @@ class Plex:
         path: str,
         params: dict[str, str],
         id_of: str = "ratingKey",
+        most: int | None = None,
     ) -> list[dict]:
-        """All rows of a listing, which the server hands out in parts."""
+        """All rows of a listing, or at least `most`. The server hands them out in parts."""
         rows: list[dict] = []
         while True:
             paging = {
@@ -416,7 +452,7 @@ class Plex:
             part = answer.get("Metadata", [])
             rows += part
             total = int(answer.get("totalSize", len(rows)))
-            if len(rows) >= total:
+            if len(rows) >= (total if most is None else min(most, total)):
                 # A row comes twice if the library changes between two parts.
                 return list({str(row[id_of]): row for row in rows}.values())
             if not part:
@@ -517,6 +553,10 @@ def _track(row: dict, album: dict) -> Track:
         # A live compilation counts as live.
         album_kind=max(kinds, default=AlbumKind.STUDIO_ALBUM),
         released=album.get("originallyAvailableAt") or (str(year) if year else None),
+        guid=row.get("guid"),
+        artist_id=str(row["grandparentRatingKey"]) if "grandparentRatingKey" in row else None,
+        artist=row.get("originalTitle") or row.get("grandparentTitle"),
+        album_artist=row.get("grandparentTitle"),
     )
 
 

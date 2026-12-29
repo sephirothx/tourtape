@@ -10,13 +10,13 @@ import logging
 import secrets
 import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
 from typing import Any
 
-from tourtape import originals, playlist_choices, results, solos
+from tourtape import originals, playlist_choices, results, solos, song_choices
 from tourtape.database import Database
 from tourtape.library import Chosen, Library
 from tourtape.matching import Match, match
@@ -75,6 +75,9 @@ class Recording:
 
     album: str | None
     by_original_artist: bool
+    title: str | None  # None if an older version of Tourtape found it.
+    chosen: bool  # By the user.
+    recorded_by: str | None  # Of a chosen one, if not the artist on tour.
 
 
 @dataclass(frozen=True)
@@ -86,6 +89,7 @@ class Shown:
     links: list[Link]  # Where to open the playlist. Empty if there is none.
     in_library: dict[SongId, bool]  # Without the songs that weren't looked for yet.
     recordings: dict[SongId, Recording]  # Of the songs that are in the library.
+    ignored: tuple[SongId, ...]  # Whatever tour they were ignored on.
     other_songs_left_out: bool  # When the songs were last looked for, by the user's choice.
     originals: dict[SongId, originals.Question]  # Of covers whose original artist isn't certain.
 
@@ -144,10 +148,11 @@ class Playlists:
             waiting = _request(conn, mbid) is not None
             tour = _latest_tour(conn, mbid)
             if not tour:
-                return Shown(False, None, [], {}, {}, False, {})
+                return Shown(False, None, [], {}, {}, (), False, {})
             looked_for = _recordings(conn, tour["id"])
             kept = chosen and _remembered(conn, tour["id"], chosen.connection)
             questions = _questions(conn, mbid, looked_for)
+            choices = song_choices.of(conn, mbid)
         links = []
         if kept and kept["playlist_id"]:
             links = self._media_server.playlist_links(chosen.connection, _playlist(kept))
@@ -157,6 +162,7 @@ class Playlists:
             links=links,
             in_library={song: found is not None for song, found in looked_for.items()},
             recordings={song: found for song, found in looked_for.items() if found},
+            ignored=tuple(song for song, choice in choices.items() if choice.ignored),
             other_songs_left_out=_leaves_out(_made_with(tour)),
             originals=questions,
         )
@@ -199,6 +205,7 @@ class Playlists:
         """
         with self._database.read() as conn:
             choices = playlist_choices.chosen(conn)
+            decided = song_choices.of(conn, tour["artist_mbid"])
             songs = [
                 _song_id(row)
                 for row in conn.execute(
@@ -227,6 +234,8 @@ class Playlists:
         titles = {track.title for track in own_tracks}
         # A solo that left the library is no song any more, so it isn't missing either.
         songs = [song for song in songs if song.title in titles or not song.is_solo]
+        songs = [song for song in songs if song not in decided or not decided[song].ignored]
+        picks = {song: choice.picked for song, choice in decided.items() if choice.picked}
         matches = match(
             songs,
             own_tracks,
@@ -235,6 +244,23 @@ class Playlists:
             use_originals=choices["covers"] == "original",
             latest=choices["version"] == "latest",
         )
+        # These go on top. What was found without them can be a better match.
+        picked = {
+            song: self._picked(
+                chosen, mbid, picks[song], tracks_of, latest=choices["version"] == "latest"
+            )
+            for song in songs
+            if song in picks
+        }
+
+        def there_now(song: SongId) -> list[Track]:
+            """All that could be found for the song now, even with other settings."""
+            artists = [original_of(song)]
+            if (name := originals.comparable(song.original_artist)) in by_name:
+                artists += [candidate.key for candidate in by_name[name].candidates]
+            return [*own_tracks, *(t for a in artists if a for t in tracks_of(a))]
+
+        there = {song: there_now(song) for song in picked if decided[song].known is None}
         candidates = {
             name: [originals.with_albums(c, tracks_of(c.key)) for c in found.candidates]
             for name, found in by_name.items()
@@ -247,7 +273,12 @@ class Playlists:
             if not left_behind:
                 solos.look_up(conn, mbid, titles)
             before = _recordings(conn, tour["id"])
-            _save_matches(conn, tour["id"], matches)
+            matches, by_choice = _with_choices(
+                conn, mbid, matches, picked, there, choices["better-matches"], left_behind
+            )
+            decided_now = song_choices.of(conn, mbid)
+            by_choice |= _chosen_before(conn, tour["id"]) - decided_now.keys()
+            _save_matches(conn, tour["id"], matches, picked.keys() & decided_now.keys())
             conn.execute("UPDATE tours SET made_with = ? WHERE id = ?", [made_with, tour["id"]])
             if not left_behind:
                 # After another choice about covers or about this original artist, their recording
@@ -271,9 +302,16 @@ class Playlists:
                 arrived = [
                     s.title
                     for s in songs
-                    if counts(s, matches[s]) and s in before and not before[s]
+                    if counts(s, matches[s])
+                    and s in before
+                    and not before[s]
+                    and s not in by_choice
                 ]
-                gone = [s.title for s in songs if not matches[s] and counts(s, before.get(s))]
+                gone = [
+                    s.title
+                    for s in songs
+                    if not matches[s] and counts(s, before.get(s)) and s not in by_choice
+                ]
                 results.tell(conn, mbid, results.about_library(arrived, gone))
         # Two songs can have the same match.
         track_ids = list(dict.fromkeys(found.track.id for found in matches.values() if found))
@@ -293,6 +331,44 @@ class Playlists:
                 if changed and not left_behind:
                     words = results.about_playlist(len(track_ids), created=created)
                     results.tell(conn, mbid, words)
+
+    def _picked(
+        self,
+        chosen: Chosen,
+        mbid: str,
+        picked: song_choices.Picked,
+        tracks_of: Callable[[str], list[Track]],
+        *,
+        latest: bool,
+    ) -> Match | None:
+        """The track that the user chose or, if it is gone, one with its title by its artist."""
+        track = self._library.track(chosen, picked.id) if picked.id else None
+        if track and track.guid != picked.guid and track.title != picked.title:
+            track = None  # Another one that got the same ID.
+        if not track and picked.artist_key:
+            title = SongId(picked.title, "", "")
+            # On compilations, others can have a song with the same title. Anywhere else the key
+            # tells who it is, also after a new name or with a guest.
+            theirs = [
+                track
+                for track in tracks_of(picked.artist_key)
+                if not originals.is_nobody(track.album_artist or "")
+                or originals.comparable(track.artist or "")
+                == originals.comparable(picked.artist or "")
+            ]
+            # The media server can give the same recording a new ID.
+            same = [t for t in theirs if (t.title, t.album) == (picked.title, picked.album)]
+            by_title = match(
+                [title],
+                same or theirs,
+                original_of=lambda _: None,
+                tracks_of=tracks_of,
+                use_originals=False,
+                latest=latest,
+            )[title]
+            track = by_title and by_title.track
+        other = None if picked.artist_key == mbid else picked.artist
+        return track and Match(track, False, recorded_by=other)
 
     def _own_playlist(
         self, connection: Connection, tour: sqlite3.Row, track_ids: list[str], left_behind: bool
@@ -511,7 +587,13 @@ def _song_id(row: sqlite3.Row) -> SongId:
 def _recordings(conn: sqlite3.Connection, tour_id: int) -> dict[SongId, Recording | None]:
     """What the last rebuild found for each song that it looked for."""
     return {
-        _song_id(row): Recording(row["album"], bool(row["by_original_artist"]))
+        _song_id(row): Recording(
+            row["album"],
+            bool(row["by_original_artist"]),
+            row["track_title"],
+            bool(row["chosen"]),
+            row["recorded_by"],
+        )
         if row["track_id"] is not None
         else None
         for row in conn.execute("SELECT * FROM matches WHERE tour_id = ?", [tour_id])
@@ -537,17 +619,73 @@ def _questions(
     return found
 
 
+def _with_choices(
+    conn: sqlite3.Connection,
+    mbid: str,
+    matches: dict[SongId, Match | None],
+    picked: dict[SongId, Match | None],
+    there: dict[SongId, list[Track]],
+    better_matches: str,
+    left_behind: bool,
+) -> tuple[dict[SongId, Match | None], set[SongId]]:
+    """The matches with those that the user chose, and the songs whose match changed for that
+    reason and not because of the library. `picked` has what was found for each choice, and
+    `there` the tracks that are no better matches for the new ones."""
+    matches, by_choice = dict(matches), set()
+    if not left_behind:
+        song_choices.withdraw_offers(conn, mbid)
+    # Read again: the user may have answered meanwhile. After a new choice there is a new rebuild.
+    choices = song_choices.of(conn, mbid)
+    for song, own in picked.items():
+        choice, found = choices.get(song), matches[song]
+        if not choice or choice.ignored:
+            continue
+        matches[song] = own
+        if left_behind:
+            continue
+        if choice.known is None:
+            by_choice.add(song)
+            if song in there:
+                song_choices.know(conn, choice, there[song])
+        elif found and not choice.knows(found.track) and not (own and own.track == found.track):
+            if better_matches == "ask":
+                song_choices.offer(conn, choice, found.track)
+            elif results.running(conn):  # Otherwise Activity couldn't say so.
+                song_choices.let_tourtape_decide(conn, mbid, song)
+                matches[song] = found
+                by_choice.add(song)
+                track = found.track
+                results.tell(
+                    conn, mbid, results.about_better_match(song.title, track.title, track.album)
+                )
+    return matches, by_choice
+
+
+def _chosen_before(conn: sqlite3.Connection, tour_id: int) -> set[SongId]:
+    """The songs whose match, or lack of one, came from a choice at the last rebuild."""
+    rows = conn.execute("SELECT * FROM matches WHERE tour_id = ? AND chosen = 1", [tour_id])
+    return {_song_id(row) for row in rows}
+
+
 def _save_matches(
-    conn: sqlite3.Connection, tour_id: int, matches: dict[SongId, Match | None]
+    conn: sqlite3.Connection,
+    tour_id: int,
+    matches: dict[SongId, Match | None],
+    with_choice: Collection[SongId],
 ) -> None:
+    """`with_choice` are the songs for which the user chose a track, even if it is gone."""
     conn.execute("DELETE FROM matches WHERE tour_id = ?", [tour_id])
     conn.executemany(
         "INSERT INTO matches (tour_id, title, original_artist, original_artist_mbid,"
-        " track_id, album, by_original_artist) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        " track_id, album, track_title, by_original_artist, chosen, recorded_by)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
-            (tour_id, *song, found.track.id, found.track.album, found.by_original_artist)
+            (
+                *(tour_id, *song, found.track.id, found.track.album, found.track.title),
+                *(found.by_original_artist, song in with_choice, found.recorded_by),
+            )
             if found
-            else (tour_id, *song, None, None, False)
+            else (tour_id, *song, None, None, None, False, song in with_choice, None)
             for song, found in matches.items()
         ],
     )

@@ -7,11 +7,12 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import missing, playlist_choices
+from tourtape import missing, playlist_choices, song_choices
 from tourtape.access import Refused
 from tourtape.albums import NotSent, Offer, State
 from tourtape.missing import MissingSong
 from tourtape.pages import (
+    Part,
     SidebarEntry,
     not_found,
     render,
@@ -21,7 +22,14 @@ from tourtape.pages import (
     with_version,
 )
 
-sidebar = SidebarEntry("Missing", "/missing", icon="missing", position=30)
+sidebar = SidebarEntry(
+    "To do",
+    "/missing",
+    icon="missing",
+    position=30,
+    also=("/better-matches",),
+    parts=(Part("Missing", "/missing"), Part("Better matches", "/better-matches")),
+)
 
 
 def show(request: Request) -> Response:
@@ -39,6 +47,7 @@ def _list(request: Request) -> dict[str, Any]:
     with services(request).database.read() as conn:
         songs = missing.songs(conn)
         waiting = missing.waiting(conn)
+        better = song_choices.count_better(conn)
         choices = playlist_choices.chosen(conn)
         lidarr = services(request).albums.show(conn, songs)
     # Why it takes long: usually the same for all, so that of the first ones is enough.
@@ -48,6 +57,7 @@ def _list(request: Request) -> dict[str, Any]:
     shown = {
         "songs": songs,
         "waiting": waiting,
+        "better": better,
         "lidarr": lidarr,
         "sending": any(o.state == State.SENDING for o in (lidarr.offers or {}).values()),
         "trouble": tracking.trouble(unread) if unread else None,
@@ -64,7 +74,7 @@ def show_count(request: Request) -> Response:
     """The number in the sidebar. Every page asks for it again and again."""
     with services(request).database.read() as conn:
         tally = missing.tally(conn)
-    if request.query_params.get("seen") == f"{tally.songs}-{tally.waiting}":
+    if request.query_params.get("seen") == f"{tally.number}-{tally.waiting}":
         return Response(status_code=204)  # Nothing new, so the page is left as it is.
     return render(request, "missing_count.html")
 

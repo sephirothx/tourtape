@@ -1,0 +1,34 @@
+{% extends "settings/frame.html" %}
+{% from "tour_words.html" import about_track %}
+{% macro choice_list(choices, undo) %}
+<ul class="rows">
+  {% for choice in choices %}
+  {% set address = "/artists/" ~ choice.artist_mbid ~ "/songs/" ~ choice.song.key ~ "?from=choices" %}
+  <li class="row">
+    <div class="row-text">
+      <h3>{{ choice.song.title }}</h3>
+      <p class="dim">{{ choice.artist }}</p>
+      {% if choice.picked %}<p>{{ choice.picked.title }} <span class="dim">{{ about_track(choice.picked) }}</span></p>{% endif %}
+    </div>
+    <div class="actions">
+      {% if choice.picked %}<a class="button" href="{{ address }}">Change<span class="unseen"> {{ choice.song.title }}</span></a>{% endif %}
+      <form method="post" action="{{ address }}">
+        <input type="hidden" name="answer" value="reset">
+        <button>{{ undo }}<span class="unseen">: {{ choice.song.title }}</span></button>
+      </form>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% block tab %}
+<p id="setting-song-choices" class="dim">{{ settings["song-choices"].hint }}</p>
+<section class="block" id="chosen">
+  <h2>Chosen</h2>
+  {% if chosen %}{{ choice_list(chosen, "Let Tourtape decide") }}{% else %}<p>You haven't chosen a track for any song yet. A missing song has a button for that.</p>{% endif %}
+</section>
+<section class="block" id="ignored">
+  <h2>Ignored</h2>
+  {% if ignored %}{{ choice_list(ignored, "Stop ignoring") }}{% else %}<p>You don't ignore any song.</p>{% endif %}
+</section>
+{% endblock %}

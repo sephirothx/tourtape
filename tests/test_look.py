@@ -13,6 +13,8 @@ from tests.steps import (
     track,
 )
 
+CHOOSE = "Choose from my library for"
+
 
 @pytest.fixture
 def band(plex):
@@ -128,10 +130,10 @@ def test_a_tour_is_a_setlist_sheet_until_the_song_table_is_chosen(
         for row in page.all(".song-table tbody tr")
     ]
     assert rows == [
-        ["1", "Opener Missing", "", "100%"],
-        ["2", "Closer Missing", "", "67%"],
-        ["3", "Goodbye Encore Missing", "", "100%"],
-        ["4", "Rarity Missing", "", "33%"],
+        ["1", f"Opener Missing {CHOOSE} Opener", "", "100%"],
+        ["2", f"Closer Missing {CHOOSE} Closer", "", "67%"],
+        ["3", f"Goodbye Encore Missing {CHOOSE} Goodbye", "", "100%"],
+        ["4", f"Rarity Missing {CHOOSE} Rarity", "", "33%"],
     ]
 
     tourtape.restart()

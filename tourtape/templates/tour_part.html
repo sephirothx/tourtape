@@ -5,9 +5,10 @@
 <ol class="{{ part }}">
   {% for song in songs %}
   {% set in_library = playlist.in_library.get(song.id) %}
-  <li{% if in_library is false %} class="missing"{% endif %}>
+  {% set ignored = song.id in playlist.ignored %}
+  <li id="song-{{ song.id.key }}"{% if ignored or in_library is false %} class="{{ 'ignored' if ignored else 'missing' }}"{% endif %}>
     <span class="title"><span class="song">{{ song.title }}</span>{% if song.id in playlist.recordings %} <span class="source">{{ source(song, playlist.recordings[song.id]) }}</span>{% endif %}</span>
-    <span class="about">{{ mark(in_library) }}{% if in_library is false %} · {% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}{% if song.encore and not song.typical %}<span>Encore</span> · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
+    <span class="about">{{ mark(in_library, ignored) }}{% if ignored or in_library is false %} · {% endif %}{% if song.original_artist %}by {{ song.original_artist }} · {% endif %}{% if song.encore and not song.typical %}<span>Encore</span> · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
     {{ choice(song) }}
   </li>
   {% endfor %}
@@ -16,11 +17,16 @@
 {% set tour = status.tour %}
 {# After "Stop tracking" no rebuild would follow an answer. #}
 {% macro choice(song) %}
-{% if status.tracked and song.id in playlist.originals %}
-{{ original_artist("original-" ~ tour.songs.index(song), song.original_artist, playlist.originals[song.id], "/artists/" ~ artist.mbid ~ "/original-artist" ~ looking_for) }}
+{% set ignored = song.id in playlist.ignored %}
+{% set missing = playlist.in_library.get(song.id) is false and not ignored %}
+{% if status.tracked and song.id in playlist.originals and not ignored %}
+{{ original_artist("original-" ~ tour.songs.index(song), song.original_artist, playlist.originals[song.id], "/artists/" ~ artist.mbid ~ "/original-artist" ~ asked) }}
+{% endif %}
+{% if status.tracked and (missing or ignored or (fixing and song.id in playlist.in_library)) %}
+<p class="choose-track"><a id="choose-{{ song.id.key }}"{% if missing %} class="button"{% endif %} href="/artists/{{ artist.mbid }}/songs/{{ song.id.key }}{{ "?from=fix" if fixing }}">{{ "Choose from my library" if missing else "Change" }}<span class="unseen"> for {{ song.title }}</span></a></p>
 {% endif %}
 {% endmacro %}
-<div id="tour" hx-get="/artists/{{ artist.mbid }}/tour{{ looking_for ~ "&" if looking_for else "?" }}seen={{ version }}" hx-swap="outerHTML"
+<div id="tour" hx-get="/artists/{{ artist.mbid }}/tour{{ asked ~ "&" if asked else "?" }}seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '2s' if (status.waiting and not trouble) or (playlist.waiting and not playlist.trouble) else '60s' }}">
   <p><a id="to-artists" href="/artists{{ looking_for }}">← Artists</a></p>
   <header class="tour-header">
@@ -41,7 +47,7 @@
       {% elif status.waiting and not tour and not trouble %}
       <p role="status">Tourtape is about to read their shows from setlist.fm. This can take a minute.</p>
       {% endif %}
-      <form method="post" action="/artists/{{ artist.mbid }}/tracking{{ looking_for }}">
+      <form method="post" action="/artists/{{ artist.mbid }}/tracking{{ asked }}">
         <input type="hidden" name="tracked" value="{{ 'no' if status.tracked else 'yes' }}">
         {% if status.tracked %}
         <button id="track">Stop tracking</button>
@@ -62,7 +68,7 @@
   {% set typical = tour.songs|selectattr("typical")|list %}
   {% set encore = typical|selectattr("encore")|list %}
   {% set other = tour.songs|rejectattr("typical")|list %}
-  {{ look_choice("tour", "View", settings["tour-view"].options, view, "/artists/" ~ artist.mbid ~ looking_for) }}
+  {{ look_choice("tour", "View", settings["tour-view"].options, view, "/artists/" ~ artist.mbid ~ asked) }}
   {% if view == "table" %}
   {% include "song_table.html" %}
   {% else %}

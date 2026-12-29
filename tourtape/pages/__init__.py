@@ -29,13 +29,25 @@ from tourtape.setup import reached
 
 
 @dataclass(frozen=True)
+class Part:
+    """A page of a sidebar entry that has several."""
+
+    label: str
+    path: str
+
+    def holds(self, path: str) -> bool:
+        return path == self.path or path.startswith(f"{self.path}/")
+
+
+@dataclass(frozen=True)
 class SidebarEntry:
     label: str
     path: str
     icon: str  # A file in templates/icons, without .svg.
-    # Artists 10, Tours 20, Missing 30, Activity 40, Settings 50, Logs 60
+    # Artists 10, Tours 20, To do 30, Activity 40, Settings 50, Logs 60
     position: int
     also: tuple[str, ...] = ()  # Other paths that belong to it.
+    parts: tuple[Part, ...] = ()  # Shown below it while one of its pages is open.
 
     def holds(self, path: str) -> bool:
         return any(path == own or path.startswith(f"{own}/") for own in (self.path, *self.also))

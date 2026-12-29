@@ -73,7 +73,18 @@ def choose_original(request: Request, form: FormData) -> Response:
 
 
 def _address(request: Request) -> str:
-    return f"/artists/{request.path_params['mbid']}{looking_for(request.query_params)}"
+    return f"/artists/{request.path_params['mbid']}{_asked(request, fixing=_fixing(request))}"
+
+
+def _fixing(request: Request) -> bool:
+    """Whether each song has a link to change its match."""
+    return "fix" in request.query_params
+
+
+def _asked(request: Request, *, fixing: bool) -> str:
+    """What the address of this page has at the end."""
+    query = looking_for(request.query_params)
+    return query + ("&fix=1" if query else "?fix=1") if fixing else query
 
 
 def _tour(request: Request) -> dict[str, Any] | None:
@@ -97,6 +108,9 @@ def _tour(request: Request) -> dict[str, Any] | None:
         "playlist": services(request).playlists.show(mbid),
         "key_missing": services(request).setlistfm.key() is None,
         "looking_for": looking_for(request.query_params),
+        "fixing": _fixing(request),
+        "asked": _asked(request, fixing=_fixing(request)),
+        "fix_or_stop": _asked(request, fixing=not _fixing(request)),
     }
     return with_version(shown)
 

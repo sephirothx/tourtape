@@ -3,7 +3,7 @@
 {% macro dates(tour) %}
 {%- if tour.first_day == tour.last_day %}{{ day(tour.last_day) }}{% else %}{{ day(tour.first_day) }} to {{ day(tour.last_day) }}{% endif -%}
 {% endmacro %}
-{% macro count(number, thing) %}{{ number }} {{ thing }}{% if number != 1 %}s{% endif %}{% endmacro %}
+{% macro count(number, thing, things=none) %}{{ number }} {{ thing if number == 1 else things or thing ~ "s" }}{% endmacro %}
 {% macro share(song, tour) %}
 {%- set percent = 100 * song.shows / tour.shows -%}
 {{ 100 if song.shows == tour.shows else [[percent|round|int, 1]|max, 99]|min }}%
@@ -12,9 +12,14 @@
 <span class="share">{{ share(song, tour) }}</span>
 <svg class="bar" aria-hidden="true"><rect width="{{ share(song, tour) }}" height="100%"/></svg>
 {% endmacro %}
+{# The artist, album and year of a track, as far as they are known. #}
+{% macro about_track(track) %}
+{%- if track.artist %}by {{ track.artist }}{% endif %}{% if track.album %}{{ ", " if track.artist }}from {{ track.album }}{% endif %}{% if track.released %} ({{ track.released[:4] }}){% endif -%}
+{% endmacro %}
 {# Whether a song is in the library. Nothing if Tourtape hasn't looked for it yet. #}
-{% macro mark(in_library) %}
-{%- if in_library is false %}<span class="mark missing">Missing</span>
+{% macro mark(in_library, ignored=false) %}
+{%- if ignored %}<span class="mark">Ignored</span>
+{%- elif in_library is false %}<span class="mark missing">Missing</span>
 {%- elif in_library %}<span class="mark unseen">In your library</span>{% endif -%}
 {% endmacro %}
 {% macro moment(value, zone, seconds=false) %}
@@ -24,5 +29,6 @@
 {# Which recording of a song is in the library. Nothing if there is none. #}
 {% macro source(song, recording) %}
 {%- if recording and recording.album %}<span class="album">{{ recording.album }}</span>{% endif %}
-{%- if recording and recording.by_original_artist %} <span class="recorded-by">Recording by {{ song.original_artist or "the original artist" }}</span>{% endif -%}
+{%- if recording and recording.by_original_artist %} <span class="recorded-by">Recording by {{ song.original_artist or "the original artist" }}</span>{% endif %}
+{%- if recording and recording.chosen %} <span class="recorded-by">You chose {{ recording.title }}{% if recording.recorded_by %} by {{ recording.recorded_by }}{% endif %}</span>{% endif -%}
 {% endmacro %}

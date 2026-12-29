@@ -1,5 +1,5 @@
 {# Asks for itself again and again, and after each change to the page, so no page has to care. #}
-<span id="missing-count" hx-get="/missing/count?seen={{ missing_tally.songs }}-{{ missing_tally.waiting }}" hx-swap="outerHTML"
+<span id="missing-count" hx-get="/missing/count?seen={{ missing_tally.number }}-{{ missing_tally.waiting }}" hx-swap="outerHTML"
       hx-trigger="every {{ '5s' if missing_tally.waiting else '60s' }}, htmx:afterSwap from:#main delay:100ms">
-  {%- if missing_tally.songs %}<span class="count">{{ missing_tally.songs }}</span>{% endif -%}
+  {%- if missing_tally.number %}<span class="count">{{ missing_tally.number }}</span>{% endif -%}
 </span>

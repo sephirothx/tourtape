@@ -12,13 +12,14 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import look, playlist_choices
+from tourtape import look, playlist_choices, song_choices
 from tourtape.pages import SidebarEntry, render, services, takes_form
 from tourtape.setting_list import TABS, find, settings_for
 
 SETTINGS = "/settings"
 PLAYLISTS = f"{SETTINGS}/playlists"
 LOOK = f"{SETTINGS}/look"
+YOUR_CHOICES = f"{SETTINGS}/your-choices"
 MISSING_SONGS = f"{SETTINGS}/missing-songs"
 SCHEDULE = f"{SETTINGS}/schedule"
 
@@ -93,6 +94,20 @@ def choose_look(request: Request, form: FormData) -> Response:
     return RedirectResponse(back, 303)
 
 
+# Your choices, which are changed on the page of each song (see song.py)
+
+
+def show_your_choices(request: Request) -> Response:
+    with services(request).database.read() as conn:
+        choices = song_choices.everyones(conn)
+    return render_tab(
+        request,
+        "your-choices",
+        chosen=[choice for choice in choices if not choice.ignored],
+        ignored=[choice for choice in choices if choice.ignored],
+    )
+
+
 # Missing songs
 
 
@@ -151,6 +166,7 @@ routes = [
     Route(PLAYLISTS, show_playlists),
     Route(PLAYLISTS, choose_playlists, methods=["POST"]),
     Route(LOOK, choose_look, methods=["POST"]),
+    Route(YOUR_CHOICES, show_your_choices),
     Route(MISSING_SONGS, show_missing_songs),
     Route(MISSING_SONGS, choose_mode, methods=["POST"]),
     Route(SCHEDULE, show_schedule),

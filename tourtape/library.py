@@ -9,12 +9,13 @@ import logging
 import secrets
 import sqlite3
 import threading
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
-from tourtape import originals, settings
+from tourtape import originals, settings, song_choices
 from tourtape.database import Database
 from tourtape.media_server import (
     Connection,
@@ -107,6 +108,7 @@ class Library:
             conn.execute("DELETE FROM library_artists")
             conn.execute("DELETE FROM matches")
             originals.forget_library(conn)
+            song_choices.forget_library(conn)
             settings.remove(conn, "library_read_at")
         _save(conn, chosen)
         return before
@@ -230,7 +232,8 @@ class Library:
                 raise Unreachable("Another music library was chosen just now.")
             rows = conn.execute(
                 "SELECT media_id FROM library_artists"
-                " WHERE ifnull(mbid, 'media:' || media_id) = ? ORDER BY position",
+                # Also an artist who got a MusicBrainz ID since their key was saved.
+                " WHERE mbid = ?1 OR 'media:' || media_id = ?1 ORDER BY position",
                 [artist],
             ).fetchall()
         return [
@@ -240,6 +243,32 @@ class Library:
                 chosen.connection, chosen.library.id, row["media_id"]
             )
         ]
+
+    def track(self, chosen: Chosen, track_id: str) -> Track | None:
+        """One track, as it is now, or None if the library doesn't have it any more."""
+        return self._media_server.track(chosen.connection, chosen.library.id, track_id)
+
+    def search_tracks(self, chosen: Chosen, title: str, most: int) -> list[Track]:
+        return self._media_server.search_tracks(chosen.connection, chosen.library.id, title, most)
+
+    def ask_now[R](self, question: Callable[[Chosen], R]) -> R:
+        """For a page that waits for the answer. Raises MediaServerError."""
+        chosen = self.chosen()
+        if not chosen:
+            raise Unreachable("No music library is connected yet.")
+        try:
+            return question(chosen)
+        except Unreachable:  # The server may have another address by now.
+            connection = self._media_server.reconnect(chosen.connection)
+            return question(replace(chosen, connection=connection))
+
+    def key_of(self, artist_id: str | None) -> str:
+        """For `tracks`: the key of the library artist with this ID in the media server."""
+        with self._database.read() as conn:
+            row = conn.execute(
+                "SELECT mbid FROM library_artists WHERE media_id = ?", [artist_id]
+            ).fetchone()
+        return (row and row["mbid"]) or f"{originals.WITHOUT_ID}{artist_id}"
 
     # Pictures
 

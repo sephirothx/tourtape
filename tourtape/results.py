@@ -70,6 +70,11 @@ def about_library(arrived: Sequence[str], gone: Sequence[str]) -> str:
     return " ".join(words)
 
 
+def about_better_match(song: str, title: str, album: str | None) -> str:
+    found = f"{title} from {album}" if album else title
+    return f"A better match replaced your choice for {song}: {found}."
+
+
 def about_playlist(songs: int, *, created: bool) -> str:
     was = "created" if created else "rebuilt"
     return f"The tour playlist was {was} with {_count(songs, 'song')}."

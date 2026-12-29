@@ -21,10 +21,15 @@
     <div class="brand"><img src="/static/logo.svg" alt="" width="32" height="24"><span class="label">Tourtape</span></div>
     {% for entry in sidebar %}
     <a href="{{ entry.path }}" title="{{ entry.label }}"
-       {%- if entry.holds(request.url.path) %} aria-current="page"{% endif %}>
+       {%- if entry.holds(request.url.path) %} aria-current="{{ "true" if entry.parts else "page" }}"{% endif %}>
       {% include "icons/" ~ entry.icon ~ ".svg" %}<span class="label">{{ entry.label }}</span>
       {%- if entry.path == "/missing" %}{% include "missing_count.html" %}{% endif %}
     </a>
+    {% if entry.parts and entry.holds(request.url.path) %}
+    {% for part in entry.parts %}
+    <a class="part" href="{{ part.path }}"{% if part.holds(request.url.path) %} aria-current="page"{% endif %}>{{ part.label }}</a>
+    {% endfor %}
+    {% endif %}
     {% endfor %}
     <form method="post" action="/sign-out">
       <button title="Sign out">{% include "icons/sign_out.svg" %}<span class="label">Sign out</span></button>
@@ -44,6 +49,11 @@
       <a class="button" href="/">Go on with setup</a>
     </div>
     {% endif %}
+    {% for entry in sidebar if signed_in and entry.parts and entry.holds(request.url.path) %}
+    <nav class="tabs part-tabs" aria-label="{{ entry.label }}">
+      {% for part in entry.parts %}<a href="{{ part.path }}"{% if part.holds(request.url.path) %} aria-current="page"{% endif %}>{{ part.label }}</a>{% endfor %}
+    </nav>
+    {% endfor %}
     {% block main %}{% endblock %}
   </main>
   {% endblock %}

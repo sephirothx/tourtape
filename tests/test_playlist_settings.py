@@ -91,6 +91,7 @@ def test_until_the_user_chooses_playlists_are_made_as_before(browser, build):
         "other-songs": "include",
         "covers": "original",
         "version": "earliest",
+        "better-matches": "ask",
         "playlist-name": "{Artist} – {Tour} ({Year})",
     }
 
@@ -98,6 +99,7 @@ def test_until_the_user_chooses_playlists_are_made_as_before(browser, build):
 def test_the_choices_are_kept(browser, tourtape, build):
     build("One")
     choices = {"other-songs": "leave_out", "covers": "missing", "version": "latest"}
+    choices |= {"better-matches": "use"}
     choices["playlist-name"] = "{Year} {Tour}"
 
     page = browser.submit(browser.open(PLAYLISTS), "Save", **choices)

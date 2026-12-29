@@ -37,7 +37,14 @@
 .sheet .about { flex: none; max-width: 45%; color: #5b5560; font-size: 14px; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 .sheet .source { display: block; margin-bottom: 4px; color: #5b5560; font-size: 14px; overflow-wrap: anywhere; }
 .sheet li.missing .song { color: #5b5560; text-decoration: line-through; text-decoration-thickness: 1px; }
+.sheet li.ignored .song { color: #5b5560; }
 .sheet .mark.missing { color: #a3283d; font-weight: 600; }
+
+/* Choosing a track, below the song */
+.sheet li:has(.choose-track) { flex-wrap: wrap; row-gap: 2px; }
+.sheet li:has(.choose-track) .title { flex: 1 1 0; }
+.sheet .choose-track { flex: 1 1 100%; margin: 0 0 10px; }
+.song-table tr:target, .sheet li:target { background: var(--card); }
 
 /* Choosing the original artist of a cover. It takes the whole width below the song. */
 .sheet li:has(.original-artist) { flex-wrap: wrap; }

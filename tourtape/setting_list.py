@@ -12,6 +12,7 @@ from tourtape.spelling import simple
 TABS = {
     "connections": "Connections",
     "playlists": "Playlists",
+    "your-choices": "Your choices",
     "missing-songs": "Missing songs",
     "schedule": "Schedule",
     "security": "Security",
@@ -126,6 +127,14 @@ SETTINGS = [
         (Option("earliest", "Earliest studio album"), Option("latest", "Latest release")),
     ),
     Setting(
+        "better-matches",
+        "playlists",
+        "Better matches",
+        "When a better one arrives for a song whose track you chose.",
+        "choice own track replace automatic ask upgrade arrives new",
+        (Option("ask", "Ask me"), Option("use", "Use them automatically")),
+    ),
+    Setting(
         "playlist-name",
         "playlists",
         "Playlist name",
@@ -147,6 +156,13 @@ SETTINGS = [
         "The page of each tour has the same buttons.",
         "view layout setlist songs look display",
         (Option("sheet", "Setlist sheet"), Option("table", "Song table")),
+    ),
+    Setting(
+        "song-choices",
+        "your-choices",
+        "Songs you chose or ignored",
+        "These count for a song on every tour of the artist who plays it.",
+        "chosen track match override fix ignore ignored hidden undo reset library",
     ),
     Setting(
         "lidarr-mode",
