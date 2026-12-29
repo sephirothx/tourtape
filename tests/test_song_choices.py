@@ -67,7 +67,11 @@ def song_page(browser, page, title: str, fixing: bool = False):
     """Opens the page of a song by its link on another page."""
     if fixing:
         page = browser.open(page.one("#fix-matches")["href"])
-    [link] = [a for a in page.all(".choose-track a, a[id$=-choose], .row a.button") if words(a).endswith(title)]
+    [link] = [
+        a
+        for a in page.all(".choose-track a, a[id$=-choose], .row a.button")
+        if words(a).endswith(title)
+    ]
     return browser.open(link["href"])
 
 
