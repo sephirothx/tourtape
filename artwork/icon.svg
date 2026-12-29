@@ -1,0 +1,8 @@
+<!-- The square icon: the cassette of tourtape/static/logo.svg on the app's own reds. After a change, draw it again:
+     tourtape/static/apple-touch-icon.png, 180x180, without the rounded corners (rx), which iOS makes itself;
+     unraid/tourtape.png, 256x256, as it is here, on a transparent background. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <linearGradient id="reds" x1=".281" y1="-.102" x2=".719" y2="1.102"><stop stop-color="#ff7183"/><stop offset="1" stop-color="#c92f47"/></linearGradient>
+  <rect width="100" height="100" rx="22.5" fill="url(#reds)"/>
+  <g transform="translate(14 23) scale(2.25)" fill="none" stroke="#2a0810" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2" width="29" height="20" rx="3"/><circle cx="10.5" cy="10.5" r="2.8"/><circle cx="21.5" cy="10.5" r="2.8"/><path d="M8 22l2-5h12l2 5"/></g>
+</svg>

@@ -25,6 +25,7 @@ OPEN = {
     f"{SIGN_IN}/media-server",
     f"{SIGN_IN}/media-server/check",
     # What the sign-in page is made of.
+    "/static/apple-touch-icon.png",
     "/static/figtree-2.002.woff2",
     "/static/htmx-2.0.11.min.js",
     "/static/logo.svg",

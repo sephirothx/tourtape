@@ -14,7 +14,7 @@
   <Category>MediaApp:Music MediaServer:Music</Category>
   <WebUI>http://[IP]:[PORT:8788]/</WebUI>
   <TemplateURL/>
-  <Icon/>
+  <Icon>https://raw.githubusercontent.com/sephirothx/tourtape/main/unraid/tourtape.png</Icon>
   <ExtraParams>--read-only --cap-drop=ALL --security-opt=no-new-privileges</ExtraParams>
   <PostArgs/>
   <CPUset/>
