@@ -4,55 +4,15 @@ One container, one folder with all its data. You need a Plex Media Server with a
 
 Commands are for Unraid's own terminal (the `>_` icon at the top), unless a step says otherwise.
 
-What is marked **(not confirmed)** has no official source, or wasn't tried on a real server. The sources are [at the end](#sources).
+What is marked **(not confirmed)** has no official source, or wasn't tried on a real server. The source is [at the end](#source).
 
 ## Install
 
-### 1. Get the image
-
-The published image, `ghcr.io/sephirothx/tourtape`, is still private, although this repository is public. Only accounts with access to it can download it.
-
-#### Without access: build it yourself
-
-(Not confirmed on Unraid.) On a computer with Git, Docker and SSH access to the server:
-
-```sh
-git clone https://github.com/sephirothx/tourtape.git
-cd tourtape
-docker build --platform linux/amd64 -t tourtape .
-docker save tourtape | ssh root@YOUR-SERVER docker load
-```
-
-In step 2, also replace **Repository** with `tourtape`. To update, run `git pull` and the last two commands again, then edit the container and apply. **Check for Updates** doesn't work for an image of your own.
-
-#### With access: let Unraid sign in
-
-Unraid has to sign in to GitHub once.
-
-1. On GitHub, open [Settings, Developer settings, Personal access tokens, Tokens (classic)](https://github.com/settings/tokens) and generate a new **classic** token. The newer fine-grained tokens don't work here. [1]
-2. Give it a name and an end date, and tick **only `read:packages`**. It can then download packages and nothing else. That covers all packages that your account may read, not just this one.
-3. In Unraid's terminal, sign in with your GitHub user name. Paste the token when it asks for a password. Don't put it in the command, or it stays in the history.
-
-   ```sh
-   docker login ghcr.io --username YOUR-GITHUB-NAME
-   ```
-
-4. Check it:
-
-   ```sh
-   docker pull ghcr.io/sephirothx/tourtape:latest
-   ```
-
-- **Unraid's update check uses this sign-in too**: it reads `/root/.docker/config.json`. [2]
-- **After a restart of the server (not confirmed):** Unraid users report that the sign-in is kept on the flash drive, in `/boot/config/plugins/dockerMan/config.json`. [3] Try the `docker pull` once more after the next restart. If it says "denied" or "unauthorized", sign in again.
-- **The token is saved there without encryption.** Treat a backup of the flash drive as secret.
-- **When the token ends**, Tourtape keeps running, but updates fail until you sign in with a new one.
-
-### 2. Add the template
+### 1. Add the template
 
 Tourtape isn't in Community Applications, so add its [template](../unraid/tourtape.xml) yourself.
 
-1. In Unraid's terminal, save it on the flash drive, where Unraid reads templates from [2]:
+1. In Unraid's terminal, save it on the flash drive, where Unraid reads templates from:
 
    ```sh
    curl -fL -o /boot/config/plugins/dockerMan/templates-user/my-Tourtape.xml https://raw.githubusercontent.com/sephirothx/tourtape/main/unraid/tourtape.xml
@@ -61,11 +21,11 @@ Tourtape isn't in Community Applications, so add its [template](../unraid/tourta
 2. On the **Docker** page, press **Add Container** and choose **Tourtape** under Template.
 3. Check two fields, then press **Apply**:
    - **Web page:** the port, 8788 unless something else uses it.
-   - **Data:** `/mnt/user/appdata/tourtape`. Unraid makes this folder with the right owner. [2] The `appdata` share should be on a pool (cache), not on the array.
+   - **Data:** `/mnt/user/appdata/tourtape`. Unraid makes this folder with the right owner. The `appdata` share should be on a pool (cache), not on the array.
 
 Leave **Use Tailscale** in the template off. Unraid then changes how the container starts, which doesn't fit a container without root rights (not confirmed). Tailscale on the server itself works, see [Tailscale or a reverse proxy](#tailscale-or-a-reverse-proxy).
 
-### 3. Set it up right away
+### 2. Set it up right away
 
 **Until setup has a music library, anyone on your network could set Tourtape up for themselves.** So click the container's icon, **WebUI**, and go through the wizard now.
 
@@ -153,8 +113,7 @@ More on this under [Names and https](../README.md#names-and-https).
    rm /boot/config/plugins/dockerMan/templates-user/my-Tourtape.xml
    ```
 
-3. If you signed in to GitHub for the image, run `docker logout ghcr.io`, and delete the token on GitHub.
-4. In Plex, remove Tourtape under Settings, Authorized Devices.
+3. In Plex, remove Tourtape under Settings, Authorized Devices.
 
 The tour playlists stay in Plex. Delete them there if you don't want them.
 
@@ -166,10 +125,8 @@ The tour playlists stay in Plex. Delete them there if you don't want them.
 - Tourtape's own licence, the GPL 3.0: `docker exec Tourtape cat /app/LICENSE`
 - The licences of everything it reuses: `docker exec Tourtape cat /app/LICENCES.txt`
 
-## Sources
+## Source
 
 Read on 2026-12-27.
 
-1. GitHub, [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry): token type, `read:packages`, signing in.
-2. The [source of Unraid's web pages](https://github.com/unraid/webgui/tree/master/emhttp/plugins/dynamix.docker.manager/include) (`DockerClient.php`, `Helpers.php`): where the sign-in and templates are read from, the owner of a new folder, the time zone. The menu names were not checked on a real server.
-3. Unraid forum, [New Docker Hub pull limits](https://forums.unraid.net/topic/187213-new-docker-hub-pull-limits/): two users, no official statement. A search of [Unraid's documentation](https://github.com/unraid/docs) for `docker login`, private registries and private repositories found nothing.
+The [source of Unraid's web pages](https://github.com/unraid/webgui/tree/master/emhttp/plugins/dynamix.docker.manager/include) (`DockerClient.php`, `Helpers.php`): where templates are read from, the owner of a new folder, the time zone. The menu names were not checked on a real server.

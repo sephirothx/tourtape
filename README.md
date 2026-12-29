@@ -15,7 +15,7 @@ Setlist data comes from [setlist.fm](https://www.setlist.fm/).
 
 ## Run it
 
-On Unraid, follow the [guide](docs/unraid.md): install, update, backup, and what to do when you are locked out. There is no public image yet, so you build it yourself. Without a container you need Python 3.14. Once:
+On Unraid, follow the [guide](docs/unraid.md): install, update, backup, and what to do when you are locked out. Without a container you need Python 3.14. Once:
 
 ```sh
 python3.14 -m venv .venv
@@ -182,7 +182,7 @@ So are two fonts, both from [google/fonts](https://github.com/google/fonts/tree/
 
 `.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, and add their licences to `licences/`. For a new script or font in `static/`, put its licence next to it, like that of htmx. The texts in `licences/` are copies, so compare them when the package that contains the library is updated. For Python itself, a new minor version fails the build until someone looked at it, and the checks compare the notices of each patch release.
 
-Every pull request builds the image, and tests it in containers made as `unraid/tourtape.xml` says. A push to `main` also publishes the tested image as `ghcr.io/sephirothx/tourtape:latest` and `:sha-<commit>`. This repository is public, but that image is private: publishing stops if strangers could download it, because a public image can't be made private again. Security fixes of Python and Debian arrive with the next build.
+Every pull request builds the image, and tests it in containers made as `unraid/tourtape.xml` says. A push to `main` also publishes the tested image as `ghcr.io/sephirothx/tourtape:latest` and `:sha-<commit>`. Security fixes of Python and Debian arrive with the next build.
 
 The tests of the image need Linux with Docker, and OpenSSL 3:
 
