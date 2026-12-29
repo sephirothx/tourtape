@@ -126,7 +126,9 @@ jobs:
             # Without a token, every image looks private. So only a clear denial counts as one.
             status=$(curl -sS -o token.json -w '%{http_code}' \
               "https://ghcr.io/token?scope=repository:$GITHUB_REPOSITORY:pull")
-            if [ "$status" = 403 ] && jq -e '.errors[0].code == "DENIED"' token.json > /dev/null; then
+            code=$(jq -r '.errors[0].code // empty' token.json) || code=""
+            # The first is for an image that doesn't exist yet, the second for a private one.
+            if [ "$status $code" = "403 DENIED" ] || [ "$status $code" = "401 UNAUTHORIZED" ]; then
               echo "GitHub gives strangers no access."
               return
             fi
