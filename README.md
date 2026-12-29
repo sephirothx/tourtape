@@ -2,11 +2,14 @@
 
 A self-hosted web app that follows the tours of artists in your music library and keeps one playlist per tour up to date, for listening in Plexamp.
 
-**Status:** the first version, not yet tried with real services. A setup wizard connects Plex, setlist.fm and, if you want, Lidarr. Each artist you track then gets a playlist of their latest tour in Plex, which a daily check keeps up to date. Missing, under To do, lists the songs that you don't have, and can ask Lidarr for their albums.
+**Status:** an early version by one person, for one home so far. It runs on Unraid with a real Plex, setlist.fm and Lidarr, but newer parts, such as searching the library for a track, were only tested against stand-ins.
+
+A setup wizard connects Plex, setlist.fm and, if you want, Lidarr. Each artist you track then gets a playlist of their latest tour in Plex, which a daily check keeps up to date. Missing, under To do, lists the songs that you don't have, and can ask Lidarr for their albums.
 
 - [Terms](GLOSSARY.md)
 - [Agreed design](docs/design.md)
 - [Decisions that are hard to reverse](docs/adr/)
+- [Report a security problem](SECURITY.md), in private. Anything else goes in the [issues](https://github.com/sephirothx/tourtape/issues).
 
 Setlist data comes from [setlist.fm](https://www.setlist.fm/).
 

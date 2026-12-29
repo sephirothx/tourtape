@@ -118,33 +118,10 @@ jobs:
       - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
-      # A package that was made public can't be made private again, so it gets no new image.
       # The second name stays with this version, to go back to it.
-      - name: Publish, and check before and after that strangers can't download it
+      - name: Publish
         run: |
-          check() {
-            # Without a token, every image looks private. So only a clear denial counts as one.
-            status=$(curl -sS -o token.json -w '%{http_code}' \
-              "https://ghcr.io/token?scope=repository:$GITHUB_REPOSITORY:pull")
-            code=$(jq -r '.errors[0].code // empty' token.json) || code=""
-            # The first is for an image that doesn't exist yet, the second for a private one.
-            if [ "$status $code" = "403 DENIED" ] || [ "$status $code" = "401 UNAUTHORIZED" ]; then
-              echo "GitHub gives strangers no access."
-              return
-            fi
-            token=$(jq -r '.token // empty' token.json) || token=""
-            if [ "$status" != 200 ] || [ -z "$token" ]; then
-              echo "::error::Couldn't find out whether strangers can download the image ($status)."
-              exit 1
-            fi
-            status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-              "https://ghcr.io/v2/$GITHUB_REPOSITORY/tags/list")
-            echo "Without signing in, GitHub answers $status."
-            case "$status" in 401 | 403 | 404) ;; *) exit 1 ;; esac
-          }
-          check
           for name in latest "sha-${GITHUB_SHA::7}"; do
             docker tag tourtape "$IMAGE:$name"
             docker push "$IMAGE:$name"
           done
-          check
