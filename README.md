@@ -72,7 +72,7 @@ Each tracked artist's latest tour gets one playlist in your Plex account, named 
 - **A cover** uses the original artist's recording if you have none by the artist who played it, unless you chose to count such covers as missing.
 - **If setlist.fm doesn't say exactly who the original artist is**, but only gives a name, Tourtape looks for that name in your library. If several artists have it, or it is only similar ("Beatles" and "The Beatles"), you choose next to the song on the tour page. Your answer counts for that name on every tour, and you can change it there.
 - **Solos and jams are left out**, and so is any title with an instrument followed by "solo", such as "The Edge Guitar Solo". They are in the playlist only if you have a track by that artist with exactly that title. A song that only includes a solo, such as "Old Whale (incl. Drum Solo)", counts as the song.
-- **Play in Plexamp** starts the playlist at once. On a phone or tablet it needs the Plexamp app. On a computer, Plexamp has to be open there, with Remote Control on in its settings and on its usual port 32500. Plex documents neither link. Open in Plex works anywhere.
+- **Play in Plexamp** starts the playlist at once. On a phone or tablet it needs the Plexamp app. On a computer, Plexamp has to be open there, with Remote Control on in its settings and on its usual port 32500. The page says so if Plexamp doesn't answer. Plex documents neither link. Open in Plex works anywhere.
 
 ## Lidarr
 

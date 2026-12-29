@@ -46,7 +46,8 @@ HOME_NAMES = (
 )
 
 HEADERS = {
-    "Content-Security-Policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+    "connect-src 'self' http://127.0.0.1:32500",  # Plexamp on the user's computer: plexamp.js.
     "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
 }
