@@ -242,6 +242,47 @@ def test_a_chosen_track_that_is_gone_is_replaced_by_one_with_its_title(browser, 
     assert better(browser) == []
 
 
+def test_another_performer_on_a_compilation_never_takes_the_place(browser, play, plex, band):
+    various = plex.add_artist("Various Artists", mbid=None)
+    chosen = plex.add_track(various, "Hurt", album="Comp A")
+    chosen.performer = "Johnny Sample"
+    page = browser.submit(song_page(browser, play("Tune"), "Tune"), "Search", search="hurt")
+    use(browser, page, "Hurt")
+    assert "You chose Hurt by Johnny Sample" in built_page(browser, band).text
+
+    plex.remove_track(chosen)
+    plex.add_track(various, "Hurt", album="Comp B").performer = "Nine Samples"
+    assert marks(rebuild(browser, band))["Tune"] == "Missing"
+
+    plex.add_track(various, "Hurt", album="Comp C").performer = "Johnny Sample"
+    assert albums(rebuild(browser, band))["Tune"] == "Comp C"
+
+
+def test_a_chosen_recording_with_a_new_id_is_still_used(browser, play, plex, band):
+    plex.add_track(band, "Tune", album="Studio", released="1990-01-01")
+    later = plex.add_track(band, "Tune", album="Later", released="2000-01-01")
+    use(browser, song_page(browser, play("Tune"), "Tune", fixing=True), "Tune", album="Later")
+    built_page(browser, band)
+    plex.remove_track(later)
+    plex.add_track(band, "Tune", album="Later", released="2000-01-01")
+
+    assert albums(rebuild(browser, band))["Tune"] == "Later"
+    assert better(browser) == []
+
+
+def test_the_artist_of_a_chosen_track_can_get_an_id_later(browser, play, plex, band):
+    guest = plex.add_artist("Side Project", mbid=None)
+    chosen = plex.add_track(guest, "Hidden Tune")
+    page = browser.submit(song_page(browser, play("Tune"), "Tune"), "Search", search="hidden")
+    use(browser, page, "Hidden Tune")
+    built_page(browser, band)
+    guest.mbid = "99999999-1111-4111-8111-111111111111"
+    plex.remove_track(chosen)
+    plex.add_track(guest, "Hidden Tune", album="New Entry")
+
+    assert albums(rebuild(browser, band))["Tune"] == "New Entry"
+
+
 def test_an_id_that_means_another_track_by_now_is_not_used(browser, mine, plex, band):
     plex.remove_track(mine)
     impostor = plex.add_track(band, "Something Else")
@@ -265,6 +306,7 @@ def test_activity_does_not_blame_the_library_for_a_choice(browser, mine, plex, b
     page = song_page(browser, browser.open(f"/artists/{band.mbid}"), "Tune", fixing=True)
     plex.outage = "down"
     browser.submit(page, "Let Tourtape decide")
+    built_page(browser, band)  # The rebuild has failed, so the check does it.
     plex.outage = None
     assert "your library" not in activity(check_now(browser))[0]
 
@@ -423,6 +465,82 @@ def test_what_was_there_when_the_user_chose_is_no_better_match(browser, play, pl
     plex.remove_track(first)
     rebuild(browser, band)
     assert better(browser) == []
+
+
+def test_the_original_artists_tracks_were_there_too(browser, play, plex, band):
+    original = plex.add_artist("The Original", TUNE["cover"]["mbid"])
+    plex.add_track(original, "Tune")
+    plex.add_track(band, "Mine")
+    page = play(TUNE)
+    browser.submit(browser.open("/settings/playlists"), "Save", covers="missing")
+    use(browser, song_page(browser, built_page(browser, band), "Tune"), "Mine")
+    built_page(browser, band)
+
+    browser.submit(browser.open("/settings/playlists"), "Save", covers="original")
+
+    assert albums(built_page(browser, band)) == {"Tune": "Sample Album"}
+    assert "You chose Mine" in browser.open(page.path).text
+    assert better(browser) == []
+
+
+def test_a_new_title_for_an_old_track_is_no_arrival(browser, play, plex, band):
+    plex.add_track(band, "Mine")
+    old = plex.add_track(band, "Something Else")
+    use(browser, song_page(browser, play("Tune"), "Tune"), "Mine")
+    built_page(browser, band)
+    old.title = "Tune"
+
+    rebuild(browser, band)
+
+    assert better(browser) == []
+
+
+def test_what_another_library_has_already_is_no_arrival(browser, plex_tv, plex, mine, band):
+    plex.add_library("2", "Another Library")
+    there = plex.add_artist("Sample Band", band.mbid, library="2")
+    for title in ("Mine", "Tune"):
+        plex.add_track(there, title, album="There", library="2")
+
+    connect_plex(browser, plex_tv, library="2")
+
+    assert "You chose Mine" in rebuild(browser, band).text
+    assert better(browser) == []
+
+
+def test_the_track_in_use_is_not_offered_again(browser, play, plex, band):
+    first = plex.add_track(band, "Tune", album="First")
+    second = plex.add_track(band, "Tune", album="Second", released="2010-01-01")
+    use(browser, song_page(browser, play("Tune"), "Tune", fixing=True), "Tune", album="Second")
+    built_page(browser, band)
+    plex.remove_track(first)
+    plex.remove_track(second)
+    plex.add_track(band, "Tune", album="Third")
+
+    assert albums(rebuild(browser, band))["Tune"] == "Third"
+    assert better(browser) == []
+
+
+def test_use_it_keeps_the_choice_if_the_new_track_just_left(browser, mine, plex, band):
+    arrived = plex.add_track(band, "Tune", album="New Album")
+    rebuild(browser, band)
+    plex.remove_track(arrived)
+
+    page = answer(browser, "Use it")
+
+    assert "your own one stays" in words(page.one(".problem"))
+    assert albums(built_page(browser, band))["Tune"] == "My Album"
+    assert better(browser) == []
+
+
+def test_a_search_goes_on_when_plex_sends_fewer_at_once(browser, play, plex, band):
+    guest = plex.add_artist("Side Project")
+    for number in range(7):
+        plex.add_track(guest, f"Hidden {number}")
+    assert plex.largest_page < 7
+
+    page = browser.submit(song_page(browser, play("Tune"), "Tune"), "Search", search="hidden")
+
+    assert len(offered(page)) == 7
 
 
 def test_an_offer_is_withdrawn_if_the_track_is_gone(browser, mine, plex, band):

@@ -276,7 +276,8 @@ class Playlists:
             matches, by_choice = _with_choices(
                 conn, mbid, matches, picked, there, choices["better-matches"], left_behind
             )
-            by_choice |= {s for s in songs if s not in picked and (r := before.get(s)) and r.chosen}
+            decided_now = song_choices.of(conn, mbid)
+            by_choice |= {s for s, r in before.items() if r and r.chosen and s not in decided_now}
             _save_matches(conn, tour["id"], matches)
             conn.execute("UPDATE tours SET made_with = ? WHERE id = ?", [made_with, tour["id"]])
             if not left_behind:
@@ -346,9 +347,18 @@ class Playlists:
             track = None  # Another one that got the same ID.
         if not track and picked.artist_key:
             title = SongId(picked.title, "", "")
+            # On compilations, others can have a song with the same title.
+            theirs = [
+                track
+                for track in tracks_of(picked.artist_key)
+                if originals.comparable(track.artist or "")
+                == originals.comparable(picked.artist or "")
+            ]
+            # The media server can give the same recording a new ID.
+            same = [t for t in theirs if (t.title, t.album) == (picked.title, picked.album)]
             by_title = match(
                 [title],
-                tracks_of(picked.artist_key),
+                same or theirs,
                 original_of=lambda _: None,
                 tracks_of=tracks_of,
                 use_originals=False,

@@ -96,6 +96,7 @@ class Track:
     on: Album
     year: int | None  # Of the album.
     guid: str | None = None  # None for one that goes with the key.
+    performer: str | None = None  # If not the artist of the album.
 
     @property
     def album(self) -> str:
@@ -114,6 +115,8 @@ class Track:
             "grandparentTitle": self.artist.name,
             "duration": 45035,
         }
+        if self.performer:
+            row["originalTitle"] = self.performer
         if self.year:
             row["parentYear"] = self.year
         return row

@@ -276,19 +276,15 @@ class Plex:
     def search_tracks(
         self, connection: Connection, library_id: str, title: str, most: int
     ) -> list[Track]:
-        answer = self._ask_server(
+        listed = self._ask_for_all(
             connection,
             f"/library/sections/{quote(library_id, safe='')}/all",
             # For a text, a single equals sign means "contains".
             {"type": "10", "title": title, "sort": "titleSort"},
-            {"X-Plex-Container-Start": "0", "X-Plex-Container-Size": str(most)},
+            most=most,
         )
         # In case a server ignores the filter.
-        rows = [
-            row
-            for row in answer.get("Metadata", [])
-            if simple(title) in simple(row.get("title") or "")
-        ]
+        rows = [row for row in listed if simple(title) in simple(row.get("title") or "")]
         return self._with_albums(connection, rows[:most])
 
     def _with_albums(self, connection: Connection, rows: list[dict]) -> list[Track]:
@@ -443,8 +439,9 @@ class Plex:
         path: str,
         params: dict[str, str],
         id_of: str = "ratingKey",
+        most: int | None = None,
     ) -> list[dict]:
-        """All rows of a listing, which the server hands out in parts."""
+        """All rows of a listing, or at least `most`. The server hands them out in parts."""
         rows: list[dict] = []
         while True:
             paging = {
@@ -455,7 +452,7 @@ class Plex:
             part = answer.get("Metadata", [])
             rows += part
             total = int(answer.get("totalSize", len(rows)))
-            if len(rows) >= total:
+            if len(rows) >= (total if most is None else min(most, total)):
                 # A row comes twice if the library changes between two parts.
                 return list({str(row[id_of]): row for row in rows}.values())
             if not part:

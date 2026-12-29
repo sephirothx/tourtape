@@ -8,13 +8,16 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from tourtape import missing, playlist_choices, song_choices
+from tourtape.access import Refused
+from tourtape.media_server import MediaServerError
 from tourtape.pages import render, render_part, services, takes_form, with_version
 
 PATH = "/better-matches"  # It belongs to the sidebar entry in missing.py.
 
 
-def show(request: Request) -> Response:
-    return render(request, "better_matches.html", **_list(request))
+def show(request: Request, problem: str | None = None) -> Response:
+    status = 409 if problem else 200
+    return render(request, "better_matches.html", status, problem=problem, **_list(request))
 
 
 def show_part(request: Request) -> Response:
@@ -37,23 +40,39 @@ def _list(request: Request) -> dict[str, Any]:
 def answer(request: Request, form: FormData) -> Response:
     mbid, key = request.path_params["mbid"], request.path_params["key"]
     playlists = services(request).playlists
-    use = form.get("answer") == "use"
-    with services(request).database.write() as conn:
-        for choice in song_choices.better_matches(conn):
-            # The answer is about the track that was on the page.
-            if (choice.artist_mbid, choice.song.key, choice.better.id) != (
-                mbid,
-                key,
-                form.get("track"),
-            ):
-                continue
-            if use:
-                song_choices.let_tourtape_decide(conn, mbid, choice.song)
-                playlists.ask(conn, mbid)
-            elif form.get("answer") == "keep":
-                song_choices.keep_mine(conn, choice)
+    access, session = services(request).access, request.state.session
+    use, problem = form.get("answer") == "use", None
+    if use:
+        # It may have left since the last rebuild. Then the user's own track is all there is.
+        library, track = services(request).library, str(form.get("track", ""))
+        try:
+            if not library.ask_now(lambda chosen: library.track(chosen, track)):
+                problem = "This track isn't in your library any more, so your own one stays."
+        except MediaServerError as error:
+            return show(request, str(error))
+    try:
+        with services(request).database.write() as conn:
+            access.confirm(conn, session)
+            for choice in song_choices.better_matches(conn):
+                # The answer is about the track that was on the page.
+                if (choice.artist_mbid, choice.song.key, choice.better.id) != (
+                    mbid,
+                    key,
+                    form.get("track"),
+                ):
+                    continue
+                if use:
+                    if not problem:
+                        song_choices.let_tourtape_decide(conn, mbid, choice.song)
+                    playlists.ask(conn, mbid)
+                elif form.get("answer") == "keep":
+                    song_choices.keep_mine(conn, choice)
+    except Refused:
+        return RedirectResponse("/sign-in", 303)
     if use:
         playlists.go_on(mbid)
+    if problem:
+        return show(request, problem)
     return RedirectResponse(PATH, 303)
 
 

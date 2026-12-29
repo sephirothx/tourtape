@@ -232,7 +232,8 @@ class Library:
                 raise Unreachable("Another music library was chosen just now.")
             rows = conn.execute(
                 "SELECT media_id FROM library_artists"
-                " WHERE ifnull(mbid, 'media:' || media_id) = ? ORDER BY position",
+                # Also an artist who got a MusicBrainz ID since their key was saved.
+                " WHERE mbid = ?1 OR 'media:' || media_id = ?1 ORDER BY position",
                 [artist],
             ).fetchall()
         return [

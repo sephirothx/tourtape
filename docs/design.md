@@ -43,7 +43,7 @@ Decided by Stefano on 2026-12-29. It is for songs that the library has under ano
 - **Choose from my library:** every missing song has this button, on the Missing page and on the tour page. On the tour page, one **Fix matches** button adds a link next to every other song, to change its match. The confirmation of an album request asks whether the song is there under another title.
 - **The page for choosing** first suggests a few likely tracks of the artist and, for a cover, of the original artist. It can show all of their tracks, and search the whole library. For sorting the suggestions only, Cyrillic is compared by its sound. Nothing is matched by itself through that.
 - **A choice** is about a song by the artist on tour, and counts on all of their tours. It doesn't count when another artist plays that song. The user can take it back with **Let Tourtape decide**.
-- **What it remembers:** the exact track, and its title and artist. That recording is used while it exists, whatever the Version and Covers settings say. If it is gone, Tourtape looks for that title by that artist with the usual rules.
+- **What it remembers:** the exact track, and its title and artist. That recording is used while it exists, whatever the Version and Covers settings say. If it is gone, Tourtape looks for that title by that artist, first on the same album and then with the usual rules.
 - **Ignore:** the song is left out of the tour playlist and of the missing songs. It stays on the tour page, marked as ignored. This works for songs that the library has, too.
 - **Better match:** a track that Tourtape would match by itself now, and that wasn't there when the user chose. The setting **Better matches** in Settings, Playlists says what happens:
   - **Ask me** (default): it is listed under Better matches with **Use it** and **Keep mine**. The user's track stays in the playlist meanwhile. After Keep mine, the same track isn't offered again.
@@ -53,7 +53,7 @@ Decided by Stefano on 2026-12-29. It is for songs that the library has under ano
 
 Assumed, and told to Stefano, who didn't object: a choice rebuilds the tour playlist at once. If neither the chosen track nor its title is there any more, the song is missing, and the choice is kept. An ignored song still counts for how many songs a show usually has. Solos that are left out can't be chosen.
 
-Not decided by him: using a better match ends the choice, so Tourtape decides from then on. A track that only got a new ID in Plex, with the same title on the same album, isn't a better match.
+Not decided by him: looking on the same album first, because Plex can give a recording a new ID. Using a better match ends the choice, so Tourtape decides from then on. A track that only got a new ID in Plex, with the same title on the same album, isn't a better match.
 
 ## Missing songs and Lidarr
 

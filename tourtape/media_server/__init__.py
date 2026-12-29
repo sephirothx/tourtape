@@ -94,7 +94,7 @@ class Track:
     album: str | None
     album_kind: AlbumKind
     released: str | None  # When the album came out: "1997-05-21", or "1997" if only that is known.
-    guid: str | None = None  # Unlike the ID, no other track ever gets the same one.
+    guid: str | None = None  # Of the recording, which can be on several albums.
     artist_id: str | None = None  # A LibraryArtist's media_id.
     artist: str | None = None  # Who plays it. On a compilation, this isn't the artist above.
 
