@@ -51,8 +51,12 @@ def built(build, plex, setlistfm, band):
 
 
 def link(page, label):
-    [found] = [a["href"] for a in page.all("a") if a.get_text(strip=True) == label]
-    return found
+    [found] = links(page, label)
+    return found["href"]
+
+
+def links(page, label):
+    return [a for a in page.all("a") if a.get_text(strip=True) == label]
 
 
 # What is in it
@@ -198,7 +202,7 @@ def test_no_playlist_is_created_when_nothing_matches(browser, build, plex, setli
     assert plex.playlists == []
     assert marks(page) == {"One": "Missing"}
     assert "no tour playlist yet" in page.text
-    assert not [a for a in page.all("a") if "Open in" in a.get_text()]
+    assert not [a for a in page.all("a") if "in Plex" in a.get_text()]
 
     plex.add_track(band, "One")
     page = rebuild(browser, band)
@@ -209,12 +213,20 @@ def test_no_playlist_is_created_when_nothing_matches(browser, build, plex, setli
 def test_the_links_open_this_playlist(browser, built, band):
     page = built_page(browser, band)
 
-    app = urlsplit(link(page, "Open in Plexamp"))
+    # The style sheet shows one of the two.
+    [phone, computer] = links(page, "Play in Plexamp")
+    assert ("for-phone" in phone["class"], "for-computer" in computer["class"]) == (True, True)
+    server = "server://sample-machine-1/com.plexapp.plugins.library"
+    asked = {"uri": [f"{server}/playlists/{built.key}"]}
+    app = urlsplit(phone["href"])
     assert (app.scheme, app.netloc) == ("https", "listen.plex.tv")
     assert app.path == "/player/playback/playMedia"
-    [uri] = parse_qs(app.query)["uri"]
-    server = "server://sample-machine-1/com.plexapp.plugins.library"
-    assert uri == f"{server}/playlists/{built.key}"
+    assert parse_qs(app.query) == asked
+    app = urlsplit(computer["href"])
+    assert (app.scheme, app.netloc) == ("http", "127.0.0.1:32500")
+    assert app.path == "/player/playback/playMedia"
+    more = {"machineIdentifier": ["sample-machine-1"], "playlistID": [built.key], "shuffle": ["0"]}
+    assert parse_qs(app.query) == asked | more
 
     web = unquote(urlsplit(link(page, "Open in Plex")).fragment)
     assert web == f"!/server/sample-machine-1/playlist?key=/playlists/{built.key}"
@@ -428,7 +440,7 @@ def test_untracking_leaves_the_playlist_in_place(browser, tourtape, built, plex,
 
     page = browser.open(page.path)
     assert not is_building(page)
-    assert link(page, "Open in Plexamp")
+    assert link(page, "Open in Plex")
     assert built.songs == ["One", "Two"]
 
 

@@ -7,7 +7,7 @@ Tokens are left out of every repr, so that they can't end up in a log by acciden
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Protocol
+from typing import Literal, Protocol
 
 
 class MediaServerError(Exception):
@@ -107,6 +107,7 @@ class Link:
     label: str
     url: str
     hint: str = ""  # What the user should know before opening it.
+    device: Literal["", "phone", "computer"] = ""  # Shown only there. A tablet counts as a phone.
 
 
 @dataclass(frozen=True)
