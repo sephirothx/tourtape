@@ -8,9 +8,26 @@ What is marked **(not confirmed)** has no official source, or wasn't tried on a 
 
 ## Install
 
-### 1. Let Unraid download the private image
+### 1. Get the image
 
-The image is at `ghcr.io/sephirothx/tourtape` and is as private as this repository, so Unraid has to sign in to GitHub once.
+The published image, `ghcr.io/sephirothx/tourtape`, is still private, although this repository is public. Only accounts with access to it can download it.
+
+#### Without access: build it yourself
+
+(Not confirmed on Unraid.) On a computer with Git, Docker and SSH access to the server:
+
+```sh
+git clone https://github.com/sephirothx/tourtape.git
+cd tourtape
+docker build --platform linux/amd64 -t tourtape .
+docker save tourtape | ssh root@YOUR-SERVER docker load
+```
+
+In step 2, also replace **Repository** with `tourtape`. To update, run `git pull` and the last two commands again, then edit the container and apply. **Check for Updates** doesn't work for an image of your own.
+
+#### With access: let Unraid sign in
+
+Unraid has to sign in to GitHub once.
 
 1. On GitHub, open [Settings, Developer settings, Personal access tokens, Tokens (classic)](https://github.com/settings/tokens) and generate a new **classic** token. The newer fine-grained tokens don't work here. [1]
 2. Give it a name and an end date, and tick **only `read:packages`**. It can then download packages and nothing else. That covers all packages that your account may read, not just this one.
@@ -33,17 +50,16 @@ The image is at `ghcr.io/sephirothx/tourtape` and is as private as this reposito
 
 ### 2. Add the template
 
-Because the repository is private, Community Applications can't find Tourtape. Copy the template to the server yourself.
+Tourtape isn't in Community Applications, so add its [template](../unraid/tourtape.xml) yourself.
 
-1. Download [`unraid/tourtape.xml`](../unraid/tourtape.xml) from this repository.
-2. Save it on the flash drive as `config/plugins/dockerMan/templates-user/my-Tourtape.xml`. Unraid reads templates from there. [2] Use the `flash` share, or this from your computer if SSH is on:
+1. In Unraid's terminal, save it on the flash drive, where Unraid reads templates from [2]:
 
    ```sh
-   scp tourtape.xml root@YOUR-SERVER:/boot/config/plugins/dockerMan/templates-user/my-Tourtape.xml
+   curl -fL -o /boot/config/plugins/dockerMan/templates-user/my-Tourtape.xml https://raw.githubusercontent.com/sephirothx/tourtape/main/unraid/tourtape.xml
    ```
 
-3. On the **Docker** page, press **Add Container** and choose **Tourtape** under Template.
-4. Check two fields, then press **Apply**:
+2. On the **Docker** page, press **Add Container** and choose **Tourtape** under Template.
+3. Check two fields, then press **Apply**:
    - **Web page:** the port, 8788 unless something else uses it.
    - **Data:** `/mnt/user/appdata/tourtape`. Unraid makes this folder with the right owner. [2] The `appdata` share should be on a pool (cache), not on the array.
 
@@ -137,7 +153,7 @@ More on this under [Names and https](../README.md#names-and-https).
    rm /boot/config/plugins/dockerMan/templates-user/my-Tourtape.xml
    ```
 
-3. Run `docker logout ghcr.io`, and delete the token on GitHub.
+3. If you signed in to GitHub for the image, run `docker logout ghcr.io`, and delete the token on GitHub.
 4. In Plex, remove Tourtape under Settings, Authorized Devices.
 
 The tour playlists stay in Plex. Delete them there if you don't want them.
