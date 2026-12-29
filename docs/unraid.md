@@ -81,7 +81,7 @@ Click the container's icon, **Console**, and run:
 python -m tourtape reset-sign-in
 ```
 
-It prints a code. Open Tourtape, sign in with the code, and choose how to sign in from now on. Everything else stays. See also [Locked out](../README.md#locked-out).
+It prints a code. Open Tourtape, sign in with the code, and choose how to sign in from now on. Everything else stays. See also [Locked out](running.md#locked-out).
 
 ## Tailscale or a reverse proxy
 
@@ -91,7 +91,7 @@ It prints a code. Open Tourtape, sign in with the code, and choose how to sign i
 - **To see which address counts:** the container's log (icon, **Logs**) has it in the line of each request, after `uvicorn.access:`. Ignore the lines with `127.0.0.1`: that is the container checking itself, once a minute.
 - **Without a proxy**, Docker's bridge network normally passes on the address of each device (not confirmed on Unraid). If the log shows one other address for all devices, they share those limits too.
 
-More on this under [Names and https](../README.md#names-and-https).
+More on this under [Names and https](running.md#names-and-https).
 
 ## When something is wrong
 

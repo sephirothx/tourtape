@@ -14,6 +14,6 @@ Only the newest version gets fixes.
 
 ## What Tourtape is made for
 
-A home network and Tailscale, not the public internet. The README says how to [run it](README.md#run-it), how [sign-in](README.md#sign-in) works, and what to do about [names and https](README.md#names-and-https).
+A home network and Tailscale, not the public internet. See how to [run it](docs/running.md), how [sign-in](docs/running.md#sign-in) works, and what to do about [names and https](docs/running.md#names-and-https).
 
 The data folder holds the Plex token and the keys of setlist.fm and Lidarr without encryption. Keep it and its backups private.
