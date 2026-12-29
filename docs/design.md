@@ -70,6 +70,18 @@ Not decided by him: looking on the same album first, because Plex can give a rec
 - The pages are meant for the home network and Tailscale, not the public internet.
 - The clickable mockup is on the `prototype/interface` branch.
 
+## Icon
+
+Decided by Stefano on 2026-12-29 for [#43](https://github.com/sephirothx/tourtape/issues/43). The design of the logo, the red line-drawn cassette, stays as it is.
+
+- **Browser tab, sidebar, sign-in and setup:** the logo, unchanged, also at the smallest size.
+- **Phone home screen:** a square icon with the cassette in very dark red, on a gradient from the accent of the dark theme to the accent of the light theme. It should convey the app's accent colour.
+- **Unraid:** the same square icon, with rounded corners.
+- **GitHub's link preview:** the logo, the name, and "Turn the concerts of artists you follow into playlists made from music you own."
+- **No installable Android app:** Chrome wants HTTPS for that, and Tourtape normally runs without it.
+
+Not decided by him: no PNG for the browser tab, so Safari before version 26 shows no icon there, the pixel sizes, and the folder `artwork/` for what the pictures are drawn from.
+
 ## How it runs
 
 - Written in Python, in one container on Stefano's home server.
