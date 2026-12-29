@@ -28,7 +28,7 @@
 {%- endmacro %}
 {# Which recording of a song is in the library. Nothing if there is none. #}
 {% macro source(song, recording) %}
-{%- if recording and recording.chosen %}<span class="recorded-by">You chose {{ recording.title }}{% if recording.recorded_by %} by {{ recording.recorded_by }}{% endif %}</span>{% endif %}
 {%- if recording and recording.album %}<span class="album">{{ recording.album }}</span>{% endif %}
-{%- if recording and recording.by_original_artist %} <span class="recorded-by">Recording by {{ song.original_artist or "the original artist" }}</span>{% endif -%}
+{%- if recording and recording.by_original_artist %} <span class="recorded-by">Recording by {{ song.original_artist or "the original artist" }}</span>{% endif %}
+{%- if recording and recording.chosen %} <span class="recorded-by">You chose {{ recording.title }}{% if recording.recorded_by %} by {{ recording.recorded_by }}{% endif %}</span>{% endif -%}
 {% endmacro %}

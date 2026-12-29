@@ -41,7 +41,7 @@
 .sheet .mark.missing { color: #a3283d; font-weight: 600; }
 
 /* Choosing a track, below the song */
-.sheet li:has(.choose-track) { flex-wrap: wrap; }
+.sheet li:has(.choose-track) { flex-wrap: wrap; row-gap: 2px; }
 .sheet li:has(.choose-track) .title { flex: 1 1 0; }
 .sheet .choose-track { flex: 1 1 100%; margin: 0 0 10px; }
 .song-table tr:target, .sheet li:target { background: var(--card); }

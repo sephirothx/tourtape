@@ -57,7 +57,7 @@
   <p class="dim">{{ count(songs|length, "song") }} of your tracked artists' latest tours {{ "is" if songs|length == 1 else "are" }} not in your library. The most-played come first.</p>
   <p class="dim">You may have a song under another title. Then choose its track from your library.</p>
   {% if lidarr.asks %}
-  <p class="dim">{% if lidarr.waiting %}Tourtape is asking Lidarr which albums have these songs.{% else %}A song gets a button if Lidarr knows its album. Covers don't get one.{% endif %} <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
+  <p class="dim">{% if lidarr.waiting %}Tourtape is asking Lidarr which albums have these songs.{% else %}A song gets an Add album button if Lidarr knows its album. Covers don't get one.{% endif %} <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
   {% elif lidarr.connected %}
   <p class="dim">Lidarr is turned off. <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
   {% else %}
@@ -73,8 +73,10 @@
           <span class="song">{{ song.title }}</span>
           {% if song.original_artist %}<span class="under dim">Original by {{ song.original_artist }}</span>{% endif %}
           <p class="dim narrow-only"><a id="{{ song.id }}-artist-below" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a><br>{{ song.tour_label }}</p>
-          {% if lidarr.offers and lidarr.offers[song.id] %}{{ album(song, lidarr.offers[song.id]) }}{% endif %}
-          <p class="choose-track"><a class="button" id="{{ song.id }}-choose" href="/artists/{{ song.artist_mbid }}/songs/{{ song.key }}?from=missing">Choose from my library<span class="unseen"> for {{ song.title }}</span></a></p>
+          <div class="actions song-actions">
+            {% if lidarr.offers and lidarr.offers[song.id] %}{{ album(song, lidarr.offers[song.id]) }}{% endif %}
+            <a class="button" id="{{ song.id }}-choose" href="/artists/{{ song.artist_mbid }}/songs/{{ song.key }}?from=missing">Choose from my library<span class="unseen"> for {{ song.title }}</span></a>
+          </div>
         </td>
         <td class="wide artist"><a id="{{ song.id }}-artist" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a></td>
         <td class="wide tour">{{ song.tour_label }}</td>
