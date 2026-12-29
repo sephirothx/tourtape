@@ -10,7 +10,7 @@ import logging
 import secrets
 import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
@@ -277,8 +277,8 @@ class Playlists:
                 conn, mbid, matches, picked, there, choices["better-matches"], left_behind
             )
             decided_now = song_choices.of(conn, mbid)
-            by_choice |= {s for s, r in before.items() if r and r.chosen and s not in decided_now}
-            _save_matches(conn, tour["id"], matches)
+            by_choice |= _chosen_before(conn, tour["id"]) - decided_now.keys()
+            _save_matches(conn, tour["id"], matches, picked.keys() & decided_now.keys())
             conn.execute("UPDATE tours SET made_with = ? WHERE id = ?", [made_with, tour["id"]])
             if not left_behind:
                 # After another choice about covers or about this original artist, their recording
@@ -347,11 +347,13 @@ class Playlists:
             track = None  # Another one that got the same ID.
         if not track and picked.artist_key:
             title = SongId(picked.title, "", "")
-            # On compilations, others can have a song with the same title.
+            # On compilations, others can have a song with the same title. Anywhere else the key
+            # tells who it is, also after a new name or with a guest.
             theirs = [
                 track
                 for track in tracks_of(picked.artist_key)
-                if originals.comparable(track.artist or "")
+                if not originals.is_nobody(track.album_artist or "")
+                or originals.comparable(track.artist or "")
                 == originals.comparable(picked.artist or "")
             ]
             # The media server can give the same recording a new ID.
@@ -366,7 +368,7 @@ class Playlists:
             )[title]
             track = by_title and by_title.track
         other = None if picked.artist_key == mbid else picked.artist
-        return track and Match(track, False, chosen=True, recorded_by=other)
+        return track and Match(track, False, recorded_by=other)
 
     def _own_playlist(
         self, connection: Connection, tour: sqlite3.Row, track_ids: list[str], left_behind: bool
@@ -659,9 +661,19 @@ def _with_choices(
     return matches, by_choice
 
 
+def _chosen_before(conn: sqlite3.Connection, tour_id: int) -> set[SongId]:
+    """The songs whose match, or lack of one, came from a choice at the last rebuild."""
+    rows = conn.execute("SELECT * FROM matches WHERE tour_id = ? AND chosen = 1", [tour_id])
+    return {_song_id(row) for row in rows}
+
+
 def _save_matches(
-    conn: sqlite3.Connection, tour_id: int, matches: dict[SongId, Match | None]
+    conn: sqlite3.Connection,
+    tour_id: int,
+    matches: dict[SongId, Match | None],
+    with_choice: Collection[SongId],
 ) -> None:
+    """`with_choice` are the songs for which the user chose a track, even if it is gone."""
     conn.execute("DELETE FROM matches WHERE tour_id = ?", [tour_id])
     conn.executemany(
         "INSERT INTO matches (tour_id, title, original_artist, original_artist_mbid,"
@@ -670,10 +682,10 @@ def _save_matches(
         [
             (
                 *(tour_id, *song, found.track.id, found.track.album, found.track.title),
-                *(found.by_original_artist, found.chosen, found.recorded_by),
+                *(found.by_original_artist, song in with_choice, found.recorded_by),
             )
             if found
-            else (tour_id, *song, None, None, None, False, False, None)
+            else (tour_id, *song, None, None, None, False, song in with_choice, None)
             for song, found in matches.items()
         ],
     )

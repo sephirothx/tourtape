@@ -270,6 +270,37 @@ def test_a_chosen_recording_with_a_new_id_is_still_used(browser, play, plex, ban
     assert better(browser) == []
 
 
+@pytest.mark.parametrize("album", ["My Album", "Best Of"])
+def test_a_new_name_or_a_guest_does_not_lose_a_chosen_track(browser, mine, plex, band, album):
+    plex.remove_track(mine)
+    plex.add_track(band, "Mine", album=album).performer = "Sample Band feat. Guest"
+    assert albums(rebuild(browser, band))["Tune"] == album
+
+    band.name = "The Renamed Band"
+    plex.remove_track(next(t for t in plex.sections["1"].tracks if t.title == "Mine"))
+    plex.add_track(band, "Mine", album=album)
+
+    assert albums(rebuild(browser, band))["Tune"] == album
+
+
+def test_activity_does_not_call_a_song_new_because_a_choice_was_taken_back(
+    browser, play, plex, band
+):
+    plex.add_track(band, "Tune")
+    chosen = plex.add_track(band, "Mine")
+    use(browser, song_page(browser, play("Tune"), "Tune", fixing=True), "Mine")
+    built_page(browser, band)
+    plex.remove_track(chosen)
+    page = song_page(browser, rebuild(browser, band), "Tune")
+    plex.outage = "down"
+    browser.submit(page, "Let Tourtape decide")
+    built_page(browser, band)
+    plex.outage = None
+
+    assert "your library" not in activity(check_now(browser))[0]
+    assert marks(built_page(browser, band)) == {"Tune": "In your library"}
+
+
 def test_the_artist_of_a_chosen_track_can_get_an_id_later(browser, play, plex, band):
     guest = plex.add_artist("Side Project", mbid=None)
     chosen = plex.add_track(guest, "Hidden Tune")
@@ -527,7 +558,7 @@ def test_use_it_keeps_the_choice_if_the_new_track_just_left(browser, mine, plex,
 
     page = answer(browser, "Use it")
 
-    assert "your own one stays" in words(page.one(".problem"))
+    assert "your choice stays" in words(page.one(".problem"))
     assert albums(built_page(browser, band))["Tune"] == "My Album"
     assert better(browser) == []
 

@@ -69,6 +69,11 @@ def _loosely(name: str) -> str:
     return "".join(kept) or text  # Some names have only signs.
 
 
+def is_nobody(name: str) -> bool:
+    """Whether this stands for several artists, or for none, as "Various Artists" does."""
+    return _loosely(name) in NOT_AN_ARTIST
+
+
 # For a rebuild
 
 
@@ -77,7 +82,7 @@ def look_up(conn: sqlite3.Connection, name: str) -> Found:
     wanted = comparable(name)
     row = _row(conn, wanted)
     choice = _choice(row)
-    if _loosely(name) in NOT_AN_ARTIST:
+    if is_nobody(name):
         return Found(None, (), choice)
     same, alike = _holders(conn, name)
     candidates = (*same, *alike)

@@ -556,6 +556,7 @@ def _track(row: dict, album: dict) -> Track:
         guid=row.get("guid"),
         artist_id=str(row["grandparentRatingKey"]) if "grandparentRatingKey" in row else None,
         artist=row.get("originalTitle") or row.get("grandparentTitle"),
+        album_artist=row.get("grandparentTitle"),
     )
 
 

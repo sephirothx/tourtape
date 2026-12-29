@@ -47,7 +47,7 @@ def answer(request: Request, form: FormData) -> Response:
         library, track = services(request).library, str(form.get("track", ""))
         try:
             if not library.ask_now(lambda chosen: library.track(chosen, track)):
-                problem = "This track isn't in your library any more, so your own one stays."
+                problem = "This track isn't in your library any more, so your choice stays."
         except MediaServerError as error:
             return show(request, str(error))
     try:

@@ -20,8 +20,8 @@ from tourtape.tours import SongId
 class Match:
     track: Track
     by_original_artist: bool  # And not by the artist who played the song.
-    chosen: bool = False  # By the user (see song_choices.py), and not here.
-    recorded_by: str | None = None  # Of a chosen one, if not the artist who played the song.
+    # Of one that the user chose (see song_choices.py), if not the artist who played the song.
+    recorded_by: str | None = None
 
 
 def match(

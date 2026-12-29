@@ -97,6 +97,7 @@ class Track:
     guid: str | None = None  # Of the recording, which can be on several albums.
     artist_id: str | None = None  # A LibraryArtist's media_id.
     artist: str | None = None  # Who plays it. On a compilation, this isn't the artist above.
+    album_artist: str | None = None  # The name of the artist above.
 
 
 @dataclass(frozen=True)
