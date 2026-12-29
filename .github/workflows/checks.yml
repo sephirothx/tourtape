@@ -3,7 +3,7 @@ name: Checks
 on:
   pull_request: # Whatever branch it targets.
   push:
-    branches: [main, feature/first-version]
+    branches: [main]
 
 permissions:
   contents: read

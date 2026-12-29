@@ -1,6 +1,7 @@
 """What only the finished image can show. Everything else is tested without it."""
 
 import re
+import shlex
 import subprocess
 import time
 
@@ -194,3 +195,25 @@ def test_it_trusts_the_usual_certificates(tourtape):
     """The other tests bring their own authority, so they wouldn't notice."""
     count = "import ssl; print(ssl.create_default_context().cert_store_stats()['x509_ca'])"
     assert int(tourtape.run("env", "-u", "SSL_CERT_FILE", "python", "-c", count)) > 50
+
+
+def test_the_command_of_the_guide_runs_it(image):
+    guide = (ROOT / "docs" / "getting-started.md").read_text()
+    command = re.search(
+        r"^docker (run .+?) +\\?\s*ghcr\.io/sephirothx/tourtape:latest$", guide, re.M | re.S
+    )
+    # Names and a port of its own, so that it never touches a Tourtape that is in use here.
+    name = "tourtape-guide-test"
+    options = command[1].replace("\\\n", " ").replace("--name tourtape", f"--name {name}")
+    options = options.replace("-v tourtape:", f"-v {name}:").replace("-p 8788:", "-p 127.0.0.1::")
+    assert options.count(name) == 2
+    try:
+        docker(*shlex.split(options), image)
+        deadline = time.monotonic() + 30
+        while (health := docker("inspect", "-f", "{{.State.Health.Status}}", name)) != "healthy":
+            assert time.monotonic() < deadline, f"The container is {health}"
+            time.sleep(0.1)
+        docker("exec", name, "test", "-f", "/data/tourtape.db")
+    finally:
+        subprocess.run(["docker", "rm", "--force", name], capture_output=True)
+        subprocess.run(["docker", "volume", "rm", "--force", name], capture_output=True)

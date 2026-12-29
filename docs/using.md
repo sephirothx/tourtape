@@ -1,0 +1,52 @@
+# Using Tourtape
+
+Not installed yet? See [Getting started](getting-started.md).
+
+## Setup and Settings
+
+The first visit opens a wizard: Plex, setlist.fm key, Lidarr, sign-in, first artists. Finishing it starts the first check.
+
+- **Every step is saved.** You can go back, stop halfway, or go on in another browser once you sign in there.
+- **You can go on without a setlist.fm key or Lidarr**, for example while a new key doesn't work yet. Without a key, Tourtape finds no tours.
+- **Once your music library is chosen**, the other pages work too, and remind you that setup isn't finished.
+- **Afterwards everything is in Settings**, with a search. Saved keys and passwords can be replaced, but are never shown.
+- **A new key or Lidarr address that fails its test** is kept, so you can test it again. Until it passes, the earlier one stays in use. You can also discard the new one.
+
+## The daily check
+
+Once a day, at 04:00 until you choose another time under Settings, Schedule, Tourtape looks at the newest shows of each tracked artist. **Check now** does the same at once.
+
+- It reads a whole tour again only if one of the newest shows changed, or after a week while the tour is running.
+- Songs that arrived in your library since the last check join the playlists.
+- If Tourtape was stopped or the computer slept at that time, one check runs as soon as it is back.
+- If setlist.fm or Plex can't be reached, or the daily limit of setlist.fm is reached, the playlists stay as they are. Artists who had no turn go first next time.
+
+**Activity** shows what the last 30 checks did, and the last 100 album requests. **Logs** shows the newest 500 entries since the start; keys and tokens are removed from them.
+
+## Tour playlists
+
+Each tracked artist's latest tour gets one playlist in your Plex account, named like `Sample Band – Sample Tour (2026)`: the typical set, then the other songs.
+
+- **You choose how it is made** under Settings, Playlists: whether the other songs are in it, whether a cover may use the original artist's recording, which release wins, and the name. A change rebuilds the playlist of each tracked artist's latest tour at once. Only a new playlist gets a changed name.
+- **Tourtape owns it.** A rebuild replaces its contents, so copy it before you edit it. You can rename it.
+- Tourtape never changes a playlist that it didn't create, not even one with the same name.
+- If you delete it in Plex, it comes back at the next rebuild. Stop tracking the artist to prevent that; the playlist then stays as it is.
+- **Songs are found by title.** Capitals, accents, punctuation, bracketed parts, "feat.", "&" for "and", and "Pt. 2" or "Part II" for "Part 2" don't keep a song from being found. Neither do the usual names of a version after a dash, such as "2011 Remaster", "Live", "Radio Edit" or "Original Mix". Anything else there makes it another song, such as a subtitle, but also "Acoustic" alone or "Spanish Version". A title that could be several songs counts as missing.
+- **Several versions:** the closest title wins. Capitals, apostrophes, "(2011 Remaster)", "&" for "and" and the ways to write the number of a part don't count here: "Epic, Part II" is as close as "Epic, Pt. 2". Anything else does, such as accents, "(Single Edit)" or brackets around the part: next to "Epic, Part II", "Epic (Part 2)" is less close. Between equally close titles, a studio album wins over an EP or single, then comes a compilation, then a live album. Within the same kind, the same accents win, then the earliest release, or the latest if you chose that. An album without a date comes last either way. A track marked live or demo counts as that, whatever album it is on.
+- **You can choose the track yourself** for a song that you have under another title: press **Choose from my library** next to a missing song. **Fix matches** on a tour's page does the same for the other songs. You can also ignore a song there. Your choice counts for that song on every tour of the artist, and is listed in Settings under Your choices.
+- **If a better match arrives** for a song whose track you chose, Tourtape asks you under To do, Better matches. Under Settings, Playlists you can have it used at the next check instead.
+- **A cover** uses the original artist's recording if you have none by the artist who played it, unless you chose to count such covers as missing.
+- **If setlist.fm doesn't say exactly who the original artist is**, but only gives a name, Tourtape looks for that name in your library. If several artists have it, or it is only similar ("Beatles" and "The Beatles"), you choose next to the song on the tour page. Your answer counts for that name on every tour, and you can change it there.
+- **Solos and jams are left out**, and so is any title with an instrument followed by "solo", such as "The Edge Guitar Solo". They are in the playlist only if you have a track by that artist with exactly that title. A song that only includes a solo, such as "Old Whale (incl. Drum Solo)", counts as the song.
+- **Play in Plexamp** starts the playlist at once. On a phone or tablet it needs the Plexamp app. On a computer, Plexamp has to be open there, with Remote Control on in its settings and on its usual port 32500. The page says so if Plexamp doesn't answer. Plex documents neither link. Open in Plex works anywhere.
+
+## Lidarr
+
+Optional. Connect it under Settings, Connections, and choose Ask or Off under Missing songs.
+
+- **Ask:** a missing song gets an Add album button if Lidarr knows an album that has it. With several, the earliest studio album is offered, whichever release you prefer in playlists. Nothing is sent until you confirm. Lidarr then monitors the whole album and searches for it.
+- **No button:** covers, artists that Lidarr doesn't have, and albums that it doesn't know. Its standard metadata profile knows only studio albums.
+- **Off:** Tourtape sends Lidarr nothing, unless you test the connection yourself.
+- What Lidarr knows is asked in the background, and again with each check.
+- **An artist that isn't monitored in Lidarr** stays so. Lidarr then searches once, but doesn't get the album by itself later.
+- **Address:** include the URL base if Lidarr has one. A self-signed https certificate doesn't work. A changed address needs the key again, because the saved key is only sent to the address it was entered for.

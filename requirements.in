@@ -1,4 +1,4 @@
-# What the app needs. After a change, see "Dependencies" in the README.
+# What the app needs. After a change, see "Dependencies" in CONTRIBUTING.md.
 argon2-cffi==25.1.0
 httpx2==2.18.2
 jinja2==3.1.6

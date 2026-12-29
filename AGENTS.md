@@ -8,6 +8,7 @@ A hobby project with one operator, Stefano. Keep solutions small and practical.
 - Titles are one imperative sentence. No AI attribution in commits or pull requests.
 - Never commit or print API keys, tokens or passwords. Sample data must not contain real addresses or accounts.
 - Tests must not call setlist.fm, Plex or Lidarr. Use recorded or made-up responses.
+- The README shows the page of a tour. After any change that could alter how it looks (its template, the sidebar, shared styles, colours, fonts, icons, wording), run `.venv/bin/python -m tests.readme_pictures`, look at the result, and put changed pictures in the same pull request.
 
 ## Agent skills
 
