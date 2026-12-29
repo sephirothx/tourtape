@@ -95,6 +95,7 @@ class Track:
     artist: Artist
     on: Album
     year: int | None  # Of the album.
+    guid: str | None = None  # None for one that goes with the key.
 
     @property
     def album(self) -> str:
@@ -106,7 +107,7 @@ class Track:
             "key": f"/library/metadata/{self.key}",
             "type": "track",
             "title": self.title,
-            "guid": f"plex://track/{int(self.key):024x}",
+            "guid": self.guid or f"plex://track/{int(self.key):024x}",
             "parentRatingKey": self.on.key,
             "parentTitle": self.album,
             "grandparentRatingKey": self.artist.key,
@@ -294,6 +295,12 @@ class FakePlexServer(FakeService):
                 ]
                 albums = {t.on.key: t.on for s in self.sections.values() for t in s.tracks}
                 rows += [albums[key].details() for key in keys.split(",") if key in albums]
+                rows += [
+                    {**track.row(), "librarySectionID": int(section.key)}
+                    for section in self.sections.values()
+                    for track in section.tracks
+                    if track.key in keys.split(",")
+                ]
                 return _container(Metadata=rows) if rows else NOT_FOUND
             case ["photo", ":", "transcode"]:
                 pictures = [a.picture for s in self.sections.values() for a in s.artists]
@@ -356,11 +363,14 @@ class FakePlexServer(FakeService):
 
     def _listing(self, request: Request, section: Section) -> Response:
         if request.query["type"] == "10":
-            of_artist = request.query["artist.id"]
+            of_artist = request.query.get("artist.id")
+            title = request.query.get("title")
+            assert of_artist or title, "the whole library is a lot to ask for"
             tracks = [
                 track
                 for track in section.tracks
-                if self.ignores_artist_filter or track.artist.key == of_artist
+                if (not of_artist or self.ignores_artist_filter or track.artist.key == of_artist)
+                and (not title or title.lower() in track.title.lower())
             ]
             return self._page(request, [track.row() for track in tracks])
         assert request.query["type"] == "8", "only artists and tracks so far"

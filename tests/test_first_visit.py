@@ -18,7 +18,7 @@ def test_the_sidebar_offers_only_pages_that_exist(browser, plex_tv, plex):
     assert [link.get_text(strip=True) for link in links] == [
         "Artists",
         "Tours",
-        "Missing",
+        "To do",
         "Activity",
         "Settings",
         "Logs",

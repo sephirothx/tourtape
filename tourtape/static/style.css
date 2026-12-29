@@ -81,6 +81,7 @@ main:focus, #found:focus { outline: none; } /* Not controls: they only take the 
 .sidebar button { width: 100%; color: var(--dim); cursor: pointer; }
 .sidebar form { display: block; margin-top: auto; }
 .sidebar :focus-visible { outline-offset: -3px; } /* Inside, as the sidebar cuts off the rest. */
+.sidebar .part { min-height: 36px; margin-left: 34px; font-size: 15px; }
 .sidebar .count { padding: 1px 8px; border: 1px solid var(--warning); border-radius: 6px; color: var(--warning); font-size: 13px; font-weight: 600; }
 #missing-count { margin-left: auto; }
 .icon { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -186,11 +187,20 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .switch[aria-checked="true"]::before { left: 23px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+/* Tabs, each a page of its own */
+
+.tabs { position: relative; display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.tabs a { display: flex; flex: none; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; color: var(--text); font-weight: 600; text-decoration: none; }
+.tabs a:hover { background: var(--card); }
+.tabs a[aria-current] { border-color: var(--line); background: var(--card); color: var(--accent); }
+.tabs :focus-visible { outline-offset: -3px; } /* Inside, as the row cuts off the rest. */
+.part-tabs { display: none; } /* Unless the sidebar has no room for the parts of an entry. */
+
 /* Artist cards */
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 24px 18px; list-style: none; }
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; min-width: 0; }
-.card h2, .row h2 { font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.card h2, .row h2, .row h3 { font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .card h2 a, .row h2 a, .name { color: inherit; text-decoration: none; }
 .card h2 a:hover, .row h2 a:hover, a.name:hover { text-decoration: underline; }
 .card-name { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
@@ -230,6 +240,7 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; margin-top: 4px; }
 .offer > div { flex: 1 1 160px; }
 .request-problem { color: var(--warning); font-size: 14px; }
+.choose-track { margin-top: 6px; }
 .missing-song:target { background: var(--card); }
 
 /* A row with songs, shown while the box in the row above it is checked */
@@ -250,6 +261,8 @@ tr:has(:checked), .opened { background: var(--card); }
   .collapsed .sidebar .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .collapsed .sidebar .icon { margin: 0 auto; }
   .collapsed .sidebar a { position: relative; }
+  .collapsed .sidebar .part { display: none; }
+  .collapsed .part-tabs { display: flex; }
   .collapsed #missing-count { position: absolute; top: 0; right: 0; }
   .collapsed .sidebar .count { padding: 0 4px; background: var(--side); font-size: 11px; }
   .collapsed .sidebar .collapse .icon { transform: rotate(180deg); }
@@ -260,6 +273,8 @@ tr:has(:checked), .opened { background: var(--card); }
   .sidebar { position: static; height: auto; flex-direction: row; gap: 2px; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .sidebar .brand { padding: 4px 2px; }
   .sidebar a { gap: 6px; padding: 0 6px; } /* So that the number of missing songs is in sight. */
+  .sidebar .part { display: none; }
+  .part-tabs { display: flex; }
   .sidebar form { margin-top: 0; }
   .sidebar .brand .label, .sidebar .collapse { display: none; }
   #missing-count { margin-left: 0; }

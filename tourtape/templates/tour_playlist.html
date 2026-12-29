@@ -19,9 +19,15 @@
     <a id="open-playlist-{{ loop.index }}" class="button{% if loop.first or link.device %} main{% endif %}{% if link.device %} for-{{ link.device }}{% endif %}" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>
     {% endfor %}
     {% if status.tracked and (playlist.trouble or not playlist.waiting) %}
-    <form method="post" action="/artists/{{ artist.mbid }}/rebuild{{ looking_for }}"><button id="rebuild">Rebuild now</button></form>
+    <form method="post" action="/artists/{{ artist.mbid }}/rebuild{{ asked }}"><button id="rebuild">Rebuild now</button></form>
+    {% endif %}
+    {% if status.tracked and checked %}
+    <a id="fix-matches" class="button" href="/artists/{{ artist.mbid }}{{ fix_or_stop }}">{{ "Done" if fixing else "Fix matches" }}</a>
     {% endif %}
   </div>
+  {% if fixing %}
+  <p role="status">Press Change next to a song to use another track for it, or to ignore it.</p>
+  {% endif %}
   {% for link in playlist.links if link.hint %}
   <p class="dim{% if link.device %} for-{{ link.device }}{% endif %}"{% if link.device == "computer" %} role="status"{% endif %}>{{ link.hint }}</p>
   {% endfor %}

@@ -31,6 +31,7 @@ from tourtape.media_server import (
 )
 from tourtape.outside import http_client
 from tourtape.runtime import Runtime
+from tourtape.spelling import simple
 
 log = logging.getLogger(__name__)
 
@@ -253,6 +254,44 @@ class Plex:
             # In case a server ignores the filter: a wrong song is worse than a missing one.
             if row.get("title") and str(row.get("grandparentRatingKey", artist_id)) == artist_id
         ]
+        return self._with_albums(connection, rows)
+
+    @_explains_nonsense
+    def track(self, connection: Connection, library_id: str, track_id: str) -> Track | None:
+        path = f"/library/metadata/{quote(track_id, safe='')}"
+        response = self._request(connection, "GET", path)
+        if response.status_code == 404:
+            return None
+        rows = [
+            row
+            for row in _container(response, _where(connection)).get("Metadata", [])
+            if row.get("type") == "track"
+            and row.get("title")
+            and str(row["ratingKey"]) == track_id
+            and str(row.get("librarySectionID", library_id)) == library_id
+        ]
+        return self._with_albums(connection, rows)[0] if rows else None
+
+    @_explains_nonsense
+    def search_tracks(
+        self, connection: Connection, library_id: str, title: str, most: int
+    ) -> list[Track]:
+        answer = self._ask_server(
+            connection,
+            f"/library/sections/{quote(library_id, safe='')}/all",
+            # For a text, a single equals sign means "contains".
+            {"type": "10", "title": title, "sort": "titleSort"},
+            {"X-Plex-Container-Start": "0", "X-Plex-Container-Size": str(most)},
+        )
+        # In case a server ignores the filter.
+        rows = [
+            row
+            for row in answer.get("Metadata", [])
+            if simple(title) in simple(row.get("title") or "")
+        ]
+        return self._with_albums(connection, rows[:most])
+
+    def _with_albums(self, connection: Connection, rows: list[dict]) -> list[Track]:
         # Only the details of an album tell its type and its full date.
         album_ids = dict.fromkeys(
             str(row["parentRatingKey"]) for row in rows if "parentRatingKey" in row
@@ -517,6 +556,9 @@ def _track(row: dict, album: dict) -> Track:
         # A live compilation counts as live.
         album_kind=max(kinds, default=AlbumKind.STUDIO_ALBUM),
         released=album.get("originallyAvailableAt") or (str(year) if year else None),
+        guid=row.get("guid"),
+        artist_id=str(row["grandparentRatingKey"]) if "grandparentRatingKey" in row else None,
+        artist=row.get("originalTitle") or row.get("grandparentTitle"),
     )
 
 

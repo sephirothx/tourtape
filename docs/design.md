@@ -36,6 +36,25 @@ Decided by Stefano on 2026-12-27 in [#32](https://github.com/sephirothx/tourtape
 - **Solos:** a title with an instrument followed by "solo", such as "The Edge Guitar Solo", is matched only exactly. Without a track by that artist with exactly that title, it is left out and not listed as missing.
 - **Songs that include a solo** (decided by Stefano on 2026-12-28): "Song (incl. Drum Solo)" counts as "Song". "Song (Drum Solo)" is still a solo. Not decided by him, but treated the same: "with", "w/" and "feat." in brackets.
 
+## Choosing tracks from the library
+
+Decided by Stefano on 2026-12-29. It is for songs that the library has under another title, such as "200 по встречной" by t.A.T.u.
+
+- **Choose from my library:** every missing song has this button, on the Missing page and on the tour page. On the tour page, one **Fix matches** button adds a link next to every other song, to change its match. The confirmation of an album request asks whether the song is there under another title.
+- **The page for choosing** first suggests a few likely tracks of the artist and, for a cover, of the original artist. It can show all of their tracks, and search the whole library. For sorting the suggestions only, Cyrillic is compared by its sound. Nothing is matched by itself through that.
+- **A choice** is about a song by the artist on tour, and counts on all of their tours. It doesn't count when another artist plays that song. The user can take it back with **Let Tourtape decide**.
+- **What it remembers:** the exact track, and its title and artist. That recording is used while it exists, whatever the Version and Covers settings say. If it is gone, Tourtape looks for that title by that artist with the usual rules.
+- **Ignore:** the song is left out of the tour playlist and of the missing songs. It stays on the tour page, marked as ignored. This works for songs that the library has, too.
+- **Better match:** a track that Tourtape would match by itself now, and that wasn't there when the user chose. The setting **Better matches** in Settings, Playlists says what happens:
+  - **Ask me** (default): it is listed under Better matches with **Use it** and **Keep mine**. The user's track stays in the playlist meanwhile. After Keep mine, the same track isn't offered again.
+  - **Use them automatically:** it replaces the choice at the next check, and Activity says so.
+  - Ignored songs are left alone.
+- **To do** in the sidebar has two parts, Missing and Better matches. Its number is what waits for the user in both. The chosen and ignored songs are listed in Settings, Your choices.
+
+Assumed, and told to Stefano, who didn't object: a choice rebuilds the tour playlist at once. If neither the chosen track nor its title is there any more, the song is missing, and the choice is kept. An ignored song still counts for how many songs a show usually has. Solos that are left out can't be chosen.
+
+Not decided by him: using a better match ends the choice, so Tourtape decides from then on. A track that only got a new ID in Plex, with the same title on the same album, isn't a better match.
+
 ## Missing songs and Lidarr
 
 - Every missing song is listed.

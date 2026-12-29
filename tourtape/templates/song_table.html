@@ -5,12 +5,12 @@
   <tbody>
     {% for song in songs %}
     {% set recording = playlist.recordings.get(song.id) %}
-    <tr>
+    <tr id="song-{{ song.id.key }}">
       <td class="number dim">{{ first_number + loop.index0 }}</td>
       <td>
         <span class="song">{{ song.title }}</span>
         {% if song.encore %}<span class="chip quiet">Encore</span>{% endif %}
-        {{ mark(playlist.in_library.get(song.id)) }}
+        {{ mark(playlist.in_library.get(song.id), song.id in playlist.ignored) }}
         {% if song.original_artist %}<span class="under dim">Original by {{ song.original_artist }}</span>{% endif %}
         {% if recording %}<span class="under dim narrow-only">{{ source(song, recording) }}</span>{% endif %}
         {{ choice(song) }}

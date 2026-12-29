@@ -94,6 +94,9 @@ class Track:
     album: str | None
     album_kind: AlbumKind
     released: str | None  # When the album came out: "1997-05-21", or "1997" if only that is known.
+    guid: str | None = None  # Unlike the ID, no other track ever gets the same one.
+    artist_id: str | None = None  # A LibraryArtist's media_id.
+    artist: str | None = None  # Who plays it. On a compilation, this isn't the artist above.
 
 
 @dataclass(frozen=True)
@@ -141,6 +144,15 @@ class MediaServer(Protocol):
 
     def tracks(self, connection: Connection, library_id: str, artist_id: str) -> list[Track]:
         """The tracks on an artist's own albums. `artist_id` is a LibraryArtist's media_id."""
+
+    def track(self, connection: Connection, library_id: str, track_id: str) -> Track | None:
+        """None only if the server says that the library doesn't have it."""
+
+    def search_tracks(
+        self, connection: Connection, library_id: str, title: str, most: int
+    ) -> list[Track]:
+        """The tracks of the whole library that have this in their title, but not more than
+        `most`."""
 
     def picture(self, connection: Connection, picture: str) -> Picture | None: ...
 

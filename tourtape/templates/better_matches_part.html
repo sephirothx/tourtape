@@ -1,0 +1,34 @@
+{% from "tour_words.html" import about_track %}
+<div id="better-matches" class="block" hx-get="/better-matches/list?seen={{ version }}" hx-swap="outerHTML"
+     hx-trigger="every {{ '3s' if waiting else '60s' }}">
+  {% if choices %}
+  <p class="dim">You chose a track for these songs. Since then, one arrived that Tourtape would use by itself. Your track stays in the playlist until you answer.</p>
+  <ul class="rows">
+    {% for choice in choices %}
+    {% set id = "better-" ~ choice.artist_mbid ~ "-" ~ choice.song.key %}
+    <li class="row better-match">
+      <div class="row-text">
+        <h2>{{ choice.song.title }}</h2>
+        <p class="dim"><a id="{{ id }}-artist" href="/artists/{{ choice.artist_mbid }}">{{ choice.artist }}</a></p>
+        <p><strong>New:</strong> {{ choice.better.title }} <span class="dim">{{ about_track(choice.better) }}</span></p>
+        <p><strong>Yours:</strong> {{ choice.picked.title }} <span class="dim">{{ about_track(choice.picked) }}</span></p>
+      </div>
+      <div class="actions">
+        {% for answer, label in [("use", "Use it"), ("keep", "Keep mine")] %}
+        <form method="post" action="/better-matches/{{ choice.artist_mbid }}/{{ choice.song.key }}">
+          <input type="hidden" name="answer" value="{{ answer }}">
+          <input type="hidden" name="track" value="{{ choice.better.id }}">
+          <button id="{{ id }}-{{ answer }}"{% if loop.first %} class="main"{% endif %}>{{ label }}<span class="unseen"> for {{ choice.song.title }}</span></button>
+        </form>
+        {% endfor %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif asks %}
+  <p>Nothing here now. If you chose a track for a song, and later a better one arrives in your library, Tourtape asks you here.</p>
+  {% else %}
+  <p>Tourtape uses better matches by itself at each check, and Activity says so.</p>
+  {% endif %}
+  <p><a id="to-better-setting" href="{{ settings["better-matches"].path }}">Change what happens with better matches</a></p>
+</div>

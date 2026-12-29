@@ -8,7 +8,9 @@ import sqlite3
 from dataclasses import dataclass
 from hashlib import sha256
 
+from tourtape import song_choices
 from tourtape.spelling import without_accents, without_capitals
+from tourtape.tours import SongId
 
 # Matches can still hold songs that the tour doesn't have any more, so its songs count.
 _MISSING = """
@@ -26,6 +28,7 @@ _MISSING = """
 @dataclass(frozen=True)
 class MissingSong:
     id: str  # Stays the same as long as this artist plays this song on their latest tour.
+    key: str  # Of the song alone, for the address of its page.
     title: str
     original_artist: str | None  # Of a cover.
     is_cover: bool
@@ -40,13 +43,13 @@ class MissingSong:
 class Tally:
     """What the sidebar shows on every page."""
 
-    songs: int  # How many are missing.
+    number: int  # How many wait for the user: missing songs and better matches.
     waiting: bool  # Whether that can change soon, because there are artists still to look at.
 
 
 def tally(conn: sqlite3.Connection) -> Tally:
     [number] = conn.execute(f"SELECT count(*) {_MISSING}").fetchone()
-    return Tally(number, bool(waiting(conn)))
+    return Tally(number + song_choices.count_better(conn), bool(waiting(conn)))
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,9 @@ def songs(conn: sqlite3.Connection) -> list[MissingSong]:
     return [
         MissingSong(
             id=_id(row),
+            key=SongId(
+                row["title"], row["original_artist"] or "", row["original_artist_mbid"] or ""
+            ).key,
             title=row["title"],
             original_artist=row["original_artist"],
             is_cover=bool(row["original_artist"] or row["original_artist_mbid"]),

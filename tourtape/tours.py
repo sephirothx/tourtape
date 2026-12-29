@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
+from hashlib import sha256
 from statistics import mean, median
 from typing import NamedTuple
 
@@ -24,6 +25,11 @@ class SongId(NamedTuple):
     def is_solo(self) -> bool:
         """Whether this is a solo or jam, going by the title."""
         return is_solo(self.title, cover=bool(self.original_artist))
+
+    @property
+    def key(self) -> str:
+        """For addresses of pages. It is the same on every tour."""
+        return sha256(repr(tuple(self)).encode()).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
