@@ -11,6 +11,7 @@ from tourtape.lidarr import Lidarr
 from tourtape.logs import Logs
 from tourtape.media_server import MediaServer
 from tourtape.playlists import Playlists
+from tourtape.releases import Releases
 from tourtape.runtime import Clock
 from tourtape.setlistfm import SetlistFm
 from tourtape.tracking import Tracking
@@ -28,5 +29,6 @@ class Services:
     lidarr: Lidarr
     albums: Albums
     checks: Checks
+    releases: Releases
     logs: Logs
     access: Access

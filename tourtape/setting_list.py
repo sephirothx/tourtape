@@ -16,6 +16,7 @@ TABS = {
     "missing-songs": "Missing songs",
     "schedule": "Schedule",
     "security": "Security",
+    "about": "About",
 }
 
 
@@ -203,6 +204,14 @@ SETTINGS = [
             ),
             Option("either", "Either one", "The password is your backup."),
         ),
+    ),
+    Setting(
+        "new-versions",
+        "about",
+        "Look for new versions",
+        "Tourtape then asks GitHub, and only tells you. It never updates itself.",
+        "update upgrade release newer notify notification changelog about github",
+        (Option("off", "Off"), Option("on", "Once a day")),
     ),
 ]
 

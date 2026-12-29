@@ -1,6 +1,6 @@
 [project]
 name = "tourtape"
-version = "0.1.0"
+dynamic = ["version"] # Only tourtape/__init__.py has it.
 description = "Keeps one playlist per tour of the artists in your music library"
 requires-python = ">=3.14"
 license = "GPL-3.0-only"

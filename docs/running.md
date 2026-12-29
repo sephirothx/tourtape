@@ -21,6 +21,22 @@ Tourtape is meant for a home network and Tailscale, not for the public internet.
 
 All data is in the one data folder: `tourtape.db` (settings, artists, tours, the Plex token, the setlist.fm key and the Lidarr key, so keep it private) and `pictures/` (copies that Tourtape fetches again when they are gone).
 
+## Versions
+
+**Settings, About** shows which version you run. [What changed](../CHANGELOG.md) is listed for each one.
+
+- **To hear of new versions**, turn on **Look for new versions** there. It is off at first. Tourtape then asks GitHub at once and once a day, and marks Settings in the sidebar when there is one. GitHub sees your IP address and which version you run. Tourtape never updates itself.
+- **The numbers:** the last one goes up for fixes (0.1.1), the middle one for new features, or if you have to do something when you update (0.2.0). The notes say so then.
+
+| Image | What it is |
+|---|---|
+| `latest` | The newest release. Use this one. |
+| `0.1.0` | One release, which never changes. For going back. |
+| `edge` | Every change at once, before it is released. It shows the number of the last release, and its own commit. |
+| `sha-1a2b3c4` | One change, by its commit. |
+
+**Make a backup before you update.** An older version can't be relied on to read data that a newer one has changed. So to go back, restore the backup from before the update, and start the image with the earlier number instead of `latest`. Changing from `edge` to `latest` is going back too, unless `latest` was released after your `edge`.
+
 ## Sign in
 
 **Go through setup right after the first start.** Until you have chosen your music library, anyone who can open Tourtape can set it up for themselves. After that, every page needs you to sign in.

@@ -25,6 +25,7 @@
        {%- if entry.holds(request.url.path) %} aria-current="{{ "true" if entry.parts else "page" }}"{% endif %}>
       {% include "icons/" ~ entry.icon ~ ".svg" %}<span class="label">{{ entry.label }}</span>
       {%- if entry.path == "/missing" %}{% include "missing_count.html" %}{% endif %}
+      {%- if entry.path == "/settings" and newer_version %}<span class="news"><span class="unseen">New version</span></span>{% endif %}
     </a>
     {% if entry.parts and entry.holds(request.url.path) %}
     {% for part in entry.parts %}

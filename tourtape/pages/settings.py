@@ -12,8 +12,9 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import look, playlist_choices, song_choices
+from tourtape import __version__, look, playlist_choices, song_choices
 from tourtape.pages import SidebarEntry, render, services, takes_form
+from tourtape.releases import notes_url
 from tourtape.setting_list import TABS, find, settings_for
 
 SETTINGS = "/settings"
@@ -22,6 +23,7 @@ LOOK = f"{SETTINGS}/look"
 YOUR_CHOICES = f"{SETTINGS}/your-choices"
 MISSING_SONGS = f"{SETTINGS}/missing-songs"
 SCHEDULE = f"{SETTINGS}/schedule"
+ABOUT = f"{SETTINGS}/about"
 
 # Connecting the media server again takes several pages, which are those of the setup wizard.
 sidebar = SidebarEntry(
@@ -160,6 +162,40 @@ def choose_time(request: Request, form: FormData) -> Response:
     return RedirectResponse(f"{SCHEDULE}?saved", 303)
 
 
+# About
+
+
+def show_about(request: Request) -> Response:
+    releases = services(request).releases
+    with services(request).database.read() as conn:
+        looks, failed = releases.looks(conn), releases.failed(conn)
+        newer = releases.newer(conn)
+    return render_tab(
+        request,
+        "about",
+        installed=__version__,
+        commit=releases.commit[:7],
+        notes_url=notes_url(__version__),
+        newer_url=notes_url(newer) if newer else None,
+        looks=looks,
+        failed=failed,
+        saved="saved" in request.query_params,
+    )
+
+
+@takes_form
+def choose_new_versions(request: Request, form: FormData) -> Response:
+    if form.get("look") not in ("on", "off"):
+        return RedirectResponse(ABOUT, 303)
+    releases, on = services(request).releases, form["look"] == "on"
+    with services(request).database.write() as conn:
+        releases.turn(conn, on=on)
+    if on:
+        releases.look()  # The page waits for GitHub, so that it can say what was found.
+        services(request).checks.go_on()
+    return RedirectResponse(f"{ABOUT}?saved", 303)
+
+
 routes = [
     Route(SETTINGS, show),
     Route(f"{SETTINGS}/search", search),
@@ -171,4 +207,6 @@ routes = [
     Route(MISSING_SONGS, choose_mode, methods=["POST"]),
     Route(SCHEDULE, show_schedule),
     Route(SCHEDULE, choose_time, methods=["POST"]),
+    Route(ABOUT, show_about),
+    Route(ABOUT, choose_new_versions, methods=["POST"]),
 ]

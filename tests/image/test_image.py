@@ -149,6 +149,14 @@ def test_the_time_is_that_of_the_server(new_container, new_browser, plex_tv, ple
     assert there[:10] in container.log
 
 
+def test_it_knows_what_it_was_built_from(tourtape, browser, plex_tv, plex):
+    commit = tourtape.inspect('{{index .Config.Labels "org.opencontainers.image.revision"}}')
+    assert tourtape.run("printenv", "TOURTAPE_COMMIT") == commit
+    connect_plex(browser, plex_tv)
+    installed = browser.open("/settings/about").one("#installed").get_text()
+    assert (f"commit {commit[:7]}" if commit else "Tourtape") in installed
+
+
 def test_only_what_the_app_needs_is_in_the_image(tourtape):
     app = tourtape.run("ls", "/app").split()
     assert app == ["LICENCES.txt", "LICENSE", "tourtape"]

@@ -22,6 +22,10 @@ RUN --mount=type=bind,target=/source \
     && python -m compileall -q tourtape \
     && install -d -o 99 -g 100 /data
 
+# Shown under Settings, About. Images made between two releases have the same number.
+ARG COMMIT=""
+ENV TOURTAPE_COMMIT=$COMMIT
+
 # Nobody and users, who own the files of containers on Unraid. Any other user works as well.
 USER 99:100
 EXPOSE 8788

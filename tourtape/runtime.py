@@ -35,6 +35,7 @@ class Runtime:
     service_urls: Mapping[str, str] = field(default_factory=dict)  # Only tests fill this.
     setlistfm_requests_a_day: int = 1440  # What setlist.fm allows a standard key.
     host_names: Collection[str] = ()  # Extra names that Tourtape is reached by.
+    commit: str = ""  # What the image was built from. Empty without one.
     migrations_dir: Path = Path(__file__).parent / "migrations"
 
     def service_url(self, name: str, default: str) -> str:

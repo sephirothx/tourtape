@@ -21,7 +21,7 @@
   {{ look_choice("theme", settings["theme"].label, settings["theme"].options, look.theme, "/settings/" ~ (tab or "connections")) }}
   {% endcall %}
   <nav class="tabs" aria-label="Settings">
-    {% for id, name in tabs.items() %}<a href="/settings/{{ id }}"{% if id == tab %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+    {% for id, name in tabs.items() %}<a href="/settings/{{ id }}"{% if id == tab %} aria-current="page"{% endif %}>{{ name }}{% if id == "about" and newer_version %} <span class="news"><span class="unseen">New version</span></span>{% endif %}</a>{% endfor %}
   </nav>
   {% block tab %}{% endblock %}
 </div>

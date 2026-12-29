@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # On main, a run that publishes is never cut off halfway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
@@ -63,7 +64,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
-      - run: docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t tourtape .
+      - run: docker build --pull --build-arg "COMMIT=$GITHUB_SHA" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t tourtape .
       - run: pytest tests/image --image tourtape
       # A patch release can change these too, though few do.
       - name: Check that Python's notices are those of the version in the image
@@ -108,9 +109,13 @@ jobs:
     timeout-minutes: 5
     permissions:
       packages: write
+      contents: write # For the tag and the release.
     env:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image
@@ -118,10 +123,36 @@ jobs:
       - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
-      # The second name stays with this version, to go back to it.
       - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          for name in latest "sha-${GITHUB_SHA::7}"; do
-            docker tag tourtape "$IMAGE:$name"
-            docker push "$IMAGE:$name"
-          done
+          publish() {
+            docker tag tourtape "$IMAGE:$1"
+            docker push "$IMAGE:$1"
+          }
+          publish "sha-${GITHUB_SHA::7}" # Stays with this commit.
+
+          # An old run that is started again must not take a name back from a newer commit.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$newest" = "$GITHUB_SHA" ]; then
+            publish edge
+          fi
+
+          # A number without a tag is a new release. The tag comes first and ties the number to this
+          # commit, so that no other can get it. If the rest fails, running this again completes it.
+          version=$(docker run --rm --entrypoint python tourtape -c "import tourtape; print(tourtape.__version__)")
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" \
+            --jq ".[] | select(.ref == \"refs/tags/v$version\") | .object.sha")
+          if [ -z "$tagged" ] && [ "$newest" = "$GITHUB_SHA" ]; then
+            awk -v heading="## $version" '/^## / { ours = $0 == heading; next } ours' CHANGELOG.md > notes.md
+            gh release create "v$version" --target "$GITHUB_SHA" --title "$version" --notes-file notes.md --latest
+            tagged=$GITHUB_SHA
+          fi
+          if [ "$tagged" = "$GITHUB_SHA" ]; then
+            publish "$version"
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$version" ]; then
+              publish latest
+            fi
+          fi

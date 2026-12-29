@@ -38,10 +38,12 @@ Times on the pages, and of the daily check, follow Unraid's time zone (Settings,
 
 Settings, tracked artists and playlists stay, because they are in the data folder and in Plex. So do your sign-ins.
 
+`latest` is the newest release. [Versions](running.md#versions) says what is new, how to hear of new ones, and how to get changes before they are released.
+
 **To go back**, in this order, so that the earlier version never starts on data that the newer one has changed:
 
 1. [Restore](#restore) the backup from before the update, but leave out the last command. Tourtape stays stopped.
-2. Edit the container and replace `latest` in Repository with the earlier version, such as `sha-1a2b3c4`. All versions are listed on the repository's package page on GitHub.
+2. Edit the container and replace `latest` in Repository with the earlier version, such as `0.1.0`. All of them are on the [releases page](https://github.com/sephirothx/tourtape/releases). If you had an image from before the first release, its name starts with `sha-`, and is on the repository's package page.
 3. Press **Apply**, which starts it.
 
 ## Backup

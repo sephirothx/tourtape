@@ -34,6 +34,8 @@ docker pull ghcr.io/sephirothx/tourtape:latest
 docker rm -f tourtape
 ```
 
+[Versions](running.md#versions) says what is new, which images there are, and how to go back.
+
 ### Without a container
 
 You need Python 3.14. In a copy of this repository, once:
