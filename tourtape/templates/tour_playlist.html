@@ -23,7 +23,7 @@
     {% endif %}
   </div>
   {% for link in playlist.links if link.hint %}
-  <p class="dim{% if link.device %} for-{{ link.device }}{% endif %}">{{ link.hint }}</p>
+  <p class="dim{% if link.device %} for-{{ link.device }}{% endif %}"{% if link.device == "computer" %} role="status"{% endif %}>{{ link.hint }}</p>
   {% endfor %}
 </section>
 {% if playlist.trouble %}
