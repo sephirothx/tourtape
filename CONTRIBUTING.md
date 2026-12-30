@@ -21,6 +21,8 @@ python3.14 -m venv .venv
 
 Pull requests and `main` run the same checks, with the tests dealt out over three jobs, and the [image](#the-image) in another. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
 
+`main` changes only through pull requests whose `checks` job passed, and release tags (`v*`) can't be moved or deleted.
+
 To look at pages without real services, run `.venv/bin/python -m tests.demo`. It starts the app against the fakes.
 
 **Pictures of the README:** they show the page of a tour. After any change that could alter how it looks, also one to shared styles, the sidebar or a text, draw them again and put them in the same pull request. This needs Google Chrome:
