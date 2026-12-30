@@ -1,5 +1,7 @@
 """Signing in to Tourtape and out of it, and choosing how."""
 
+import logging
+
 from starlette.datastructures import FormData
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
@@ -9,7 +11,7 @@ from tourtape import cookies, setup
 from tourtape.access import SHORTEST_PASSWORD, Method, Refused, TooManyAttempts
 from tourtape.media_server import MediaServerError, SignInExpired
 from tourtape.media_server_sign_in import MediaServerSignIn, Started
-from tourtape.pages import in_setup, keep_session, render, services, takes_form
+from tourtape.pages import in_setup, keep_session, log_changed, render, services, takes_form
 from tourtape.pages.settings import render_tab
 from tourtape.pages.setup import address, go_on, in_wizard, wizard
 from tourtape.security import SESSION_COOKIE, SIGN_IN
@@ -19,6 +21,8 @@ METHOD = "/settings/security"
 STEP = address("sign-in")
 
 media_server_sign_in = MediaServerSignIn(MEDIA_SERVER)
+
+log = logging.getLogger(__name__)
 
 
 # With a password, or the code that a reset printed
@@ -41,10 +45,20 @@ def sign_in(request: Request, form: FormData) -> Response:
             key = access.with_password(str(form.get("password", "")), address)
     except Refused as error:
         status = 429 if isinstance(error, TooManyAttempts) else 422
+        # Not every attempt, so that nobody can fill the log. Wrong passwords have a limit.
+        if status == 422 and (
+            access.is_first_wrong_code() if "code" in form else access.ways_in().password
+        ):
+            _log_failed(request, error)
         return _sign_in_page(request, str(error), status)
     response = _go_on(request)
     keep_session(response, key, https=cookies.came_over_https(request))
     return response
+
+
+def _log_failed(request: Request, error: Refused) -> None:
+    place = request.client.host if request.client else "an unknown address"
+    log.warning("A sign-in from %s failed: %s", place, error)
 
 
 def sign_out(request: Request) -> Response:
@@ -111,6 +125,9 @@ def finish_media_server(request: Request) -> Response:
     except SignInExpired as error:
         return _media_server_problem(request, str(error))
     except Refused as error:
+        # With a session it was only a test. And not again when the page is reloaded.
+        if not request.state.session and media_server_sign_in.is_first_refusal(started):
+            _log_failed(request, error)
         return _media_server_problem(request, str(error), 403)
     except MediaServerError as error:
         return _media_server_problem(request, str(error), started=started)
@@ -184,6 +201,7 @@ def choose_method(request: Request, form: FormData) -> Response:
         key = access.choose(request.state.session, method, *passwords)
     except Refused as error:
         return _method_page(request, str(error), 422, wanted=method)
+    log_changed(request, "sign-in")
     if in_setup(request):
         response = go_on(request, "sign-in")
     else:

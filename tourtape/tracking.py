@@ -15,7 +15,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from hashlib import sha256
 
-from tourtape import results
+from tourtape import entries, results
 from tourtape import solos as known_solos
 from tourtape.database import Database
 from tourtape.playlists import Playlists
@@ -125,11 +125,14 @@ class Tracking:
     def track(self, mbid: str, name: str) -> None:
         """Reads the artist's latest tour in the background. Returns at once."""
         with self._database.write() as conn:
-            conn.execute(
+            now = self._clock.now()
+            added = conn.execute(
                 "INSERT INTO tracked_artists (mbid, name, tracked_at) VALUES (?, ?, ?)"
                 " ON CONFLICT DO NOTHING",
-                [mbid, name, self._clock.now().isoformat()],
+                [mbid, name, now.isoformat()],
             )
+            if added.rowcount:
+                entries.by_user(conn, now, "You started to track this artist.", mbid, name)
         with self._lock:
             self._failed.pop(mbid, None)
         self._wake.set()
@@ -137,7 +140,22 @@ class Tracking:
     def untrack(self, mbid: str) -> None:
         """What is known about the tour stays."""
         with self._database.write() as conn:
-            conn.execute("DELETE FROM tracked_artists WHERE mbid = ?", [mbid])
+            gone = conn.execute(
+                "DELETE FROM tracked_artists WHERE mbid = ? RETURNING name", [mbid]
+            ).fetchall()
+            for row in gone:
+                message = "You stopped tracking this artist."
+                entries.by_user(conn, self._clock.now(), message, mbid, row["name"])
+            entries.end(
+                conn, *(entries.about(work, mbid) for work in ("tour", "reading", "rebuild"))
+            )
+            # Without anything left to try, an outage can't be noticed any more.
+            if not conn.execute("SELECT 1 FROM tracked_artists WHERE read_at IS NULL").fetchone():
+                entries.end(conn, entries.SETLISTFM)
+            if not conn.execute(
+                "SELECT 1 FROM tracked_artists WHERE rebuild_request IS NOT NULL"
+            ).fetchone():
+                entries.end(conn, entries.MEDIA_SERVER)
 
     def go_on(self) -> None:
         """Tries again at once what failed before."""
@@ -334,7 +352,8 @@ class Tracking:
     ) -> bool:
         """`whole` if the whole tour was read, and `found` what that gave, if the tour doesn't
         stay as it is. Returns False if the artist isn't tracked now."""
-        now = self._clock.now().isoformat()
+        moment = self._clock.now()
+        now = moment.isoformat()
         with self._database.write() as conn:
             saved = conn.execute(
                 "UPDATE tracked_artists SET tried_at = ?, newest_shows = ? WHERE mbid = ?",
@@ -351,7 +370,8 @@ class Tracking:
                 if label and shows:
                     in_library = known_solos.in_library(conn, mbid)
                     _save_tour(conn, mbid, work_out(label, shows, in_library))
-                results.tell(conn, mbid, results.about_tour(before, _latest_tour(conn, mbid)))
+                change = results.about_tour(before, _latest_tour(conn, mbid))
+                results.tell(conn, moment, mbid, change)
                 known_solos.remember(conn, mbid, solos(shows))
                 conn.execute(
                     "UPDATE tours SET artist_name ="
@@ -360,6 +380,8 @@ class Tracking:
                 )
             # Even if the tour is the same: the library may have more of its songs by now.
             self._playlists.ask(conn, mbid)
+            if not _latest_tour(conn, mbid):
+                entries.end(conn, entries.about("tour", mbid))  # No rebuild will do it.
         return True
 
     def _remember_trouble(
@@ -469,6 +491,16 @@ def _save_tour(conn: sqlite3.Connection, mbid: str, tour: Tour) -> None:
         " shows, position, encore_share, typical) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [(tour_id, number, *astuple(song)) for number, song in enumerate(tour.songs)],
     )
+
+
+def name_of(conn: sqlite3.Connection, mbid: str) -> str | None:
+    """Of an artist who is tracked, or whose tour is known."""
+    row = conn.execute(
+        "SELECT name FROM tracked_artists WHERE mbid = ?1"
+        " UNION ALL SELECT artist_name FROM tours WHERE artist_mbid = ?1 AND latest = 1",
+        [mbid],
+    ).fetchone()
+    return row and row["name"]
 
 
 def _latest_tour(conn: sqlite3.Connection, mbid: str) -> Tour | None:

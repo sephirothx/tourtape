@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from functools import cache
 from typing import Any
 
-from tourtape import originals, playlist_choices, results, solos, song_choices
+from tourtape import entries, originals, playlist_choices, results, solos, song_choices
 from tourtape.database import Database
 from tourtape.library import Chosen, Library
 from tourtape.matching import Match, match
@@ -274,7 +274,14 @@ class Playlists:
                 solos.look_up(conn, mbid, titles)
             before = _recordings(conn, tour["id"])
             matches, by_choice = _with_choices(
-                conn, mbid, matches, picked, there, choices["better-matches"], left_behind
+                conn,
+                mbid,
+                matches,
+                picked,
+                there,
+                choices["better-matches"],
+                left_behind,
+                self._clock.now(),
             )
             decided_now = song_choices.of(conn, mbid)
             by_choice |= _chosen_before(conn, tour["id"]) - decided_now.keys()
@@ -312,7 +319,8 @@ class Playlists:
                     for s in songs
                     if not matches[s] and counts(s, before.get(s)) and s not in by_choice
                 ]
-                results.tell(conn, mbid, results.about_library(arrived, gone))
+                words = results.about_library(arrived, gone)
+                results.tell(conn, self._clock.now(), mbid, words)
         # Two songs can have the same match.
         track_ids = list(dict.fromkeys(found.track.id for found in matches.values() if found))
         # No playlist without songs, and an existing one is never emptied.
@@ -330,7 +338,7 @@ class Playlists:
                 changed = _end(conn, tour["id"], chosen.connection)
                 if changed and not left_behind:
                     words = results.about_playlist(len(track_ids), created=created)
-                    results.tell(conn, mbid, words)
+                    results.tell(conn, self._clock.now(), mbid, words)
 
     def _picked(
         self,
@@ -542,18 +550,48 @@ class Playlists:
         with self._lock:
             with self._database.write() as conn:
                 if not job.tour_id and _request(conn, job.key) != job.request:
-                    return None  # Asked for again meanwhile, so do it again at once.
+                    # Asked for again meanwhile, so do it again at once. What that changes comes
+                    # after what the user did meanwhile.
+                    entries.end(conn, entries.about("tour", job.key))
+                    return None
                 if not isinstance(result, Trouble):
                     conn.execute(
                         "UPDATE tracked_artists SET rebuild_request = NULL WHERE mbid = ?",
                         [job.key],
                     )
+                _keep_outcome(conn, self._clock.now(), job, tour, result, everyones)
             self._trouble = everyones
             if isinstance(result, Trouble) and not everyones:
                 self._failed[job.key] = result
             elif not everyones:
                 self._failed.pop(job.key, None)
         return result if isinstance(result, Trouble) else None
+
+
+def _keep_outcome(
+    conn: sqlite3.Connection,
+    now: datetime,
+    job: _Job,
+    tour: sqlite3.Row | None,
+    result: object,
+    everyones: Trouble | None,
+) -> None:
+    """Has Activity tell that a rebuild failed, unless the check does."""
+    rebuild = entries.about("rebuild", job.key)
+    entries.end(conn, entries.about("tour", job.key))
+    if not everyones:
+        entries.end(conn, entries.MEDIA_SERVER)
+    if not isinstance(result, Trouble):
+        entries.end(conn, rebuild)
+    elif not job.tour_id and results.will_tell(conn, job.key):
+        pass
+    elif everyones:
+        message = f"The tour playlists could not be rebuilt. {result.message}"
+        entries.fail(conn, now, entries.MEDIA_SERVER, message)
+    else:
+        message = f"The tour playlist could not be rebuilt. {result.message}"
+        mbid = tour["artist_mbid"] if tour else job.key
+        entries.fail(conn, now, rebuild, message, mbid, job.artist)
 
 
 def _request(conn: sqlite3.Connection, mbid: str) -> str | None:
@@ -627,6 +665,7 @@ def _with_choices(
     there: dict[SongId, list[Track]],
     better_matches: str,
     left_behind: bool,
+    now: datetime,
 ) -> tuple[dict[SongId, Match | None], set[SongId]]:
     """The matches with those that the user chose, and the songs whose match changed for that
     reason and not because of the library. `picked` has what was found for each choice, and
@@ -650,14 +689,13 @@ def _with_choices(
         elif found and not choice.knows(found.track) and not (own and own.track == found.track):
             if better_matches == "ask":
                 song_choices.offer(conn, choice, found.track)
-            elif results.running(conn):  # Otherwise Activity couldn't say so.
+            elif results.running(conn):  # The setting promises it for the next check.
                 song_choices.let_tourtape_decide(conn, mbid, song)
                 matches[song] = found
                 by_choice.add(song)
                 track = found.track
-                results.tell(
-                    conn, mbid, results.about_better_match(song.title, track.title, track.album)
-                )
+                words = results.about_better_match(song.title, track.title, track.album)
+                results.tell(conn, now, mbid, words)
     return matches, by_choice
 
 

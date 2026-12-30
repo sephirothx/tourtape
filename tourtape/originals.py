@@ -177,6 +177,16 @@ def choose(conn: sqlite3.Connection, name: str, choice: str) -> bool:
     return True
 
 
+def in_words(conn: sqlite3.Connection, name: str, choice: str) -> str:
+    """What the user chose for this name."""
+    if choice == NONE:
+        return f"You said that none of the artists offered is the original artist {name}."
+    names = {
+        candidate.key: candidate.name for candidate in _candidates(_row(conn, comparable(name)))
+    }
+    return f"You chose {names[choice]} from your library as the original artist {name}."
+
+
 def played_by(conn: sqlite3.Connection, name: str) -> set[str]:
     """The artists, by MusicBrainz ID, whose latest tour has a cover that this name is about."""
     rows = conn.execute(

@@ -267,7 +267,9 @@ def test_every_link_on_activity_keeps_the_focus_when_the_page_changes(browser, o
 
     links = check_now(browser).all("#activity a")
 
-    assert len([link for link in links if link.get_text() == "Sample Band"]) == 3
+    assert (
+        len([link for link in links if link.get_text() == "Sample Band"]) == 5
+    )  # Two checks, one request, tracking and the first tour.
     ids = [link.get("id") for link in links]
     assert all(ids)
     assert len(set(ids)) == len(ids)

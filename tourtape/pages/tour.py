@@ -8,10 +8,11 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import look, originals
+from tourtape import entries, look, originals
 from tourtape.library import Artist
 from tourtape.pages import not_found, render, render_part, services, takes_form, with_version
 from tourtape.pages.artists import list_context, looking_for
+from tourtape.tracking import name_of
 
 
 def show(request: Request) -> Response:
@@ -63,6 +64,12 @@ def choose_original(request: Request, form: FormData) -> Response:
     with services(request).database.write() as conn:
         changed = originals.choose(conn, name, artist)
         if changed:
+            # It counts for the name on every tour, so this is about the artist whose page it is.
+            mbid = request.path_params["mbid"]
+            title = name_of(conn, mbid)
+            message = originals.in_words(conn, name, artist)
+            now = services(request).clock.now()
+            entries.by_user(conn, now, message, mbid if title else None, title)
             library.ask(conn)
             for mbid in originals.played_by(conn, name):
                 playlists.ask(conn, mbid)

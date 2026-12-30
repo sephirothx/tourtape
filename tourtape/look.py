@@ -11,6 +11,8 @@ CHOICES = {
     "artists": ("cards", "table"),
     "tour": ("sheet", "table"),
 }
+# The ID of each in setting_list.py.
+SETTINGS = {"theme": "theme", "artists": "artists-view", "tour": "tour-view"}
 
 
 def chosen(conn: sqlite3.Connection) -> dict[str, str]:

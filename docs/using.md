@@ -25,7 +25,18 @@ A check looks at the newest shows of each tracked artist. It runs every day at 0
 - If Tourtape was stopped or the computer slept at that time, one check runs as soon as it is back. The next one is on its planned day.
 - If setlist.fm or Plex can't be reached, or the daily limit of setlist.fm is reached, the playlists stay as they are. Artists who had no turn go first next time. If your checks are far apart, press Check now instead of waiting for the next one.
 
-**Activity** shows what the last 30 checks did, and the last 100 album requests. **Logs** shows the newest 500 entries since the start; keys and tokens are removed from them.
+## Activity and Logs
+
+**Activity** is one list of what happened, newest first. The buttons above it show one kind alone:
+
+- **Checks:** what the last 30 checks did.
+- **Playlists:** what Tourtape did with tours and tour playlists outside of a check, such as the first tour of an artist you just tracked, or a rebuild after you chose a track. A rebuild that changed nothing isn't listed. A failure that repeats is one entry that says how often it happened.
+- **Your changes:** artists you started or stopped tracking, tracks you chose, songs you ignored, and your answers about better matches and original artists. The song leads to the page where you can change your choice.
+- **Albums:** the last 100 album requests.
+
+Of Playlists and of Your changes, the newest 200 entries each are kept. They begin with the version of Tourtape that added them.
+
+**Logs** shows the newest 500 technical entries since the start. They also say which setting was changed, but not to what, and when a sign-in failed. Keys and tokens are removed from them.
 
 ## Tour playlists
 

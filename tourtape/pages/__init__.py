@@ -4,6 +4,7 @@ A module sets `routes`, and `sidebar` if the page has an entry there.
 """
 
 import importlib
+import logging
 import pkgutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -26,6 +27,8 @@ from tourtape.security import SESSION_COOKIE
 from tourtape.services import Services
 from tourtape.setting_list import settings_for
 from tourtape.setup import reached
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -105,6 +108,14 @@ def render_part(request: Request, template: str, context: dict[str, Any]) -> Res
     if request.query_params.get("seen") == context["version"]:
         return Response(status_code=204)  # Nothing new, so the page is left as it is.
     return render(request, template, **context)
+
+
+def log_changed(request: Request, *ids: str) -> None:
+    """Notes in the log which settings the user changed. Never what they are now, as it can be
+    a key. Call it once the change is committed."""
+    known = settings_for(services(request).media_server.name)
+    for id in ids:
+        log.info("The setting %s, %s, was changed", known[id].label, known[id].place)
 
 
 def in_setup(request: Request) -> bool:

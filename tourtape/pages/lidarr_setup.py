@@ -7,7 +7,7 @@ from starlette.routing import Route
 
 from tourtape.access import Refused
 from tourtape.lidarr import Connection, LidarrError, tidy_address
-from tourtape.pages import in_setup, render, services, takes_form
+from tourtape.pages import in_setup, log_changed, render, services, takes_form
 from tourtape.pages.connections import CONNECTIONS, connections_page, lidarr_context, works
 from tourtape.pages.setup import address, go_on, in_wizard, wants_next, wizard
 
@@ -59,6 +59,7 @@ def connect(request: Request, form: FormData) -> Response:
     try:
         with services(request).database.write() as conn:
             services(request).access.confirm(conn, request.state.session)
+            before = lidarr.connection(conn)
             if problem:
                 lidarr.put_aside(conn, connection)
             else:
@@ -67,6 +68,10 @@ def connect(request: Request, form: FormData) -> Response:
         return _done(request)  # Which leads to the sign-in page.
     if problem:
         return _page(request, problem, typed)
+    if not before or before.address != connection.address:
+        log_changed(request, "lidarr-address")
+    if not before or before.key != connection.key:
+        log_changed(request, "lidarr-key")
     albums.go_on()
     return go_on(request, "lidarr") if onward else _done(request)
 
