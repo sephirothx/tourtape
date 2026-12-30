@@ -103,7 +103,7 @@ Not decided by him:
 - The usual order holds, so a single comes before a compilation.
 - Only official albums credited to that artist alone count.
 - An answer without an album is asked for again after a week. An album that was found stays, unless Lidarr turns out not to know it. It then doesn't count for a week, so the next best one gets a chance.
-- MusicBrainz gets at most one request a second. When it is busy, Tourtape waits longer each time, up to 15 minutes.
+- MusicBrainz gets at most one request a second. When it is busy, Tourtape tries at most three times more for a song. After that, or if it refuses to answer at all, no song is asked about for a while: longer each time, up to 15 minutes. It is told the address of this repository, as it wants a contact from every app.
 - If the user wasn't told that the artist is new in Lidarr, because they were removed there just now, nothing is sent.
 - While Lidarr is still adding an artist, no other album by them can be asked for, because Lidarr would drop it. Nothing is sent and the page says to try again in a few minutes.
 - Lidarr's default folder is its first usable root folder with default profiles. Without one, nothing is sent and the page says so.
