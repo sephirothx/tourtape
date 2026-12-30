@@ -12,14 +12,18 @@ The first visit opens a wizard: Plex, setlist.fm key, Lidarr, sign-in, first art
 - **Afterwards everything is in Settings**, with a search. Saved keys and passwords can be replaced, but are never shown.
 - **A new key or Lidarr address that fails its test** is kept, so you can test it again. Until it passes, the earlier one stays in use. You can also discard the new one.
 
-## The daily check
+## Scheduled checks
 
-Once a day, at 04:00 until you choose another time under Settings, Schedule, Tourtape looks at the newest shows of each tracked artist. **Check now** does the same at once.
+A check looks at the newest shows of each tracked artist. It runs every day at 04:00 until you choose otherwise under Settings, Schedule. **Check now** does the same at once.
 
-- It reads a whole tour again only if one of the newest shows changed, or after a week while the tour is running.
+- **You can choose** every so many days or weeks, the weekday for weeks, and the time. For about once a month, take every 4 weeks.
+- **A change starts the count again**, with the next day that fits. Check now doesn't move the scheduled checks.
+- **Off:** only Check now looks for new shows. Songs that arrived in your library join at Check now or a rebuild. Only Check now then uses better matches by itself. An artist you start to track is still read at once.
+
+- A check reads a whole tour again only if one of the newest shows changed, or after a week while the tour is running.
 - Songs that arrived in your library since the last check join the playlists.
-- If Tourtape was stopped or the computer slept at that time, one check runs as soon as it is back.
-- If setlist.fm or Plex can't be reached, or the daily limit of setlist.fm is reached, the playlists stay as they are. Artists who had no turn go first next time.
+- If Tourtape was stopped or the computer slept at that time, one check runs as soon as it is back. The next one is on its planned day.
+- If setlist.fm or Plex can't be reached, or the daily limit of setlist.fm is reached, the playlists stay as they are. Artists who had no turn go first next time. If your checks are far apart, press Check now instead of waiting for the next one.
 
 **Activity** shows what the last 30 checks did, and the last 100 album requests. **Logs** shows the newest 500 entries since the start; keys and tokens are removed from them.
 

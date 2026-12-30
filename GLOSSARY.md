@@ -30,6 +30,16 @@ _Avoid_: Leg, concert series
 The tour of an artist's most recent labelled show, whether or not it is still running.
 _Avoid_: Current tour, active tour
 
+## Checks
+
+**Check**:
+Looking at the newest shows of all tracked artists, and rebuilding the tour playlists that changed.
+_Avoid_: Scan, sync, update
+
+**Scheduled check**:
+A check that Tourtape starts by itself, every so many days or weeks.
+_Avoid_: Daily check, automatic check
+
 ## Playlists
 
 **Tour playlist**:

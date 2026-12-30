@@ -69,7 +69,7 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
             for name in names:
                 assert address in found(browser, name.get_text(strip=True)), name
 
-    assert len(seen) == 17
+    assert len(seen) == 19
 
 
 @pytest.mark.parametrize(
@@ -84,7 +84,9 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
         ("plex login", "media-server-account"),
         ("host", "media-server-server"),
         ("folder", "media-server-library"),
-        ("cron", "check-time"),
+        ("cron", "check-interval"),
+        ("weekly", "check-interval"),
+        ("turn off automatic", "scheduled-checks"),
         ("schedule", "check-time"),
         ("change password", "sign-in"),
         ("grid", "artists-view"),
@@ -103,8 +105,10 @@ def test_a_setting_is_found_by_other_words(browser, search, setting):
 
 
 def test_a_search_says_where_a_setting_is_and_when_there_is_none(browser):
-    page = browser.submit(browser.open("/settings"), "Search", search="daily check")
-    assert "Time of the daily check in Schedule" in page.one("#results").get_text(" ", strip=True)
+    page = browser.submit(browser.open("/settings"), "Search", search="time check")
+    assert "Time of the scheduled checks in Schedule" in page.one("#results").get_text(
+        " ", strip=True
+    )
 
     page = browser.submit(page, "Search", search="<b>jellyfin")
     assert "No setting matches" in page.text
@@ -116,7 +120,7 @@ def test_a_search_says_where_a_setting_is_and_when_there_is_none(browser):
 def test_the_open_page_shows_only_what_was_found(browser):
     part = browser.open("/settings/search?search=daily", {"HX-Request": "true"})
     assert part.all("html") == []
-    assert part.one("a")["href"] == "/settings/schedule#setting-check-time"
+    assert part.one("a")["href"] == "/settings/schedule#setting-check-interval"
 
     assert browser.open("/settings/search?search=", {"HX-Request": "true"}).response.text == ""
 

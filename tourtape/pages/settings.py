@@ -4,6 +4,8 @@ Connections is in connections.py and Security in sign_in.py.
 """
 
 import re
+from collections.abc import Mapping
+from dataclasses import replace
 from datetime import time
 from typing import Any
 
@@ -14,6 +16,7 @@ from starlette.routing import Route
 
 from tourtape import look, playlist_choices, song_choices
 from tourtape.pages import SidebarEntry, render, services, takes_form
+from tourtape.schedule import Schedule
 from tourtape.setting_list import TABS, find, settings_for
 
 SETTINGS = "/settings"
@@ -137,26 +140,52 @@ def choose_mode(request: Request, form: FormData) -> Response:
 # Schedule
 
 
-def show_schedule(request: Request, problem: str | None = None) -> Response:
+def show_schedule(request: Request) -> Response:
+    schedule = services(request).checks.schedule()
+    chosen = {
+        "checks": "on" if schedule.on else "off",
+        "every": str(schedule.every),
+        "unit": "weeks" if schedule.weeks else "days",
+        "weekday": str(schedule.weekday),
+        "time": schedule.at.isoformat("minutes"),
+    }
+    return _schedule_tab(request, chosen, saved="saved" in request.query_params)
+
+
+def _schedule_tab(request: Request, chosen: Mapping[str, Any], **context: Any) -> Response:
     checks = services(request).checks
     return render_tab(
         request,
         "schedule",
-        status=422 if problem else 200,
-        problem=problem,
-        saved=not problem and "saved" in request.query_params,
-        time=checks.daily_time().isoformat("minutes"),
+        chosen=chosen,
         next_at=checks.next_at(),
         zone=checks.time_zone,
+        **context,
     )
 
 
 @takes_form
-def choose_time(request: Request, form: FormData) -> Response:
-    chosen = str(form.get("time", ""))
-    if not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", chosen):
-        return show_schedule(request, "Type a time between 00:00 and 23:59.")
-    services(request).checks.choose_time(time.fromisoformat(chosen))
+def choose_schedule(request: Request, form: FormData) -> Response:
+    checks = services(request).checks
+    every, at = str(form.get("every", "")), str(form.get("time", ""))
+    problem = None
+    if form.get("checks") == "off":  # The other fields are hidden then, and stay as they were.
+        checks.choose(replace(checks.schedule(), on=False))
+    elif not re.fullmatch(r"0?[1-9]|[1-9][0-9]", every):
+        problem = "Type a whole number from 1 to 99."
+    elif not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", at):
+        problem = "Type a time between 00:00 and 23:59."
+    elif (
+        form.get("checks") != "on"
+        or form.get("unit") not in ("days", "weeks")
+        or form.get("weekday") not in map(str, range(7))
+    ):
+        problem = "Choose one of the options."
+    else:
+        weeks, weekday = form["unit"] == "weeks", int(form["weekday"])
+        checks.choose(Schedule(True, int(every), weeks, weekday, time.fromisoformat(at)))
+    if problem:
+        return _schedule_tab(request, form, status=422, problem=problem)
     return RedirectResponse(f"{SCHEDULE}?saved", 303)
 
 
@@ -170,5 +199,5 @@ routes = [
     Route(MISSING_SONGS, show_missing_songs),
     Route(MISSING_SONGS, choose_mode, methods=["POST"]),
     Route(SCHEDULE, show_schedule),
-    Route(SCHEDULE, choose_time, methods=["POST"]),
+    Route(SCHEDULE, choose_schedule, methods=["POST"]),
 ]

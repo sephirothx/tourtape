@@ -25,7 +25,7 @@ Tourtape follows the tours of artists in your Plex library. It reads their setli
 | Page | What it covers |
 |---|---|
 | **[Getting started](docs/getting-started.md)** | What you need, install, first playlist |
-| [Using Tourtape](docs/using.md) | Settings, daily check, playlists, matching, Lidarr |
+| [Using Tourtape](docs/using.md) | Settings, scheduled checks, playlists, matching, Lidarr |
 | [Running it](docs/running.md) | Options, data, sign-in, locked out, https and proxies |
 | [Unraid](docs/unraid.md) | Install, update, backup, restore |
 | [Contributing](CONTRIBUTING.md) | How the code is laid out, tests, the image |
