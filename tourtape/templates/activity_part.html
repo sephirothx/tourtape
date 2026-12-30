@@ -2,7 +2,7 @@
 {% macro names(check, artists) %}{% for artist in artists %}<a id="check-{{ check.id }}-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
 <div id="activity" class="block" hx-get="/activity/part?seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '2s' if running else '60s' }}">
-  <p>Next daily check: {{ moment(next_at, zone) }} ({{ zone }}). <a id="change-time" href="{{ settings["check-time"].path }}">Change the time</a></p>
+  <p id="next-check">{% if next_at %}Next scheduled check: {{ moment(next_at, zone) }} ({{ zone }}).{% else %}Scheduled checks are off.{% endif %} <a id="change-schedule" href="{{ settings["scheduled-checks"].path }}">Change the schedule</a></p>
   {% if running %}
   <p role="status">A check is running: {{ running.checked }} of {{ count(tracked, "artist") }} so far.</p>
   {% elif tracked %}
@@ -35,7 +35,7 @@
       <div class="row-text block">
         <div>
           <h2>{{ moment(check.started_at, zone) }}</h2>
-          <p class="dim">{{ "Started by you" if check.by_user else "Daily check" }}, {{ count(check.checked, "artist") }} checked</p>
+          <p class="dim">{{ "Started by you" if check.by_user else "Scheduled check" }}, {{ count(check.checked, "artist") }} checked</p>
         </div>
         {% if check.problem %}
         <p class="problem">{{ check.problem }}</p>

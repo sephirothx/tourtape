@@ -4,12 +4,26 @@ Decided with Stefano on 2026-12-26. A spec issue will expand this. The terms are
 
 ## Tours and playlists
 
-- Tourtape checks tracked artists once a day and rebuilds the tour playlist of each one's latest tour when it changed. A new tour gets a new playlist, and the old one stays.
+- Tourtape checks tracked artists on a [schedule](#schedule), once a day by default, and rebuilds the tour playlist of each one's latest tour when it changed. A new tour gets a new playlist, and the old one stays.
 - A tour playlist appears with the tour's first show that has a setlist.
 - Its name is `{Artist} – {Tour} ({Year})`, and it belongs to the user's own Plex account.
 - The typical set is worked out over the whole tour, not over recent shows only.
 - Medleys are split into their songs.
 - Solos and jams, such as "Drum Solo", are left out of both the playlist and the missing songs, unless the library has a track with that exact title by that artist.
+
+## Schedule
+
+Decided by Stefano on 2026-12-30 for [#45](https://github.com/sephirothx/tourtape/issues/45).
+
+- **Scheduled checks** run every X days or weeks (his idea) at a chosen time, for weeks also on a chosen weekday. There are no months, as every 4 weeks comes close, and no cron.
+- **They can be turned off.** Then only Check now checks.
+- **After an update** everyone keeps a check every day at the time they had.
+- **The rhythm is fixed:** the count starts when a new schedule is saved. Neither a missed check nor Check now moves it.
+- **A missed check** is made up for by one check as soon as Tourtape is back, whatever the interval.
+- **A running tour** is still read again after a week. With checks a week or more apart, that is usually at every check.
+- **The term** is "scheduled check", no longer "daily check".
+
+Not decided by him: X goes up to 99. The first check is at the next moment that fits, so a time that has passed today doesn't count. Changing only the time also starts the count again. Turning checks off keeps the rest of the schedule, and turning them on again makes up for nothing. A check that fails isn't tried again before the next one, as before, which can now be weeks away.
 
 ## Matching
 

@@ -63,4 +63,4 @@ The wizard asks for Plex, the setlist.fm key, Lidarr, how you want to sign in, a
 
 When you finish the wizard, the first check starts. As soon as an artist's tour is read, press **Play in Plexamp** on the artist's page, or look for the playlist in Plex.
 
-From then on, a daily check keeps the playlists up to date. [Using Tourtape](using.md) explains the rest.
+From then on, a check every day keeps the playlists up to date, or as often as you choose. [Using Tourtape](using.md) explains the rest.

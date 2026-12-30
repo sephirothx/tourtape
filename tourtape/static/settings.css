@@ -6,3 +6,9 @@
 
 .connection + .connection { padding-top: 24px; border-top: 1px solid var(--line); }
 .facts ul { display: grid; gap: 8px; padding-left: 20px; }
+
+/* The schedule shows only what has an effect. */
+#schedule:has([value="off"]:checked) :is(#setting-check-interval, #setting-check-time),
+#schedule:has([value="days"]:checked) .weekday { display: none; }
+#setting-check-interval .setting-control { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; }
+#weekday { grid-column: span 2; }
