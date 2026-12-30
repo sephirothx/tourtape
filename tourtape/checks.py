@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
-from tourtape import results, settings
+from tourtape import entries, results, settings
 from tourtape.albums import Albums
 from tourtape.database import Database
 from tourtape.library import Library
@@ -220,6 +220,8 @@ class Checks:
         done = self._tracking.read(artist)
         if not done:
             return
+        with self._database.write() as conn:
+            _keep_outcome(conn, self._clock.now(), artist, done, in_check=check is not None)
         if not check:
             if not isinstance(done, Trouble):
                 self._playlists.go_on(artist.mbid)  # The rebuild comes next.
@@ -262,6 +264,28 @@ def _save(conn: sqlite3.Connection, schedule: Schedule) -> None:
     rhythm = asdict(schedule)
     settings.put(conn, TIME, rhythm.pop("at").isoformat("minutes"))
     settings.put(conn, RHYTHM, rhythm | {"first": schedule.first.isoformat()})
+
+
+def _keep_outcome(
+    conn: sqlite3.Connection, now: datetime, artist: Artist, done: Trouble | bool, *, in_check: bool
+) -> None:
+    """Has Activity tell that reading an artist's shows failed, unless the check does."""
+    reading = entries.about("reading", artist.mbid)
+    if not isinstance(done, Trouble):
+        entries.end(conn, reading, entries.SETLISTFM)
+    elif in_check or done.key_needed or not _is_tracked(conn, artist):
+        pass  # Activity always says when the key is the problem.
+    elif done.stops_all:
+        message = f"Some tours could not be read. {done.message}"
+        entries.fail(conn, now, entries.SETLISTFM, message)
+    else:
+        message = f"The tour could not be read. {done.message}"
+        entries.fail(conn, now, reading, message, artist.mbid, artist.name)
+
+
+def _is_tracked(conn: sqlite3.Connection, artist: Artist) -> bool:
+    row = conn.execute("SELECT 1 FROM tracked_artists WHERE mbid = ?", [artist.mbid]).fetchone()
+    return row is not None
 
 
 def _unchecked(conn: sqlite3.Connection, check: int) -> list[Artist]:

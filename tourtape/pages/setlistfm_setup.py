@@ -6,7 +6,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from tourtape.access import Refused
-from tourtape.pages import in_setup, render, services, takes_form
+from tourtape.pages import in_setup, log_changed, render, services, takes_form
 from tourtape.pages.connections import CONNECTIONS, connections_page, setlistfm_context, works
 from tourtape.pages.setup import address, go_on, in_wizard, wants_next, wizard
 from tourtape.setlistfm import KeyRefused, SetlistFmError
@@ -51,6 +51,8 @@ def save_key(request: Request, form: FormData) -> Response:
         return _done(request)  # Which leads to the sign-in page.
     if problem:
         return _page(request, problem)
+    if not in_use:
+        log_changed(request, "setlistfm-key")
     services(request).tracking.go_on()
     return go_on(request, "setlistfm") if onward else _done(request)
 

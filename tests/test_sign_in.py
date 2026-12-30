@@ -640,6 +640,17 @@ def test_a_reset_on_the_server_lets_a_locked_out_user_in(
     assert code not in tourtape.log
 
 
+def test_only_the_first_wrong_code_is_logged(browser, other_browser, tourtape, plex_tv, plex):
+    connect_plex(browser, plex_tv)
+    other_browser.post(SIGN_IN, code="0000-0000")  # There is none yet.
+    for times in (1, 2):
+        run_reset(tourtape.data_dir)
+        for _ in range(3):
+            assert "code is wrong" in other_browser.post(SIGN_IN, code="0000-0000").text
+
+        assert tourtape.log.count("A sign-in from") == times
+
+
 def test_an_unused_reset_code_ends_when_a_method_is_chosen(
     browser, other_browser, tourtape, plex_tv, plex
 ):

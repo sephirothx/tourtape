@@ -23,7 +23,7 @@ from tourtape.media_server import (
     SignInNeeded,
 )
 from tourtape.media_server_sign_in import MediaServerSignIn, Started
-from tourtape.pages import keep_session, render, services, takes_form
+from tourtape.pages import keep_session, log_changed, render, services, takes_form
 from tourtape.pages.connections import CONNECTIONS, connections_page, works
 from tourtape.pages.setup import address as step_address
 from tourtape.pages.setup import wizard
@@ -225,6 +225,13 @@ def choose_library(request: Request, form: FormData) -> Response:
             services(request).playlists.ask(conn)  # What matches may be different there.
     except Refused:
         return RedirectResponse(START, 303)
+    old = before and before.connection
+    if not old or old.account.id != connection.account.id:
+        log_changed(request, "media-server-account")
+    if not old or (old.server_id, old.address) != (connection.server_id, connection.address):
+        log_changed(request, "media-server-server")
+    if not before or before.place != (connection.server_id, library.id):
+        log_changed(request, "media-server-library")
     services(request).library.read_in_background()
     services(request).playlists.go_on()
     if wizard(request, "media-server"):

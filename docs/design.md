@@ -75,6 +75,21 @@ Not decided by him: looking on the same album first, because Plex can give a rec
 - The Lidarr setting is Off, Ask or Automatic. The default is Ask: the user approves each album request.
 - Missing covers are only listed. They never lead to an album request.
 
+## Activity
+
+Decided by Stefano on 2026-12-30 in [#44](https://github.com/sephirothx/tourtape/issues/44).
+
+- **What it records**, besides checks and album requests: the work of Tourtape outside of a check (first tours, rebuilds, and their failures), and what the user does with artists and songs.
+- **Only in Logs:** changed settings and connections, by name and never with their value, and failed sign-ins.
+- **One list** in the order of time, with buttons to show one kind alone: Checks, Playlists, Your changes, Albums.
+- **How long:** 30 checks, 100 album requests, 200 entries about playlists and 200 about the user's changes, so that no kind pushes out another.
+- **A choice and the rebuild after it** are two entries, because one rebuild can follow several choices.
+- **Links:** the artist leads to their tour, and a song to the page where its track is chosen.
+- **Rebuilds that changed nothing** aren't listed. The same failure in a row is one entry with a count.
+- **Existing installations** start to record at the update. Nothing is made up for the time before.
+
+Not decided by him: a missing or refused setlist.fm key is no entry, because Activity shows a notice about it anyway. A failure that goes on stays at the time when it began. The choice of an original artist counts for a name, so its entry names the artist on whose page it was made. The first tour and its playlist are one entry.
+
 ## Web pages
 
 - They should feel like the \*arr apps, with a collapsible sidebar and dark and light themes. PlexCache-D (MIT) is the model for the setup wizard and for Settings with tabs and search.
