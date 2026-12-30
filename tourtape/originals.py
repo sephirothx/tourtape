@@ -74,54 +74,66 @@ def is_nobody(name: str) -> bool:
     return _loosely(name) in NOT_AN_ARTIST
 
 
+class Names:
+    """The names of the library artists and of the artists that setlist.fm has an ID for. Reading
+    them takes a moment, so use one for several names."""
+
+    def __init__(self, conn: sqlite3.Connection):
+        self.artists = [
+            (Candidate(row["key"], row["name"]), comparable(row["name"]), _loosely(row["name"]))
+            for row in conn.execute(
+                "SELECT ifnull(mbid, 'media:' || media_id) AS key, name FROM library_artists"
+                " ORDER BY position"
+            )
+        ]
+        self.known: dict[str, set[str]] = {}  # The MusicBrainz IDs of each name.
+        for row in conn.execute(
+            "SELECT original_artist AS name, original_artist_mbid AS mbid FROM tour_songs"
+            " WHERE original_artist IS NOT NULL AND original_artist_mbid IS NOT NULL"
+            " UNION SELECT artist_name, artist_mbid FROM tours"
+        ):
+            self.known.setdefault(comparable(row["name"]), set()).add(row["mbid"])
+
+
 # For a rebuild
 
 
-def look_up(conn: sqlite3.Connection, name: str) -> Found:
+def look_up(conn: sqlite3.Connection, name: str, names: Names | None = None) -> Found:
     """Who in the library this original artist is, as far as that is certain or was chosen."""
     wanted = comparable(name)
     row = _row(conn, wanted)
     choice = _choice(row)
     if is_nobody(name):
         return Found(None, (), choice)
-    same, alike = _holders(conn, name)
+    names = names or Names(conn)
+    same, alike = _holders(names, name)
     candidates = (*same, *alike)
     if row and choice:
         if _still_counts(row, [candidate.key for candidate in candidates]):
             return Found(None if choice == NONE else choice, candidates, choice)
-    elif len(same) == 1 and _is_only_one(conn, same[0]):
+    elif len(same) == 1 and _is_only_one(names, same[0]):
         return Found(same[0].key, (), None)
     return Found(None, candidates, choice)
 
 
-def _holders(conn: sqlite3.Connection, name: str) -> tuple[list[Candidate], list[Candidate]]:
+def _holders(names: Names, name: str) -> tuple[list[Candidate], list[Candidate]]:
     """The library artists with this name, and those with a similar one. The library can have
     several entries for one artist, but only the same MusicBrainz ID proves that."""
     same: dict[str, Candidate] = {}
     alike: dict[str, Candidate] = {}
-    for row in conn.execute(
-        "SELECT ifnull(mbid, 'media:' || media_id) AS key, name FROM library_artists"
-        " ORDER BY position"
-    ):
-        candidate = Candidate(row["key"], row["name"])
-        if comparable(row["name"]) == comparable(name):
+    wanted, about = comparable(name), _loosely(name)
+    for candidate, exactly, loosely in names.artists:
+        if exactly == wanted:
             same.setdefault(candidate.key, candidate)
-        elif _loosely(row["name"]) == _loosely(name):
+        elif loosely == about:
             alike.setdefault(candidate.key, candidate)
     return list(same.values()), [c for key, c in alike.items() if key not in same]
 
 
-def _is_only_one(conn: sqlite3.Connection, artist: Candidate) -> bool:
+def _is_only_one(names: Names, artist: Candidate) -> bool:
     """Whether nobody else is known who has the same name, but another MusicBrainz ID."""
-    known = set() if artist.key.startswith(WITHOUT_ID) else {artist.key}
-    for row in conn.execute(
-        "SELECT original_artist AS name, original_artist_mbid AS mbid FROM tour_songs"
-        " WHERE original_artist IS NOT NULL AND original_artist_mbid IS NOT NULL"
-        " UNION SELECT artist_name, artist_mbid FROM tours"
-    ):
-        if comparable(row["name"]) == comparable(artist.name):
-            known.add(row["mbid"])
-    return len(known) <= 1
+    own = set() if artist.key.startswith(WITHOUT_ID) else {artist.key}
+    return len(own | names.known.get(comparable(artist.name), set())) <= 1
 
 
 def with_albums(candidate: Candidate, tracks: Iterable[Track]) -> Candidate:
@@ -151,11 +163,12 @@ def remember(conn: sqlite3.Connection, name: str, candidates: Iterable[Candidate
 # For the pages
 
 
-def question(conn: sqlite3.Connection, name: str) -> Question | None:
-    """What there is to choose for this name since the last rebuild that looked for it."""
+def question(conn: sqlite3.Connection, name: str, played_by: str) -> Question | None:
+    """What there is to choose for this name since the last rebuild that looked for it. None if
+    only the artist who played the cover has the name: their own recordings count anyway."""
     row = _row(conn, comparable(name))
     candidates = _candidates(row)
-    if not candidates:
+    if all(candidate.key == played_by for candidate in candidates):
         return None
     keys = [candidate.key for candidate in candidates]
     return Question(candidates, _choice(row) if _still_counts(row, keys) else None)

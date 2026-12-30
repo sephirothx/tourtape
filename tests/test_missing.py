@@ -37,10 +37,14 @@ def text(tag) -> str:
 
 
 def entries(page) -> list[tuple[str, ...]]:
-    """The song, artist, tour and share of shows of each entry, as a wide screen shows them."""
+    """The song, artist, tour and share of shows of each entry."""
     return [
-        tuple(text(row.select_one(part)) for part in (".song", ".artist", ".tour", ".share"))
-        for row in page.all(".missing-song")
+        tuple(
+            text(place.select_one(part))
+            for place, part in ((row, ".song"), (card, ".artist"), (card, ".tour"), (row, ".share"))
+        )
+        for card in page.all(".missing-card")
+        for row in card.select(".missing-song")
     ]
 
 
@@ -71,8 +75,10 @@ def test_missing_songs_are_listed_with_the_most_played_first(
         ("Often", "Sample Band", "Long Tour", "75%"),
         ("Rare", "Sample Band", "Long Tour", "25%"),
     ]
-    # A narrow screen shows the artist and the tour under the song instead.
-    assert text(page.all(".missing-song .narrow-only")[0]) == "Other Band Short Tour"
+    assert [text(card.header.p) for card in page.all(".missing-card")] == [
+        "Short Tour",
+        "Long Tour",
+    ]
     assert page.all("a[href='https://www.setlist.fm/']")
 
 
@@ -96,8 +102,8 @@ def test_a_missing_cover_names_the_original_artist(track_all, setlistfm, band):
 
     own, cover = track_all(band).all(".missing-song")
 
-    assert "Original by" not in text(own)
-    assert "Original by First Singer" in text(cover)
+    assert "cover" not in text(own)
+    assert "First Singer cover" in text(cover)
 
 
 def test_the_same_song_of_two_artists_is_two_entries(track_all, setlistfm, band, other):
@@ -187,6 +193,88 @@ def test_only_the_latest_tour_counts(browser, track_all, setlistfm, band):
         ("New", "Summer Tour"),
         ("Both", "Summer Tour"),
     ]
+
+
+# Ignoring
+
+
+def test_every_missing_song_can_be_ignored_and_chosen_from_the_library(
+    browser, track_all, setlistfm, band
+):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+
+    page = track_all(band)
+
+    for row in page.all(".missing-song"):
+        title = text(row.select_one(".song"))
+        assert f"Ignore {title}" in [text(button) for button in row.select("button")]
+        [link] = row.select("a[id$=-choose]")
+        assert browser.open(link["href"]).one("h1").get_text() == title
+
+
+def test_ignoring_a_song_can_be_undone_at_once(browser, track_all, setlistfm, band, other):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    setlistfm.add_show(other, "2026-06-01", ["One"])
+    track_all(band, other)
+
+    page = ignore_of(browser, band, "One")
+
+    assert page.path == "/missing"
+    assert [entry[:2] for entry in entries(page)] == [("One", "Other Band"), ("Two", "Sample Band")]
+    assert count(page) == "2"
+    assert "One is ignored" in text(page.one(".undo"))
+    assert "You ignore 1 song. Show it" in text(page.one("#missing"))
+    built_page(browser, band)
+
+    page = browser.submit(page, "Undo")
+
+    assert page.path == "/missing"
+    assert page.all(".undo") == []
+    built_page(browser, band)
+    page = browser.open("/missing")
+    assert ("One", "Sample Band") in [entry[:2] for entry in entries(page)]
+    assert "You ignore" not in page.text
+    said = [text(entry) for entry in browser.open("/activity").all(".entry")]
+    assert any("You ignored this song." in entry for entry in said)
+    assert any("You let Tourtape decide again." in entry for entry in said)
+
+
+def ignore_of(browser, artist, title: str):
+    """Ignores this artist's song, as another artist can have one with the same title."""
+    page = browser.open("/missing")
+    [form] = [
+        form
+        for form in page.one(f"#artist-{artist.mbid}").select(".missing-song form")
+        if text(form.button) == f"Ignore {title}"
+    ]
+    fields = {field["name"]: field["value"] for field in form.select("input")}
+    return browser.post(form["action"], **fields)
+
+
+def test_only_missing_songs_can_be_ignored_here(browser, track_all, plex, setlistfm, band):
+    plex.add_track(band, "Owned")
+    setlistfm.add_show(band, "2026-06-01", ["Owned", "One"])
+    page = track_all(band)
+    links = [a["href"] for a in browser.open(f"/artists/{band.mbid}?fix=1").all("main a[href]")]
+    [owned] = {a.split("/songs/")[1][:16] for a in links if "/songs/" in a} - {
+        page.one("a[id$=-choose]")["href"].split("/songs/")[1][:16]
+    }
+
+    page = browser.post("/missing/ignore", artist=band.mbid, songs=owned)
+    assert page.path == "/missing"
+    assert page.all(".undo") == []
+    assert "You ignore" not in page.text
+    assert browser.post("/missing/ignore", artist="nobody", songs="x").path == "/missing"
+
+
+def test_ignoring_needs_a_session(new_browser, browser, track_all, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One"])
+    form = track_all(band).one(".missing-song form")
+    fields = {field["name"]: field["value"] for field in form.select("input")}
+
+    new_browser().post("/missing/ignore", **fields)
+
+    assert missing_songs(browser.open("/missing")) == ["One"]
 
 
 # Nothing to list

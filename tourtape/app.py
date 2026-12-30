@@ -20,6 +20,7 @@ from tourtape.database import Database
 from tourtape.library import Library
 from tourtape.lidarr import Lidarr
 from tourtape.media_server.plex import Plex
+from tourtape.musicbrainz import MusicBrainz
 from tourtape.playlists import Playlists
 from tourtape.releases import Releases
 from tourtape.runtime import Runtime
@@ -43,7 +44,7 @@ def create_app(runtime: Runtime) -> Starlette:
     playlists = Playlists(database, library, media_server, runtime.clock, wake)
     tracking = Tracking(database, setlistfm, playlists, runtime.clock, wake)
     lidarr = Lidarr(runtime, database)
-    albums = Albums(database, lidarr, runtime.clock, wake)
+    albums = Albums(database, lidarr, MusicBrainz(runtime), runtime.clock, wake)
     releases = Releases(runtime, database)
     routes, sidebar = pages.discover()
     access = Access(database, runtime.clock)

@@ -90,6 +90,10 @@ def count_better(conn: sqlite3.Connection) -> int:
     return number
 
 
+def count_ignored(conn: sqlite3.Connection) -> int:
+    return conn.execute("SELECT count(*) FROM song_choices WHERE ignored = 1").fetchone()[0]
+
+
 def find_song(conn: sqlite3.Connection, mbid: str, key: str) -> tuple[str, SongId] | None:
     """The name of the artist and their song with this key. It is on their latest tour, or there
     is a choice about it."""

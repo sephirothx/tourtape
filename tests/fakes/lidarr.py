@@ -21,9 +21,10 @@ class Artist:
     mbid: str
     name: str
     monitored: bool
+    is_new: bool = False  # Lidarr is still reading what albums they have.
 
     def row(self) -> dict:
-        return {
+        row = {
             "id": self.id,
             "artistName": self.name,
             "foreignArtistId": self.mbid,
@@ -33,6 +34,9 @@ class Artist:
             "metadataProfileId": 1,
             "qualityProfileId": 1,
         }
+        if self.is_new:
+            row["addOptions"] = {"monitor": "all", "searchForMissingAlbums": True}
+        return row
 
 
 @dataclass
@@ -95,6 +99,22 @@ class FakeLidarr(FakeService):
         self.artists: list[Artist] = []
         self.albums: list[Album] = []
         self.searches: list[list[str]] = []  # The titles of the albums in each search.
+        # What its metadata service has, by ID: an album to add, such as MusicBrainz knows too.
+        self.known: dict[str, dict] = {}
+        self.folders = [
+            {
+                "id": 1,
+                "name": "Music",
+                "path": "/music",
+                "defaultMetadataProfileId": 4,
+                "defaultQualityProfileId": 3,
+                "defaultMonitorOption": "all",
+                "defaultNewItemMonitorOption": "all",
+                "defaultTags": [],
+                "accessible": True,
+            }
+        ]
+        self.added: list[dict] = []  # What was sent to add an album.
         # What goes wrong, by the method and the end of the path, such as "PUT /album/monitor".
         self.errors: dict[str, Response] = {}
         self.loses_answers_to: set[str] = set()  # The same, but these are carried out.
@@ -137,6 +157,17 @@ class FakeLidarr(FakeService):
         self.albums.append(album)
         return album
 
+    def can_find(self, artist, mbid: str, title: str) -> None:
+        """Lets Lidarr find an album that it doesn't have. `artist` is one of the fake Plex."""
+        self.known[mbid] = {
+            "title": title,
+            "foreignAlbumId": mbid,
+            "albumType": "Album",
+            "secondaryTypes": [],
+            "monitored": False,
+            "artist": {"artistName": artist.name, "foreignArtistId": artist.mbid},
+        }
+
     def handle(self, request: Request) -> Response:
         if self.base and not request.path.startswith(f"{self.base}/"):
             place = f"{self.redirects_to}{self.base}{request.path}"
@@ -174,6 +205,17 @@ class FakeLidarr(FakeService):
                         for track in album.tracks()
                     ]
                 )
+            case "GET", ["album"] if "foreignAlbumId" in query:
+                return Response.json(
+                    [a.row() for a in self.albums if a.mbid == query["foreignAlbumId"]]
+                )
+            case "GET", ["album", "lookup"]:
+                found = self.known.get(query["term"].removeprefix("lidarr:"))
+                return Response.json([found] if found else [])
+            case "GET", ["rootfolder"]:
+                return Response.json(self.folders)
+            case "POST", ["album"]:
+                return self._add(self._body(request))
             case "GET", ["album"]:
                 return Response.json(
                     [a.row() for a in self.albums if a.artist.id == int(query["artistId"])]
@@ -204,6 +246,25 @@ class FakeLidarr(FakeService):
                     201,
                 )
         return _not_found()
+
+    def _add(self, body: dict) -> Response:
+        """As the real one: nothing but what was asked for gets monitored."""
+        if any(album.mbid == body["foreignAlbumId"] for album in self.albums):
+            return Response.json([{"errorMessage": "This album has already been added."}], 400)
+        self.added.append(body)
+        wanted = body["artist"]
+        mbid = wanted["foreignArtistId"]
+        artist = next((a for a in self.artists if a.mbid.lower() == mbid.lower()), None)
+        if not artist:
+            assert wanted["rootFolderPath"] in [folder["path"] for folder in self.folders]
+            assert wanted["qualityProfileId"]
+            assert wanted["metadataProfileId"]
+            artist = Artist(next(self._ids), mbid, wanted["artistName"], wanted["monitored"])
+            self.artists.append(artist)
+        album = self.add_album(artist, body["title"], [], monitored=body["monitored"])
+        album.mbid = body["foreignAlbumId"]
+        self.searches.append([album.title])
+        return Response.json(album.row(), 201)
 
     @staticmethod
     def _body(request: Request) -> dict:

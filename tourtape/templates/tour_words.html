@@ -26,9 +26,14 @@
 {%- set there = value.astimezone(zone) -%}
 <time datetime="{{ there.isoformat(timespec='seconds') }}">{{ day(there) }}, {{ there.strftime("%H:%M:%S" if seconds else "%H:%M") }}</time>
 {%- endmacro %}
+{# Whose song a cover is. Nothing for the artist's own songs. #}
+{% macro cover(song) %}
+{%- if song.original_artist %}{{ song.original_artist }} cover{% elif song.original_artist_mbid %}Cover{% endif -%}
+{% endmacro %}
 {# Which recording of a song is in the library. Nothing if there is none. #}
-{% macro source(song, recording) %}
-{%- if recording and recording.album %}<span class="album">{{ recording.album }}</span>{% endif %}
-{%- if recording and recording.by_original_artist %} <span class="recorded-by">Recording by {{ song.original_artist or "the original artist" }}</span>{% endif %}
-{%- if recording and recording.chosen %} <span class="recorded-by">You chose {{ recording.title }}{% if recording.recorded_by %} by {{ recording.recorded_by }}{% endif %}</span>{% endif -%}
+{% macro source(recording, after=false) %}
+{%- set album = recording and recording.album -%}
+{%- if recording and recording.by_original_artist %}<span class="recorded-by">{{ "their" if after else "Their" }} original</span>{% if album %}, from {% endif %}{% endif %}
+{%- if album %}<span class="album">{{ album }}</span>{% endif %}
+{%- if recording and recording.chosen %}{{ " · " if album }}<span class="recorded-by">You chose {{ recording.title }}{% if recording.recorded_by %} by {{ recording.recorded_by }}{% endif %}</span>{% endif -%}
 {% endmacro %}

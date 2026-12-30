@@ -202,7 +202,7 @@ def test_covers_can_count_as_missing(browser, build, plex, lidarr, setlistfm, ba
     page = browser.wait_for(
         "/missing", lambda page: "every 60s" in page.one("#missing")["hx-trigger"]
     )
-    assert page.all(".offer") == []
+    assert "On Covers" in page.one(".offer").get_text()  # Their own version.
     assert lidarr.sent == []
 
     choose(browser, covers="original")

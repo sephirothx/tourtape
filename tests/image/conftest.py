@@ -15,6 +15,7 @@ NAMES = {
     "plex_app": "app.plex.tv",
     "setlistfm": "api.setlist.fm",
     "github": "api.github.com",
+    "musicbrainz": "musicbrainz.org",
 }
 
 

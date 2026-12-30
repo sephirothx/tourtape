@@ -650,9 +650,7 @@ def _questions(
             continue
         if recording and not recording.by_original_artist:
             continue
-        question = originals.question(conn, song.original_artist)
-        # Their own recordings were looked at anyway.
-        if question and any(candidate.key != mbid for candidate in question.candidates):
+        if question := originals.question(conn, song.original_artist, mbid):
             found[song] = question
     return found
 

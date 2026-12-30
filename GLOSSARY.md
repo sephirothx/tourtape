@@ -92,5 +92,5 @@ _Avoid_: Unmatched track, wanted track
 The program that holds the music library and the tour playlists.
 
 **Album request**:
-Asking Lidarr to add the album that holds a missing song.
+Asking Lidarr to get the album that holds a missing song. If Lidarr doesn't have the album or its artist, it adds them.
 _Avoid_: Download, grab

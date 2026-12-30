@@ -3,6 +3,11 @@
 ## Unreleased
 
 - The image also runs on 64-bit ARM computers, such as a Raspberry Pi with a 64-bit system. The commands stay the same.
+- Missing covers get an Add album button too: for an album by the artist on tour, or else by the original artist.
+- Missing songs that Lidarr lists no album for are looked up in MusicBrainz, and Lidarr can add just that album, with its artist if needed. MusicBrainz is asked only while Lidarr is set to Ask.
+- To do, Missing is shorter: a card for each artist, and one line for each song with its album, how often it was played and one button. Tap a song's title to choose a track from your library or to ignore the song. Ignoring can be undone at once.
+- To do says why a song has no Add album button, and asks who an unclear original artist is.
+- Covers are marked in the same words everywhere, such as "Bob Seger cover · Garage Inc."
 
 ## 0.1.0
 
