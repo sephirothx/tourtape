@@ -32,9 +32,11 @@ def turn(browser, look):
 
 
 def test_the_newest_notes_are_those_of_this_version():
-    """The workflow makes the release from them."""
-    first = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ")[1]
-    heading, _, notes = first.partition("\n")
+    """The workflow makes the release from them. Above them can be what isn't released yet."""
+    sections = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ")[1:]
+    if sections[0].startswith("Unreleased\n"):
+        sections = sections[1:]
+    heading, _, notes = sections[0].partition("\n")
     assert re.fullmatch(r"\d+\.\d+\.\d+", __version__)
     assert heading == __version__
     assert notes.strip()

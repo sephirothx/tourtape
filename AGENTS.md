@@ -5,7 +5,8 @@ A hobby project with one operator, Stefano. Keep solutions small and practical.
 - Read `GLOSSARY.md` and `docs/design.md` before you propose or change anything, and use the glossary's terms in code, issues and tests.
 - Work on a branch, not on `main`. Name it for the change (`feature/`, `fix/`, `docs/`, `chore/`), never for the tool that made it.
 - Commit, push and open pull requests only when Stefano asks. Never merge without approval for that pull request.
-- Merging a new `__version__` makes a public release (see `CONTRIBUTING.md`). Change the number only when Stefano asks for a release.
+- When users will notice a change, add a line under `## Unreleased` in `CHANGELOG.md`, in the same pull request.
+- Merging a new `__version__` makes a public release (see `CONTRIBUTING.md`). Change the number only when Stefano asks for a release, in a pull request with nothing else in it.
 - Titles are one imperative sentence. No AI attribution in commits or pull requests.
 - Never commit or print API keys, tokens or passwords. Sample data must not contain real addresses or accounts.
 - Tests must not call setlist.fm, Plex or Lidarr. Use recorded or made-up responses.

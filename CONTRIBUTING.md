@@ -96,10 +96,12 @@ They stand in for the internet (`tests/image/internet.py`), so the image needs n
 
 ## Releases
 
-Merging a new number makes a release. In one pull request:
+**With every change that users notice**, add a line to `CHANGELOG.md` in the same pull request, under `## Unreleased` at the top. Add that section if it isn't there. Write it for users: what is new, and what they have to do when they update. Leave out what only matters in the code.
 
-1. Raise `__version__` in `tourtape/__init__.py`: the last number for fixes, the middle one for new features, or if users have to do something when they update.
-2. Add a section for it at the top of `CHANGELOG.md`, for users: what is new, and what they have to do. A test compares its heading with the number.
+**Merging a new number makes a release.** It gets a pull request of its own, with nothing else in it:
+
+1. In `CHANGELOG.md`, rename `## Unreleased` to the new number, such as `## 0.2.0`.
+2. Raise `__version__` in `tourtape/__init__.py` to the same number: the last part for fixes, the middle one for new features, or if users have to do something when they update. A test compares the two.
 
 When the checks have passed on `main`, the tested image is also published under its number and as `latest`. The workflow also makes the tag (`v0.1.0`) and the release on GitHub, with that section as its notes. It does so whenever the number has no tag yet. Never delete the tag of a release: the next merge would publish that number again.
 
