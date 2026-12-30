@@ -85,7 +85,7 @@ def test_the_only_library_artist_with_that_name_is_used(browser, play, plex, ban
     page = play(TUNE, song("Own", cover="The Original", by_name=True))
 
     assert albums(page) == {"Tune": "Original Album", "Own": "Studio"}
-    assert "Recording by The Original" in page.text
+    assert "The Original cover · their original" in page.text
     assert questions(page) == {}
     assert plex.playlists[0].songs == ["Tune", "Own"]
 

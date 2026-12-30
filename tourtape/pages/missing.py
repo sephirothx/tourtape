@@ -1,5 +1,6 @@
 """The missing songs of all tracked artists' latest tours."""
 
+import sqlite3
 from typing import Any
 
 from starlette.datastructures import FormData
@@ -7,7 +8,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import missing, playlist_choices, song_choices
+from tourtape import missing, originals, playlist_choices, song_choices
 from tourtape.access import Refused
 from tourtape.albums import NotSent, Offer, State
 from tourtape.missing import MissingSong
@@ -50,6 +51,7 @@ def _list(request: Request) -> dict[str, Any]:
         better = song_choices.count_better(conn)
         choices = playlist_choices.chosen(conn)
         lidarr = services(request).albums.show(conn, songs)
+        questions = _questions(conn, songs) if choices["covers"] == "original" else {}
     # Why it takes long: usually the same for all, so that of the first ones is enough.
     unread = next((artist.mbid for artist in waiting if artist.for_shows), None)
     unmatched = next((artist.mbid for artist in waiting if not artist.for_shows), None)
@@ -59,6 +61,7 @@ def _list(request: Request) -> dict[str, Any]:
         "waiting": waiting,
         "better": better,
         "lidarr": lidarr,
+        "questions": questions,
         "sending": any(o.state == State.SENDING for o in (lidarr.offers or {}).values()),
         "trouble": tracking.trouble(unread) if unread else None,
         "playlist_trouble": playlists.show(unmatched).trouble if unmatched else None,
@@ -68,6 +71,17 @@ def _list(request: Request) -> dict[str, Any]:
         "any_tour": any(status.tour for status in statuses.values()),
     }
     return with_version(shown)
+
+
+def _questions(conn: sqlite3.Connection, songs: list[MissingSong]) -> dict[str, originals.Question]:
+    """For which songs the user can choose the original artist, as on the tour page."""
+    found = {}
+    for song in songs:
+        if song.original_artist_mbid or not song.original_artist:
+            continue
+        if question := originals.question(conn, song.original_artist, song.artist_mbid):
+            found[song.id] = question
+    return found
 
 
 def show_count(request: Request) -> Response:
@@ -102,6 +116,8 @@ def request_album(request: Request, form: FormData) -> Response:
         problem = "Tourtape can't ask Lidarr for this album any more, so nothing was sent."
     elif form.get("album") != offer.album_mbid:
         problem = "Lidarr offers another album for this song now, so nothing was sent."
+    elif offer.artist_monitored is None and not form.get("new_artist"):
+        problem = f"Lidarr doesn't have {offer.artist} any more, so nothing was sent."
     elif offer.state in (State.SENDING, State.SEARCHING):
         return _back_to(song)  # It was pressed twice.
     elif offer.state == State.HAS_SONG:

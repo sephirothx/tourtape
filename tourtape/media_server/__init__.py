@@ -4,7 +4,7 @@ The rest of Tourtape uses only what is in this file. What is particular to Plex 
 Tokens are left out of every repr, so that they can't end up in a log by accident.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Literal, Protocol
@@ -84,6 +84,19 @@ class AlbumKind(IntEnum):
     COMPILATION = 2
     LIVE = 3
     OTHER = 4  # Demos, remixes and the like.
+
+    @classmethod
+    def of(cls, primary: str | None, secondary: Collection[str]) -> AlbumKind:
+        """From the types that MusicBrainz and Lidarr give an album."""
+        if "Live" in secondary:
+            return cls.LIVE
+        if "Compilation" in secondary:
+            return cls.COMPILATION
+        if secondary:
+            return cls.OTHER
+        if primary == "Album":
+            return cls.STUDIO_ALBUM
+        return cls.EP_OR_SINGLE if primary in ("EP", "Single") else cls.OTHER
 
 
 @dataclass(frozen=True)

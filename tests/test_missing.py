@@ -96,8 +96,8 @@ def test_a_missing_cover_names_the_original_artist(track_all, setlistfm, band):
 
     own, cover = track_all(band).all(".missing-song")
 
-    assert "Original by" not in text(own)
-    assert "Original by First Singer" in text(cover)
+    assert "cover" not in text(own)
+    assert "First Singer cover" in text(cover)
 
 
 def test_the_same_song_of_two_artists_is_two_entries(track_all, setlistfm, band, other):

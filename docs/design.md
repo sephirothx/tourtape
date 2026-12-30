@@ -73,7 +73,29 @@ Not decided by him: looking on the same album first, because Plex can give a rec
 
 - Every missing song is listed.
 - The Lidarr setting is Off, Ask or Automatic. The default is Ask: the user approves each album request.
-- Missing covers are only listed. They never lead to an album request.
+- A missing cover can lead to an album request too, see below.
+
+## Albums for covers and for unlisted songs
+
+Decided by Stefano on 2026-12-30 in [#55](https://github.com/sephirothx/tourtape/issues/55). Until then, covers never led to an album request.
+
+- **Covers:** an album by the artist on tour comes first, then one by the original artist. With Covers set to Count as missing, only the first counts. That stays one setting for all artists.
+- **Albums that Lidarr doesn't list**, because of its metadata profile or because it lacks the artist: Tourtape looks in MusicBrainz, for all missing songs. Lidarr gets that one album, with its artist if need be. Its profiles are never changed.
+- **A new artist** gets Lidarr's default folder and quality profile. Nothing else by them is monitored.
+- **Nothing is sent** until the user confirmed the artist, the album and its type. MusicBrainz is asked only while Lidarr is set to Ask.
+- **To do** says why a song has no button, and asks who an unclear original artist is, like the tour page.
+- **Marking covers:** one line under the title, such as "Bob Seger cover · Garage Inc.". The setlist sheet, the song table and To do use the same words.
+
+Not decided by him:
+
+- An album from MusicBrainz counts only if more than half of its official editions have the song. Otherwise only special ones may have it, and Lidarr could get one without it.
+- The usual order holds, so a single comes before a compilation.
+- Only official albums credited to that artist alone count.
+- An answer without an album is asked for again after a week. An album that was found stays, unless Lidarr turns out not to know it. It then doesn't count for a week, so the next best one gets a chance.
+- MusicBrainz gets at most one request a second. When it is busy, Tourtape waits longer each time, up to 15 minutes.
+- If the user wasn't told that the artist is new in Lidarr, because they were removed there just now, nothing is sent.
+- Lidarr's default folder is its first usable root folder with default profiles. Without one, nothing is sent and the page says so.
+- A cover by an original artist without a MusicBrainz ID, as Plex couldn't match them, is looked for only among the albums of the artist on tour.
 
 ## Activity
 

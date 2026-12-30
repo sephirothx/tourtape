@@ -57,6 +57,14 @@ class NotLidarr(NotUsable):
         super().__init__(f"Something answers at {address}, but it isn't Lidarr.")
 
 
+class NotAddable(LidarrError):
+    """Nothing was sent, because Lidarr couldn't add the album."""
+
+
+class AlbumUnknown(NotAddable):
+    """Its metadata service doesn't have the album either."""
+
+
 class NotUnderstood(LidarrError):
     def __init__(self) -> None:
         super().__init__("Tourtape doesn't understand the answer of Lidarr.")
@@ -183,7 +191,67 @@ class Lidarr:
         with _understanding():
             return _album(row) if row is not None else None
 
+    def album_by_mbid(self, connection: Connection, mbid: str) -> Album | None:
+        """None if Lidarr doesn't have this album."""
+        rows = self._get(connection, "/album", foreignAlbumId=mbid)
+        with _understanding():
+            found = [row for row in rows if row["foreignAlbumId"].lower() == mbid.lower()]
+            return _album(found[0]) if found else None
+
     # Asking for an album
+
+    def prepare(self, connection: Connection, album_mbid: str, artist_mbid: str) -> dict[str, Any]:
+        """What to send to `add` for an album that Lidarr doesn't have. This only reads.
+
+        An artist that Lidarr doesn't have either comes with the album. They get the defaults of
+        Lidarr's first folder, and nothing but this album is monitored.
+        """
+        found = self._get(connection, "/album/lookup", term=f"lidarr:{album_mbid}")
+        artists = self._get(connection, "/artist", mbId=artist_mbid)
+        folders = self._get(connection, "/rootfolder")
+        with _understanding():
+            album = next(
+                (row for row in found or [] if row["foreignAlbumId"].lower() == album_mbid), None
+            )
+            # Otherwise Lidarr would add somebody whom the user didn't confirm.
+            if not album or album["artist"]["foreignArtistId"].lower() != artist_mbid:
+                raise AlbumUnknown("Lidarr can't find this album.")
+            known = [row for row in artists if row["foreignArtistId"].lower() == artist_mbid]
+            if known:
+                artist = known[0]
+            else:
+                usable = [
+                    row
+                    for row in folders
+                    if row.get("accessible")
+                    and row["defaultQualityProfileId"]
+                    and row["defaultMetadataProfileId"]
+                ]
+                if not usable:
+                    raise NotAddable(
+                        "Lidarr has no usable root folder with default profiles. "
+                        "Set one up in Lidarr under Settings, Media Management."
+                    )
+                artist = album["artist"] | {
+                    "rootFolderPath": usable[0]["path"],
+                    "qualityProfileId": usable[0]["defaultQualityProfileId"],
+                    "metadataProfileId": usable[0]["defaultMetadataProfileId"],
+                    "tags": usable[0].get("defaultTags") or [],
+                    "monitored": True,  # Otherwise Lidarr wouldn't go on looking for the album.
+                    "monitorNewItems": "none",
+                    # Lidarr searches for what is monitored, once it has read the artist's albums.
+                    "addOptions": {"albumsToMonitor": [album_mbid], "searchForMissingAlbums": True},
+                }
+            return album | {
+                "artist": artist,
+                "monitored": True,
+                "addOptions": {"searchForNewAlbum": True},
+            }
+
+    def add(self, connection: Connection, prepared: dict[str, Any]) -> None:
+        """Adds an album, and has Lidarr search for it. Lidarr keeps it, whatever its metadata
+        profile says, because it was added by hand."""
+        self._ask(connection, "POST", "/album", json=prepared)
 
     def monitor(self, connection: Connection, album_id: int) -> None:
         """Sets Lidarr to get this album."""
@@ -287,7 +355,7 @@ def _album(row: dict) -> Album:
         id=_id(row["id"]),
         mbid=_text(row["foreignAlbumId"]),
         title=_text(row["title"]),
-        kind=_kind(row.get("albumType"), secondary),
+        kind=AlbumKind.of(row.get("albumType"), secondary),
         types=", ".join([_text(row.get("albumType") or "Unknown"), *secondary]),
         released=released if released > EARLIEST_YEAR else None,
         monitored=_flag(row["monitored"]),
@@ -311,18 +379,6 @@ def _flag(value: Any) -> bool:
     if not isinstance(value, bool):
         raise TypeError("Neither true nor false")
     return value
-
-
-def _kind(primary: str | None, secondary: list[str]) -> AlbumKind:
-    if "Live" in secondary:
-        return AlbumKind.LIVE
-    if "Compilation" in secondary:
-        return AlbumKind.COMPILATION
-    if secondary:
-        return AlbumKind.OTHER
-    if primary == "Album":
-        return AlbumKind.STUDIO_ALBUM
-    return AlbumKind.EP_OR_SINGLE if primary in ("EP", "Single") else AlbumKind.OTHER
 
 
 def _is_about_certificate(error: BaseException | None) -> bool:

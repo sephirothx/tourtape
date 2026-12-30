@@ -306,8 +306,8 @@ def test_a_cover_names_the_original_artist(read_tour, setlistfm, band):
     page = read_tour()
 
     own, borrowed = page.all(".sheet li")
-    assert "by" not in own.get_text().split()
-    assert "by Old Band" in borrowed.get_text()
+    assert "cover" not in own.get_text()
+    assert "Old Band cover" in borrowed.get_text()
 
 
 def test_text_from_setlistfm_cannot_change_the_page(read_tour, setlistfm, band):

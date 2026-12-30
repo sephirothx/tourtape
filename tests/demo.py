@@ -10,8 +10,9 @@ import tempfile
 import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
-from tests.fakes import lidarr, plex, setlistfm
+from tests.fakes import lidarr, musicbrainz, plex, setlistfm
 from tests.fakes.base import Request, Response
 from tests.harness import Clock, Tourtape
 
@@ -29,6 +30,8 @@ SONGS = [
     "Slow Machine",
     "Nightjar",
     setlistfm.song("Shared Name", cover="The Namesakes", by_name=True),
+    setlistfm.song("An Old Tune", cover="A Singer Whom Nobody Has"),
+    setlistfm.song("Another Name", cover="The Namesakes", by_name=True),
 ]
 
 
@@ -63,6 +66,15 @@ def add_albums(fake: lidarr.FakeLidarr, touring, unmonitored) -> None:
     fake.add_album(other, f"Everything From {LONG_TOUR}", ["Nightjar", "Paper Boats"])
 
 
+def add_unlisted_album(fake: musicbrainz.FakeMusicBrainz, albums: lidarr.FakeLidarr) -> None:
+    """One by an original artist whom Lidarr doesn't have."""
+    cover = SONGS[8]["cover"]
+    singer = SimpleNamespace(name=cover["name"], mbid=cover["mbid"])
+    title = "All of the Old Tunes"
+    mbid = fake.add_album(singer, title, [SONGS[8]["name"]], secondary=("Compilation",))
+    albums.can_find(singer, mbid, title)
+
+
 def main() -> None:
     plex_tv, server = DemoPlexTv(), plex.FakePlexServer()
     artists = [server.add_artist(name) for name in ARTISTS]
@@ -89,7 +101,10 @@ def main() -> None:
         add_shows(shows, *artists)
         albums = lidarr.FakeLidarr()
         add_albums(albums, artists[0], artists[1])
-        urls = dict.fromkeys(plex.SERVICES, plex_tv.url) | {"setlistfm": shows.url}
+        unlisted = musicbrainz.FakeMusicBrainz()
+        add_unlisted_album(unlisted, albums)
+        urls = dict.fromkeys(plex.SERVICES, plex_tv.url)
+        urls |= {"setlistfm": shows.url, "musicbrainz": unlisted.url}
         app = Tourtape(Path(folder), clock, urls)
         app.start()
         print(f"Tourtape is at {app.url} (Ctrl+C stops it), Lidarr at {albums.url}", flush=True)

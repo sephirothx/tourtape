@@ -173,13 +173,12 @@ SETTINGS = [
         "Whether Tourtape may ask Lidarr for them.",
         "lidarr download request add album approve turn off disable enable monitor",
         (
-            Option(
-                "ask", "Ask", "A missing song gets an Add album button if Lidarr knows its album."
-            ),
+            Option("ask", "Ask", "A missing song gets an Add album button if its album is found."),
             Option(
                 "off",
                 "Off",
-                "Missing songs are only listed. Lidarr is only contacted when you test it.",
+                "Missing songs are only listed. Lidarr is only contacted when you test it, "
+                "and MusicBrainz never.",
             ),
         ),
     ),

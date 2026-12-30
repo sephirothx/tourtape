@@ -433,4 +433,4 @@ def test_a_cover_uses_the_original_artists_recording_if_there_is_no_own_one(
         page = choose_look(browser, page.path, view)
         assert albums(page) == {"Tune": "Original Album", "Other Tune": "On Stage"}
         rows = page.all(".sheet li, .song-table tbody tr")
-        assert ["Recording by The Original" in row.get_text() for row in rows] == [True, False]
+        assert ["their original" in row.get_text().lower() for row in rows] == [True, False]

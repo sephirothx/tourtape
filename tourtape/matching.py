@@ -70,6 +70,17 @@ def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | Non
     return {song: _best(Title(song), titled, album_first=True) for song in songs}
 
 
+def is_about(song: str, title: str) -> bool:
+    """Whether a track with this title can be the song."""
+    return Title(song).likeness(Title(title)) is not None
+
+
+def version_of(title: str, about: str) -> AlbumKind:
+    """The kind of album that a recording belongs on, by its title and what else is known about
+    it, such as "live, 2011-07-04: Sample Festival"."""
+    return Title(f"{title} ({about})" if about else title).version
+
+
 def _best(
     wanted: Title,
     tracks: list[tuple[Title, Track]],

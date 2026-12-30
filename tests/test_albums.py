@@ -68,9 +68,9 @@ def one_album(track_all, lidarr, band):
 
 
 def missing_page(browser):
-    """The Missing page, once Lidarr was asked about everything."""
-    return browser.wait_for(
-        "/missing", lambda page: "every 60s" in page.one("#missing")["hx-trigger"]
+    """The Missing page, once Lidarr and MusicBrainz were asked about everything."""
+    return let_time_pass(
+        browser, "/missing", lambda page: "every 60s" in page.one("#missing")["hx-trigger"]
     )
 
 
@@ -170,7 +170,7 @@ def test_spelling_does_not_decide_which_album_is_offered(track_all, lidarr, band
     }
 
 
-def test_what_gets_no_button(track_all, lidarr, setlistfm, band, other, plex):
+def test_which_songs_get_a_button(track_all, lidarr, setlistfm, band, other, plex):
     known = lidarr.add_artist(band)
     lidarr.add_album(known, "Colours", ["Song (Blue)", "Song (Red)", "Borrowed", "Twin"])
     lidarr.add_album(lidarr.add_artist(plex.add_artist("Third Band")), "Third", ["Alone"])
@@ -195,22 +195,12 @@ def test_what_gets_no_button(track_all, lidarr, setlistfm, band, other, plex):
     ]
     assert sorted(rows) == [
         ("Alone", False),
-        ("Borrowed", False),
+        ("Borrowed", True),
         ("Song", False),
-        ("Twin", False),
+        ("Twin", True),
         ("Twin", True),
         ("Unknown Song", False),
     ]
-    [offered] = [row for row in page.all(".missing-song") if row.select_one(".offer")]
-    assert "Original by" not in offered.get_text()
-
-
-def test_an_artist_with_only_covers_missing_is_no_matter_for_lidarr(track_all, lidarr, band):
-    lidarr.add_album(lidarr.add_artist(band), "Covers", ["Borrowed"])
-
-    track_all((band, [song("Borrowed", cover="First Singer")]))
-
-    assert {request.path for request in lidarr.requests} == {"/api/v1/system/status"}
 
 
 def test_an_album_that_lidarr_already_gets_or_has_needs_no_button(browser, track_all, lidarr, band):

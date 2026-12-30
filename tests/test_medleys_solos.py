@@ -98,10 +98,10 @@ def test_a_song_of_a_medley_is_the_same_song_as_outside_it_whoever_wrote_it(buil
     rows = [" ".join(row.get_text(" ").split()) for row in page.all(".sheet li")]
     by = {title: [row for row in rows if title in row] for title in ("Own", "Borrowed", "Tribute")}
     assert all(len(found) == 1 for found in by.values())
-    assert "by" not in by["Own"][0].split()
-    assert "by Old Band" in by["Borrowed"][0]
-    assert "by Other Band" in by["Tribute"][0]
-    assert [row for row in rows if "Rare" in row and "by Old Band" in row]
+    assert "cover" not in by["Own"][0]
+    assert "Old Band cover" in by["Borrowed"][0]
+    assert "Other Band cover" in by["Tribute"][0]
+    assert [row for row in rows if "Rare" in row and "Old Band cover" in row]
 
 
 def test_only_a_slash_between_spaces_divides_songs(build, setlistfm, band):

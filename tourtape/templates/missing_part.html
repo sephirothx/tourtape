@@ -1,4 +1,5 @@
-{% from "tour_words.html" import count, share_bar %}
+{% from "tour_words.html" import count, cover, share_bar %}
+{% from "original_artist.html" import original_artist %}
 {# How things stand with the album of a song. #}
 {% macro album(song, offer) %}
 <div class="offer">
@@ -7,7 +8,7 @@
     {% if offer.state == "unsearched" %}
     <span class="dim">Lidarr is set to get {{ offer.title }}</span>
     {% else %}
-    <span class="dim">On {{ offer.title }}</span>
+    <span class="dim">On {{ offer.title }}{% if offer.artist_mbid != song.artist_mbid %} by {{ offer.artist }}{% endif %}</span>
     {% endif %}
     {% if offer.problem %}<span class="under request-problem">{{ offer.problem }}</span>{% endif %}
   </div>
@@ -53,11 +54,14 @@
     <p>Tourtape tries again by itself. <a id="check-lidarr" href="/settings/connections#lidarr">Check the connection</a></p>
   </div>
   {% endif %}
+  {% if songs and lidarr.search_trouble and not lidarr.trouble %}
+  <p class="notice" id="search-trouble">{{ lidarr.search_trouble }} Some albums may not be found until then. Tourtape tries again by itself.</p>
+  {% endif %}
   {% if songs %}
   <p class="dim">{{ count(songs|length, "song") }} of your tracked artists' latest tours {{ "is" if songs|length == 1 else "are" }} not in your library. The most-played come first.</p>
   <p class="dim">You may have a song under another title. Then choose its track from your library.</p>
   {% if lidarr.asks %}
-  <p class="dim">{% if lidarr.waiting %}Tourtape is asking Lidarr which albums have these songs.{% else %}A song gets an Add album button if Lidarr knows its album. Covers don't get one.{% endif %} <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
+  <p class="dim">{% if lidarr.waiting %}Tourtape is asking Lidarr and MusicBrainz which albums have these songs.{% else %}A song gets an Add album button if Lidarr or MusicBrainz knows its album.{% endif %} <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
   {% elif lidarr.connected %}
   <p class="dim">Lidarr is turned off. <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
   {% else %}
@@ -71,8 +75,12 @@
       <tr class="missing-song" id="{{ song.id }}">
         <td>
           <span class="song">{{ song.title }}</span>
-          {% if song.original_artist %}<span class="under dim">Original by {{ song.original_artist }}</span>{% endif %}
+          {% if cover(song) %}<span class="under dim">{{ cover(song) }}</span>{% endif %}
           <p class="dim narrow-only"><a id="{{ song.id }}-artist-below" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a><br>{{ song.tour_label }}</p>
+          {% if questions[song.id] %}
+          {{ original_artist(song.id ~ "-original", song.original_artist, questions[song.id], "/artists/" ~ song.artist_mbid ~ "/original-artist?from=missing") }}
+          {% endif %}
+          {% if lidarr.reasons and lidarr.reasons[song.id] %}<p class="dim no-album">{{ lidarr.reasons[song.id] }}</p>{% endif %}
           <div class="actions song-actions">
             {% if lidarr.offers and lidarr.offers[song.id] %}{{ album(song, lidarr.offers[song.id]) }}{% endif %}
             <a class="button" id="{{ song.id }}-choose" href="/artists/{{ song.artist_mbid }}/songs/{{ song.key }}?from=missing">Choose from my library<span class="unseen"> for {{ song.title }}</span></a>

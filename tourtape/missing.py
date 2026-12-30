@@ -31,6 +31,7 @@ class MissingSong:
     key: str  # Of the song alone, for the address of its page.
     title: str
     original_artist: str | None  # Of a cover.
+    original_artist_mbid: str | None
     is_cover: bool
     artist_mbid: str
     artist: str
@@ -93,6 +94,7 @@ def songs(conn: sqlite3.Connection) -> list[MissingSong]:
             ).key,
             title=row["title"],
             original_artist=row["original_artist"],
+            original_artist_mbid=row["original_artist_mbid"],
             is_cover=bool(row["original_artist"] or row["original_artist_mbid"]),
             artist_mbid=row["mbid"],
             artist=row["name"],
