@@ -7,7 +7,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import missing, playlist_choices, song_choices
+from tourtape import entries, missing, playlist_choices, song_choices
 from tourtape.access import Refused
 from tourtape.media_server import MediaServerError
 from tourtape.pages import render, render_part, services, takes_form, with_version
@@ -61,12 +61,19 @@ def answer(request: Request, form: FormData) -> Response:
                     form.get("track"),
                 ):
                     continue
+                better = song_choices.named(choice.better.title, choice.better.album)
+                message = ""
                 if use:
                     if not problem:
+                        message = f"You accepted the better match {better}."
                         song_choices.let_tourtape_decide(conn, mbid, choice.song)
                     playlists.ask(conn, mbid)
                 elif form.get("answer") == "keep":
+                    message = f"You kept your track instead of {better}."
                     song_choices.keep_mine(conn, choice)
+                if message:
+                    now = services(request).clock.now()
+                    entries.by_user(conn, now, message, mbid, choice.artist, choice.song)
     except Refused:
         return RedirectResponse("/sign-in", 303)
     if use:

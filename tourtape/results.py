@@ -1,13 +1,16 @@
-"""What the running check did for each artist, in words for the user.
+"""What Tourtape's work changed for each artist, in words for the user.
 
-What changed is written down in the same transaction as the change, or as soon as the media
-server has carried it out. So Activity knows about it even after a restart.
+It is part of the result of the running check. Without one, it is an entry of its own (see
+entries.py). What changed is written down in the same transaction as the change, or as soon as the
+media server has carried it out. So Activity knows about it even after a restart.
 """
 
 import logging
 import sqlite3
 from collections.abc import Sequence
+from datetime import datetime
 
+from tourtape import entries
 from tourtape.redaction import redact
 from tourtape.tours import Tour
 
@@ -20,15 +23,29 @@ def running(conn: sqlite3.Connection) -> int | None:
     return row and row["id"]
 
 
-def tell(conn: sqlite3.Connection, mbid: str, change: str) -> None:
-    """Adds a change to the result of a tracked artist, if a check is running."""
-    if change:
+def tell(conn: sqlite3.Connection, now: datetime, mbid: str, change: str) -> None:
+    """Keeps a change for a tracked artist."""
+    if not change:
+        return
+    if not (check := running(conn)):
+        entries.tell(conn, now, mbid, change)
+    else:
         conn.execute(
             "INSERT INTO check_results (check_id, artist_mbid, artist_name, changes)"
-            " SELECT ?1, mbid, name, ?2 FROM tracked_artists WHERE mbid = ?3 AND ?1 IS NOT NULL"
+            " SELECT ?, mbid, name, ? FROM tracked_artists WHERE mbid = ?"
             " ON CONFLICT DO UPDATE SET changes = trim(changes || ' ' || excluded.changes)",
-            [running(conn), redact(change), mbid],
+            [check, redact(change), mbid],
         )
+
+
+def will_tell(conn: sqlite3.Connection, mbid: str) -> bool:
+    """Whether a check runs in which this artist's turn hasn't ended. Their playlist is then dealt
+    with once more, so the check tells what goes wrong."""
+    row = conn.execute(
+        "SELECT 1 FROM check_results WHERE check_id = ? AND artist_mbid = ? AND checked = 1",
+        [check := running(conn), mbid],
+    ).fetchone()
+    return check is not None and not row
 
 
 def finish(conn: sqlite3.Connection, check: int, mbid: str, name: str, problem: str) -> None:

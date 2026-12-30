@@ -8,11 +8,12 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import originals, song_choices
+from tourtape import entries, originals, song_choices
 from tourtape.access import Refused
 from tourtape.library import Chosen
 from tourtape.media_server import MediaServerError, SignInNeeded, Track
 from tourtape.pages import not_found, render, services, takes_form
+from tourtape.song_choices import Choice
 from tourtape.spelling import simple
 from tourtape.tours import SongId
 
@@ -22,6 +23,7 @@ PLACES = {
     "missing": ("/missing", "Missing"),
     "better": ("/better-matches", "Better matches"),
     "choices": ("/settings/your-choices", "Your choices"),
+    "activity": ("/activity", "Activity"),
 }
 
 
@@ -118,6 +120,10 @@ def decide(request: Request, form: FormData) -> Response:
     try:
         with services(request).database.write() as conn:
             access.confirm(conn, session)
+            before = song_choices.of(conn, mbid).get(song)
+            if message := _in_words(before, answer, track):
+                now = services(request).clock.now()
+                entries.by_user(conn, now, message, mbid, artist, song)
             if track:
                 key = library.key_of(track.artist_id)
                 song_choices.choose(conn, mbid, artist, song, track, key)
@@ -130,6 +136,17 @@ def decide(request: Request, form: FormData) -> Response:
         return RedirectResponse("/sign-in", 303)
     playlists.go_on(mbid)
     return RedirectResponse(_back(request, song, artist)[0], 303)
+
+
+def _in_words(before: Choice | None, answer: object, track: Track | None) -> str:
+    """What the user did, or '' if it stays as it was."""
+    if track:
+        if before and before.picked and before.picked.id == track.id:
+            return ""
+        return f"You chose the track {song_choices.named(track.title, track.album)}."
+    if answer == "ignore":
+        return "" if before and before.ignored else "You ignored this song."
+    return "You let Tourtape decide again." if before else ""
 
 
 def _track(request: Request, id: str) -> Track | None:

@@ -1,6 +1,6 @@
 {% from "tour_words.html" import count, moment %}
 {% macro names(check, artists) %}{% for artist in artists %}<a id="check-{{ check.id }}-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
-<div id="activity" class="block" hx-get="/activity/part?seen={{ version }}" hx-swap="outerHTML"
+<div id="activity" class="block" hx-get="/activity/part?show={{ show }}&amp;seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '2s' if running else '60s' }}">
   <p id="next-check">{% if next_at %}Next scheduled check: {{ moment(next_at, zone) }} ({{ zone }}).{% else %}Scheduled checks are off.{% endif %} <a id="change-schedule" href="{{ settings["scheduled-checks"].path }}">Change the schedule</a></p>
   {% if running %}
@@ -16,10 +16,34 @@
     <a class="button" id="change-key" href="{{ settings["setlistfm-key"].path }}">{{ "Add your key" if key_missing else "Change your key" }}</a>
   </div>
   {% endif %}
+  {% if filters %}
+  <form class="segments" method="get" action="/activity" role="group" aria-label="Show">
+    {% for value, label in filters.items() %}
+    <button id="show-{{ value }}" name="show" value="{{ value }}" aria-pressed="{{ 'true' if value == show else 'false' }}">{{ label }}</button>
+    {% endfor %}
+  </form>
+  {% endif %}
   {% if entries %}
   <ul class="rows">
-    {% for check in entries %}
-    {% if check.asked_at %}
+    {% for kind, _, check in entries %}
+    {% if kind in ("playlists", "changes") %}
+    {% set entry = check %}
+    <li class="row entry">
+      <div class="row-text block">
+        <div>
+          <h2>{{ moment(entry.at, zone) }}</h2>
+          <p class="dim">{{ "Your change" if entry.by_user else "Tour playlists" }}</p>
+        </div>
+        <p>
+          {%- if entry.failed %}<span class="chip warning">Failed</span> {% endif %}
+          {%- if entry.artist %}<a id="entry-{{ entry.id }}" href="/artists/{{ entry.artist_mbid }}">{{ entry.artist }}</a>
+          {%- if entry.song %}, {% if entry.id in with_page %}<a id="entry-{{ entry.id }}-song" href="/artists/{{ entry.artist_mbid }}/songs/{{ entry.song.key }}?from=activity">{{ entry.song.title }}</a>{% else %}{{ entry.song.title }}{% endif %}{% endif %}: {% endif %}
+          {{- entry.message }}
+          {%- if entry.times > 1 %} This happened {{ entry.times }} times in a row, last at {{ moment(entry.last_at, zone) }}.{% endif -%}
+        </p>
+      </div>
+    </li>
+    {% elif kind == "albums" %}
     <li class="row album-request">
       <div class="row-text block">
         <div>
@@ -59,6 +83,6 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p>No checks yet.</p>
+  <p>{{ "Nothing of this kind yet." if filters else "No checks yet." }}</p>
   {% endif %}
 </div>

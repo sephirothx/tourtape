@@ -4,6 +4,7 @@ Connections is in connections.py and Security in sign_in.py.
 """
 
 import re
+import sqlite3
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import time
@@ -15,7 +16,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from tourtape import __version__, look, playlist_choices, song_choices
-from tourtape.pages import SidebarEntry, render, services, takes_form
+from tourtape.pages import SidebarEntry, log_changed, render, services, takes_form
 from tourtape.releases import notes_url
 from tourtape.schedule import Schedule
 from tourtape.setting_list import TABS, find, settings_for
@@ -73,6 +74,7 @@ def choose_playlists(request: Request, form: FormData) -> Response:
     """Saves everything or, if the name doesn't work, nothing."""
     library, playlists = services(request).library, services(request).playlists
     with services(request).database.write() as conn:
+        before = _playlist_settings(conn)
         name = str(form.get(playlist_choices.NAME, playlist_choices.name(conn)))
         problem = playlist_choices.problem_with(name)
         if not problem:
@@ -81,17 +83,26 @@ def choose_playlists(request: Request, form: FormData) -> Response:
                 library.ask(conn)
                 playlists.ask(conn)
         chosen = playlist_choices.chosen(conn)
+        changed = [id for id, value in _playlist_settings(conn).items() if value != before[id]]
     if problem:
         entered = {id: str(form.get(id, value)) for id, value in chosen.items()}
         return _playlists_tab(request, status=422, problem=problem, chosen=entered, name=name)
+    log_changed(request, *changed)
     playlists.go_on()
     return RedirectResponse(f"{PLAYLISTS}?saved", 303)
+
+
+def _playlist_settings(conn: sqlite3.Connection) -> dict[str, str]:
+    return {**playlist_choices.chosen(conn), playlist_choices.NAME: playlist_choices.name(conn)}
 
 
 @takes_form
 def choose_look(request: Request, form: FormData) -> Response:
     with services(request).database.write() as conn:
+        before = look.chosen(conn)
         look.choose(conn, form)
+        changed = [name for name, value in look.chosen(conn).items() if value != before[name]]
+    log_changed(request, *(look.SETTINGS[name] for name in changed))
     back = str(form.get("back", ""))
     # Only to a page of Tourtape. Browsers read "//" and "/\" as the start of another site.
     if not back.startswith("/") or back[1:2] in ("/", "\\"):
@@ -134,7 +145,10 @@ def choose_mode(request: Request, form: FormData) -> Response:
     if form.get("mode") not in ("ask", "off"):
         return RedirectResponse(MISSING_SONGS, 303)
     with services(request).database.write() as conn:
+        before = services(request).lidarr.asks(conn)
         services(request).albums.turn(conn, on=form["mode"] == "ask")
+    if before != (form["mode"] == "ask"):
+        log_changed(request, "lidarr-mode")
     services(request).albums.go_on()
     return RedirectResponse(f"{MISSING_SONGS}?saved", 303)
 
@@ -166,9 +180,22 @@ def _schedule_tab(request: Request, chosen: Mapping[str, Any], **context: Any) -
     )
 
 
+def _log_schedule(request: Request, before: Schedule, now: Schedule) -> None:
+    changed = []
+    if now.on != before.on:
+        changed.append("scheduled-checks")
+    rhythm = replace(now, on=before.on, at=before.at)
+    if not rhythm.is_like(before):
+        changed.append("check-interval")
+    if now.at != before.at:
+        changed.append("check-time")
+    log_changed(request, *changed)
+
+
 @takes_form
 def choose_schedule(request: Request, form: FormData) -> Response:
     checks = services(request).checks
+    before = checks.schedule()
     every, at = str(form.get("every", "")), str(form.get("time", ""))
     problem = None
     if form.get("checks") == "off":  # The other fields are hidden then, and stay as they were.
@@ -188,6 +215,7 @@ def choose_schedule(request: Request, form: FormData) -> Response:
         checks.choose(Schedule(True, int(every), weeks, weekday, time.fromisoformat(at)))
     if problem:
         return _schedule_tab(request, form, status=422, problem=problem)
+    _log_schedule(request, before, checks.schedule())
     return RedirectResponse(f"{SCHEDULE}?saved", 303)
 
 
@@ -218,7 +246,10 @@ def choose_new_versions(request: Request, form: FormData) -> Response:
         return RedirectResponse(ABOUT, 303)
     releases, on = services(request).releases, form["look"] == "on"
     with services(request).database.write() as conn:
+        before = releases.looks(conn)
         releases.turn(conn, on=on)
+    if on != before:
+        log_changed(request, "new-versions")
     if on:
         releases.look()  # The page waits for GitHub, so that it can say what was found.
         services(request).checks.go_on()

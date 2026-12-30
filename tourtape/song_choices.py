@@ -93,6 +93,15 @@ def count_better(conn: sqlite3.Connection) -> int:
 def find_song(conn: sqlite3.Connection, mbid: str, key: str) -> tuple[str, SongId] | None:
     """The name of the artist and their song with this key. It is on their latest tour, or there
     is a choice about it."""
+    return next((found for found in _known(conn, mbid) if found[1].key == key), None)
+
+
+def known(conn: sqlite3.Connection, mbid: str) -> set[SongId]:
+    """The songs of this artist that `find_song` finds, so they have a page."""
+    return {song for _, song in _known(conn, mbid)}
+
+
+def _known(conn: sqlite3.Connection, mbid: str) -> list[tuple[str, SongId]]:
     rows = conn.execute(
         "SELECT ifnull(artist.name, tours.artist_name) AS artist, title,"
         " ifnull(original_artist, '') AS original_artist,"
@@ -103,10 +112,12 @@ def find_song(conn: sqlite3.Connection, mbid: str, key: str) -> tuple[str, SongI
         " FROM song_choices WHERE artist_mbid = ?1",
         [mbid],
     )
-    for artist, *song in rows:
-        if SongId(*song).key == key:
-            return artist or "this artist", SongId(*song)
-    return None
+    return [(artist or "this artist", SongId(*song)) for artist, *song in rows]
+
+
+def named(title: str, album: str | None) -> str:
+    """A track, in words for the user."""
+    return f"{title} from {album}" if album else title
 
 
 # What the user decides. Ask for a rebuild in the same transaction.

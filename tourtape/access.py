@@ -79,6 +79,7 @@ class Access:
         self._hasher = PasswordHasher()
         self._attempts = Attempts(clock)
         self._checking_password = threading.Lock()
+        self._noted_code: str | None = None  # See `is_first_wrong_code`.
 
     def setup_is_open(self) -> bool:
         with self._database.read() as conn:
@@ -202,6 +203,16 @@ class Access:
                 raise Refused("That code is wrong, or it was used already.")
             settings.remove(conn, RESET_CODE)
             return self._start_session(conn)
+
+    def is_first_wrong_code(self) -> bool:
+        """Whether nobody entered a wrong code before since the last reset. Attempts have no limit,
+        so only this one is worth an entry in the log."""
+        with self._database.read() as conn:
+            saved = settings.get(conn, RESET_CODE)
+        if not saved or saved == self._noted_code:
+            return False
+        self._noted_code = saved
+        return True
 
     # Changing the method
 

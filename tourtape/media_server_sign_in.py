@@ -2,6 +2,7 @@
 
 import secrets
 import sqlite3
+from collections import deque
 from dataclasses import dataclass
 from datetime import timedelta
 from hashlib import sha256
@@ -32,6 +33,7 @@ class MediaServerSignIn:
 
     def __init__(self, page: str):
         self.page = page
+        self._refused: deque[str] = deque(maxlen=1000)  # See `is_first_refusal`.
 
     def start(self, request: Request) -> Response:
         """Sends the user to the media server. Only for a submitted form."""
@@ -93,6 +95,14 @@ class MediaServerSignIn:
         """Who signed in, according to the media server. None if nobody did yet."""
         services: Services = request.app.state.services
         return services.media_server.finish_sign_in(started.sign_in_id)
+
+    def is_first_refusal(self, started: Started) -> bool:
+        """Whether this sign-in wasn't refused before. It isn't used up by that, so that it still
+        counts for the limit of its place."""
+        if started.key_hash in self._refused:
+            return False
+        self._refused.append(started.key_hash)
+        return True
 
     def use_up(self, conn: sqlite3.Connection, started: Started) -> bool:
         """Each sign-in counts once. False if it was used already, such as by another tab."""
