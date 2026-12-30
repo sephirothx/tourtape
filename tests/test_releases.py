@@ -97,7 +97,11 @@ def test_no_news_if_this_is_the_newest(browser, signed_in, github, newest):
     assert page.all(".news") == []
 
 
-def test_it_looks_again_each_day(browser, signed_in, github, clock):
+@pytest.mark.parametrize("checks", ["on", "off"])
+def test_it_looks_again_each_day_even_without_scheduled_checks(
+    browser, signed_in, github, clock, checks
+):
+    browser.submit(browser.open("/settings/schedule"), "Save", checks=checks)
     turn(browser, "on")
     github.newest = "v99.0.0"
     assert_never_asked(github, clock, hours=23)
