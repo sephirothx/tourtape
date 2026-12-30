@@ -78,16 +78,23 @@ def albums(page) -> dict[str, str]:
     """What the page says about the album of each missing song. Nothing if it has none."""
     said = {}
     for row in page.all(".missing-song"):
-        offer = row.select_one(".offer")
-        text = " ".join(offer.get_text(" ").split()) if offer else ""
-        said[row.select_one(".song").get_text(strip=True)] = text
+        parts = row.select(".offer")
+        if parts:
+            parts += row.select(".request-problem") + row.select(":scope > .act")
+        words = " ".join(part.get_text(" ") for part in parts)
+        said[row.select_one(".song").get_text(strip=True)] = " ".join(words.split())
     return said
+
+
+def add_link(row):
+    """The button that adds the album of a missing song."""
+    return row.select_one("a[id$=-add]")
 
 
 def confirmation(browser, title: str = "Missing Song"):
     """Follows the button of a missing song."""
     [link] = [
-        row.select_one(".offer a")
+        add_link(row)
         for row in browser.open("/missing").all(".missing-song")
         if row.select_one(".song").get_text(strip=True) == title
     ]
@@ -190,7 +197,7 @@ def test_which_songs_get_a_button(track_all, lidarr, setlistfm, band, other, ple
     )
 
     rows = [
-        (row.select_one(".song").get_text(strip=True), bool(row.select_one(".offer a")))
+        (row.select_one(".song").get_text(strip=True), bool(add_link(row)))
         for row in page.all(".missing-song")
     ]
     assert sorted(rows) == [
@@ -211,8 +218,8 @@ def test_an_album_that_lidarr_already_gets_or_has_needs_no_button(browser, track
     page = track_all((band, ["One", "Two"]))
 
     assert albums(page) == {
-        "One": "Lidarr is already set to get Awaited",
-        "Two": "Lidarr already has this song, on Owned",
+        "One": "Lidarr is already set to get Awaited In Lidarr",
+        "Two": "Lidarr already has this song, on Owned In Lidarr",
     }
     # Not by typing the address either.
     row = page.all(".missing-song")[0]["id"]
@@ -242,8 +249,8 @@ def test_an_album_is_added_after_the_user_confirmed(browser, track_all, lidarr, 
     assert page.path == "/missing"
     assert (lidarr.monitored, lidarr.searches) == (["On Stage"], [["On Stage"]])
     assert albums(missing_page(browser)) == {
-        "Missing Song": "Requested Lidarr is set to get On Stage",
-        "Same Album": "Requested Lidarr is set to get On Stage",
+        "Missing Song": "Lidarr is set to get On Stage Requested",
+        "Same Album": "Lidarr is set to get On Stage Requested",
         "Third Song": "On Unrelated Add album Unrelated",
     }
     [entry] = requests(browser.open("/activity"))
@@ -511,7 +518,7 @@ def test_a_request_to_another_lidarr_does_not_count(browser, one_album, lidarr, 
     connect_lidarr(browser, other_lidarr)
 
     said = albums(missing_page(browser))["Missing Song"]
-    assert said == "Lidarr is already set to get Sample Album"
+    assert said == "Lidarr is already set to get Sample Album In Lidarr"
 
 
 # Off, or out of reach

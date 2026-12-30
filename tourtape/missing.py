@@ -28,7 +28,7 @@ _MISSING = """
 @dataclass(frozen=True)
 class MissingSong:
     id: str  # Stays the same as long as this artist plays this song on their latest tour.
-    key: str  # Of the song alone, for the address of its page.
+    song: SongId
     title: str
     original_artist: str | None  # Of a cover.
     original_artist_mbid: str | None
@@ -38,6 +38,11 @@ class MissingSong:
     tour_label: str
     shows: int  # In how many shows of the tour it was played.
     tour_shows: int
+
+    @property
+    def key(self) -> str:
+        """Of the song alone, for the address of its page."""
+        return self.song.key
 
 
 @dataclass(frozen=True)
@@ -89,9 +94,9 @@ def songs(conn: sqlite3.Connection) -> list[MissingSong]:
     return [
         MissingSong(
             id=_id(row),
-            key=SongId(
+            song=SongId(
                 row["title"], row["original_artist"] or "", row["original_artist_mbid"] or ""
-            ).key,
+            ),
             title=row["title"],
             original_artist=row["original_artist"],
             original_artist_mbid=row["original_artist_mbid"],

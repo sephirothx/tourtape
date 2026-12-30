@@ -1,28 +1,70 @@
 {% from "tour_words.html" import count, cover, share_bar %}
 {% from "original_artist.html" import original_artist %}
+{# A button that ignores songs of one artist. #}
+{% macro ignore(songs, id, label) %}
+<form method="post" action="/missing/ignore">
+  <input type="hidden" name="artist" value="{{ songs[0].artist_mbid }}">
+  <input type="hidden" name="songs" value="{{ songs|map(attribute="key")|join(",") }}">
+  <button id="{{ id }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% macro ignore_all(card) %}
+{% set number = card.without_album|length %}
+<div class="act">{{ ignore(card.without_album, "ignore-all-" ~ card.artist.mbid, "Ignore<span class=\"wide\">&nbsp;all</span>&nbsp;"|safe ~ number ~ "<span class=\"unseen\"> songs without an album</span>"|safe) }}</div>
+{% endmacro %}
 {# How things stand with the album of a song. #}
 {% macro album(song, offer) %}
-<div class="offer">
-  {% if offer.can_ask %}
-  <div>
-    {% if offer.state == "unsearched" %}
-    <span class="dim">Lidarr is set to get {{ offer.title }}</span>
-    {% else %}
-    <span class="dim">On {{ offer.title }}{% if offer.artist_mbid != song.artist_mbid %} by {{ offer.artist }}{% endif %}</span>
-    {% endif %}
-    {% if offer.problem %}<span class="under request-problem">{{ offer.problem }}</span>{% endif %}
-  </div>
-  <a class="button" id="{{ song.id }}-add" href="/missing/{{ song.id }}/album">{{ "Search again" if offer.state == "unsearched" else "Add album" }}<span class="unseen"> {{ offer.title }}</span></a>
-  {% elif offer.state == "sending" %}
-  <span class="dim">Asking Lidarr for {{ offer.title }}</span>
-  {% elif offer.state == "searching" %}
-  <span><span class="chip good">Requested</span> <span class="dim">Lidarr is set to get {{ offer.title }}</span></span>
-  {% elif offer.state == "has_song" %}
-  <span class="dim">Lidarr already has this song, on {{ offer.title }}</span>
+{%- if offer.state == "unsearched" or offer.state == "searching" %}Lidarr is set to get {{ offer.title }}
+{%- elif offer.state == "sending" %}Asking Lidarr for {{ offer.title }}
+{%- elif offer.state == "has_song" %}Lidarr already has this song, on {{ offer.title }}
+{%- elif offer.state == "set" %}Lidarr is already set to get {{ offer.title }}
+{%- else %}On {{ offer.title }}{% if offer.artist_mbid != song.artist_mbid %} by {{ offer.artist }}{% endif %}{% endif -%}
+{% endmacro %}
+{# One song: its title and album, how often it was played, and one button. Nothing wraps, and all
+   buttons are in one column. The title opens the rest. #}
+{% macro row(song, without_album) %}
+{% set offer = lidarr.offers and lidarr.offers[song.id] %}
+{% set reason = lidarr.reasons and lidarr.reasons[song.id] %}
+{% set question = questions[song.id] %}
+{% set asks_now = question and not question.choice and not offer %}
+{% set to_library = "/artists/" ~ song.artist_mbid ~ "/songs/" ~ song.key ~ "?from=missing" %}
+<li class="missing-song" id="{{ song.id }}">
+  <label class="opens">
+    <input type="checkbox" id="{{ song.id }}-more" hx-preserve="true" aria-label="More about {{ song.title }}">
+    <span class="song"><span>{{ song.title }}</span></span>
+    <span class="on-album"><span>
+      {%- if offer and offer.title|lower == song.title|lower and offer.can_ask %}<span class="wide">{{ offer.title }}</span><span class="narrow-only">{{ offer.types }}</span>
+      {%- elif offer %}{{ offer.title }}
+      {%- elif asks_now %}Which artist?
+      {%- elif song in without_album %}No album found
+      {%- elif reason %}Not looked up yet
+      {%- elif lidarr.asks and lidarr.waiting %}Looking for it
+      {%- else %}<span class="narrow-only">More</span>{% endif -%}
+    </span></span>
+  </label>
+  <div class="played">{{ share_bar(song, {"shows": song.tour_shows}) }}</div>
+  {% if offer and offer.can_ask %}
+  <a class="button main act" id="{{ song.id }}-add" href="/missing/{{ song.id }}/album">{% if offer.state == "unsearched" %}Search<span class="wide">&nbsp;again</span>{% else %}Add<span class="wide">&nbsp;album</span>{% endif %}<span class="unseen"> {{ offer.title }}</span></a>
+  {% elif offer %}
+  <span class="act state">{{ {"searching": "Requested", "sending": "Asking"}.get(offer.state, "In Lidarr") }}</span>
+  {% elif asks_now %}
+  {# The title does the same, and can be reached with the keyboard. #}
+  <label class="button act" for="{{ song.id }}-more" aria-hidden="true">Answer</label>
   {% else %}
-  <span class="dim">Lidarr is already set to get {{ offer.title }}</span>
+  <a class="button act" id="{{ song.id }}-choose" href="{{ to_library }}">Choose<span class="wide">&nbsp;track</span><span class="unseen"> for {{ song.title }}</span></a>
   {% endif %}
-</div>
+  {% if offer and offer.problem %}<p class="all request-problem">{{ offer.problem }}</p>{% endif %}
+  <div class="all more">
+    {% if cover(song) %}<p class="dim">{{ cover(song) }}</p>{% endif %}
+    {% if offer %}<p class="dim"><span class="offer">{{ album(song, offer) }}</span>{% if offer.can_ask %} · {{ offer.types }}{% if offer.released %}, {{ offer.released[:4] }}{% endif %}{% if offer.artist_monitored is none %} · new in Lidarr{% endif %}{% endif %}</p>{% endif %}
+    {% if reason and not offer %}<p class="dim no-album">{{ reason }}</p>{% endif %}
+    {% if question %}{{ original_artist(song.id ~ "-original", song.original_artist, question, "/artists/" ~ song.artist_mbid ~ "/original-artist?from=missing") }}{% endif %}
+    <div class="actions">
+      {% if offer or asks_now %}<a class="button" id="{{ song.id }}-choose" href="{{ to_library }}">Choose from my library<span class="unseen"> for {{ song.title }}</span></a>{% endif %}
+      {{ ignore([song], song.id ~ "-ignore", "Ignore<span class=\"unseen\"> "|safe ~ song.title ~ "</span>"|safe) }}
+    </div>
+  </div>
+</li>
 {% endmacro %}
 <div id="missing" class="block" hx-get="/missing/list?seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '3s' if waiting or sending or lidarr.waiting else '60s' }}">
@@ -58,41 +100,33 @@
   <p class="notice" id="search-trouble">{{ lidarr.search_trouble }} Some albums may not be found until then. Tourtape tries again by itself.</p>
   {% endif %}
   {% if songs %}
-  <p class="dim">{{ count(songs|length, "song") }} of your tracked artists' latest tours {{ "is" if songs|length == 1 else "are" }} not in your library. The most-played come first.</p>
-  <p class="dim">You may have a song under another title. Then choose its track from your library.</p>
-  {% if lidarr.asks %}
-  <p class="dim">{% if lidarr.waiting %}Tourtape is asking Lidarr and MusicBrainz which albums have these songs.{% else %}A song gets an Add album button if Lidarr or MusicBrainz knows its album.{% endif %} <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
-  {% elif lidarr.connected %}
+  {% if lidarr.waiting %}
+  <p class="dim">Tourtape is asking Lidarr and MusicBrainz which albums have these songs.</p>
+  {% elif not lidarr.asks and lidarr.connected %}
   <p class="dim">Lidarr is turned off. <a id="to-lidarr" href="{{ settings["lidarr-mode"].path }}">Lidarr settings</a></p>
-  {% else %}
+  {% elif not lidarr.asks %}
   <p class="dim">If you use Lidarr, it can add albums that have these songs. <a id="to-lidarr" href="/settings/connections#lidarr">Connect Lidarr</a></p>
   {% endif %}
-  {# A narrow screen has no room for all columns, so their contents move under the song there. #}
-  <table class="table">
-    <thead><tr><th>Song</th><th class="wide">Artist</th><th class="wide">Tour</th><th class="played">Played</th></tr></thead>
-    <tbody>
-      {% for song in songs %}
-      <tr class="missing-song" id="{{ song.id }}">
-        <td>
-          <span class="song">{{ song.title }}</span>
-          {% if cover(song) %}<span class="under dim">{{ cover(song) }}</span>{% endif %}
-          <p class="dim narrow-only"><a id="{{ song.id }}-artist-below" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a><br>{{ song.tour_label }}</p>
-          {% if questions[song.id] %}
-          {{ original_artist(song.id ~ "-original", song.original_artist, questions[song.id], "/artists/" ~ song.artist_mbid ~ "/original-artist?from=missing") }}
-          {% endif %}
-          {% if lidarr.reasons and lidarr.reasons[song.id] %}<p class="dim no-album">{{ lidarr.reasons[song.id] }}</p>{% endif %}
-          <div class="actions song-actions">
-            {% if lidarr.offers and lidarr.offers[song.id] %}{{ album(song, lidarr.offers[song.id]) }}{% endif %}
-            <a class="button" id="{{ song.id }}-choose" href="/artists/{{ song.artist_mbid }}/songs/{{ song.key }}?from=missing">Choose from my library<span class="unseen"> for {{ song.title }}</span></a>
-          </div>
-        </td>
-        <td class="wide artist"><a id="{{ song.id }}-artist" href="/artists/{{ song.artist_mbid }}">{{ song.artist }}</a></td>
-        <td class="wide tour">{{ song.tour_label }}</td>
-        <td class="played">{{ share_bar(song, {"shows": song.tour_shows}) }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  {% for card in cards %}
+  {% set artist = card.artist %}
+  {% set none_has_album = card.without_album|length == card.songs|length %}
+  <section class="missing-card" id="artist-{{ artist.mbid }}" aria-labelledby="name-{{ artist.mbid }}">
+    <header>
+      <div class="picture small">{% include "artist_picture.html" %}</div>
+      <div class="row-text">
+        <h2 id="name-{{ artist.mbid }}"><a class="artist" id="to-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a></h2>
+        <p class="dim tour">{{ card.tour_label }}</p>
+      </div>
+      {% if none_has_album and card.songs|length > 1 %}{{ ignore_all(card) }}{% endif %}
+    </header>
+    <ul class="missing-songs">
+      {% for song in card.songs %}{{ row(song, card.without_album) }}{% endfor %}
+      {% if card.without_album|length > 1 and not none_has_album %}
+      <li class="without-album"><span class="dim">{{ card.without_album|length }} songs without an album</span>{{ ignore_all(card) }}</li>
+      {% endif %}
+    </ul>
+  </section>
+  {% endfor %}
   <p class="dim">Setlists come from <a id="credit" href="https://www.setlist.fm/" target="_blank" rel="noopener">setlist.fm</a>.</p>
   {% elif waiting %}
   <p>No missing songs so far.</p>
@@ -103,5 +137,8 @@
   <p>No tour was found for the artists you track, so there are no songs to look for.</p>
   {% else %}
   <p>Nothing is missing. Your library has every song of {% if other_songs_left_out %}the typical sets of {% endif %}your tracked artists' latest tours.</p>
+  {% endif %}
+  {% if all_ignored %}
+  <p class="dim">You ignore {{ count(all_ignored, "song") }}. <a id="to-ignored" href="/settings/your-choices#ignored">Show {{ "it" if all_ignored == 1 else "them" }}</a></p>
   {% endif %}
 </div>

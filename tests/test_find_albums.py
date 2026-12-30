@@ -14,6 +14,7 @@ from tests.fakes.setlistfm import song
 from tests.steps import LIDARR_MODE, activity, built_page, check_now, connect_lidarr, let_time_pass
 from tests.test_albums import (  # noqa: F401
     add,
+    add_link,
     albums,
     band,
     confirmation,
@@ -24,6 +25,7 @@ from tests.test_albums import (  # noqa: F401
 )
 
 LOST = song("Lost", cover="First Singer")
+IGNORE_TWO = "Ignore all 2 songs without an album"
 NAMED = song("Lost", cover="First Singer", by_name=True)
 
 
@@ -244,7 +246,7 @@ def test_an_album_whose_edition_in_lidarr_lacks_the_song_is_known_to_be_there(
 
     page = track_all((band, ["Lost"]))
 
-    assert albums(page) == {"Lost": "Lidarr is already set to get Garage"}
+    assert albums(page) == {"Lost": "Lidarr is already set to get Garage In Lidarr"}
 
 
 @pytest.mark.parametrize("problem", ["unknown", "another artist", "no folder", "refused"])
@@ -481,6 +483,8 @@ def test_to_do_asks_who_an_unclear_original_artist_is(browser, track_all, lidarr
     page = browser.submit(page, buttons[1])
 
     assert page.path == "/missing"
+    # Back to its row, as the question is folded away.
+    assert browser.pages[-2].response.headers["location"] == f"/missing#{row['id']}"
     built_page(browser, band)
     page = missing_page(browser)
     assert "You chose who First Singer is" in said(page)
@@ -489,3 +493,56 @@ def test_to_do_asks_who_an_unclear_original_artist_is(browser, track_all, lidarr
     page = browser.submit(page, buttons[0])
     built_page(browser, band)
     assert missing_page(browser).all(".missing-song") == []
+
+
+# Ignoring songs without an album
+
+
+def test_all_songs_without_an_album_can_be_ignored_together(browser, track_all, lidarr, band):
+    lidarr.add_album(lidarr.add_artist(band), "Sample Album", ["Listed"])
+    page = track_all((band, ["Intro Tape", "Listed", "Outro Tape"]))
+    assert "2 songs without an album" in page.text
+
+    page = browser.submit(page, IGNORE_TWO)
+
+    assert list(albums(page)) == ["Listed"]
+    assert "2 songs are ignored" in page.one(".undo").get_text()
+    browser.submit(page, "Undo")
+    built_page(browser, band)
+    assert sorted(albums(missing_page(browser))) == ["Intro Tape", "Listed", "Outro Tape"]
+
+
+def test_the_button_is_next_to_the_artist_if_none_of_their_songs_has_an_album(track_all, band):
+    page = track_all((band, ["Intro Tape", "Outro Tape"]))
+
+    assert page.form(IGNORE_TWO).find_parent("header")
+    assert page.all(".without-album") == []
+
+
+def test_a_song_whose_lookup_failed_is_not_said_to_have_no_album(track_all, musicbrainz, band):
+    answer = musicbrainz.handle
+
+    def handle(request):
+        if '"Odd' in request.query["query"]:
+            return Response.json({"unexpected": True})
+        return answer(request)
+
+    musicbrainz.handle = handle
+
+    page = track_all((band, ["Odd One", "Odd Two", "Unknown"]))
+
+    assert "It is asked again later" in said(page, "Odd One")
+    assert "No album found" not in said(page, "Odd One")
+    assert "No album found" in said(page, "Unknown")
+    assert page.all("button[id^=ignore-all]") == []
+
+
+def test_the_button_of_an_old_page_leads_back_to_the_list(browser, track_all, lidarr, band):
+    lidarr.add_album(lidarr.add_artist(band), "Sample Album", ["One", "Two"])
+    page = track_all((band, ["One", "Two"]))
+    link = add_link(page.all(".missing-song")[0])["href"]
+
+    browser.submit(page, "Ignore One")
+
+    assert browser.open(link).path == "/missing"
+    assert list(albums(browser.open("/missing"))) == ["Two"]

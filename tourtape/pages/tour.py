@@ -76,8 +76,10 @@ def choose_original(request: Request, form: FormData) -> Response:
     if changed:
         playlists.go_on()
     # Back to the same song, as the page can be long.
-    page = "/missing" if request.query_params.get("from") == "missing" else _address(request)
-    return RedirectResponse(f"{page}#{quote(str(form.get('at', '')), safe='')}", 303)
+    page, at = _address(request), str(form.get("at", ""))
+    if request.query_params.get("from") == "missing":
+        page, at = "/missing", at.removesuffix("-original")  # The question itself is folded away.
+    return RedirectResponse(f"{page}#{quote(at, safe='')}", 303)
 
 
 def _address(request: Request) -> str:

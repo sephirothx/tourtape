@@ -54,7 +54,7 @@ Decided by Stefano on 2026-12-27 in [#32](https://github.com/sephirothx/tourtape
 
 Decided by Stefano on 2026-12-29. It is for songs that the library has under another title, such as "200 по встречной" by t.A.T.u.
 
-- **Choose from my library:** every missing song has this button, on the Missing page and on the tour page. On the tour page, one **Fix matches** button adds a link next to every other song, to change its match. The confirmation of an album request asks whether the song is there under another title.
+- **Choose from my library:** every missing song has this button on the tour page. On the Missing page it is below the song's title, or is the main button of a song without an album. On the tour page, one **Fix matches** button adds a link next to every other song, to change its match. The confirmation of an album request asks whether the song is there under another title.
 - **The page for choosing** first suggests a few likely tracks of the artist and, for a cover, of the original artist. It can show all of their tracks, and search the whole library. For sorting the suggestions only, Cyrillic is compared by its sound. Nothing is matched by itself through that.
 - **A choice** is about a song by the artist on tour, and counts on all of their tours. It doesn't count when another artist plays that song. The user can take it back with **Let Tourtape decide**.
 - **What it remembers:** the exact track, and its title and artist. That recording is used while it exists, whatever the Version and Covers settings say. If it is gone, Tourtape looks for that title by that artist, first on the same album and then with the usual rules.
@@ -75,6 +75,17 @@ Not decided by him: looking on the same album first, because Plex can give a rec
 - The Lidarr setting is Off, Ask or Automatic. The default is Ask: the user approves each album request.
 - A missing cover can lead to an album request too, see below.
 
+## The Missing page
+
+Chosen by Stefano on 2026-12-30 from mockups. He wants it to look clean: little text, and no lines that wrap.
+
+- **A card for each artist,** in the order of their most-played song. Within a card, the most-played song comes first.
+- **A row for each song** has the same columns everywhere: song, album, share of the shows with a bar, and one button. A narrow screen has the album below the song. What doesn't fit ends in "…".
+- **Tapping a song** shows the rest: whose cover it is, details of the album or why none was found, the question who an unclear original artist is, Choose from my library, and Ignore.
+- **Ignore** is there for every song, and once for all songs of an artist without an album. **Undo** takes it back at once. Later, Settings, Your choices does.
+
+Not decided by him: the small arrow that says a song can be tapped. If only some songs of an artist have no album, the button that ignores those is below the songs, not next to the artist's name. Songs whose lookup only failed aren't among them. Undo lets Tourtape decide again, so a track that was chosen before and is gone from the library isn't remembered.
+
 ## Albums for covers and for unlisted songs
 
 Decided by Stefano on 2026-12-30 in [#55](https://github.com/sephirothx/tourtape/issues/55). Until then, covers never led to an album request.
@@ -84,7 +95,7 @@ Decided by Stefano on 2026-12-30 in [#55](https://github.com/sephirothx/tourtape
 - **A new artist** gets Lidarr's default folder and quality profile. Nothing else by them is monitored.
 - **Nothing is sent** until the user confirmed the artist, the album and its type. MusicBrainz is asked only while Lidarr is set to Ask.
 - **To do** says why a song has no button, and asks who an unclear original artist is, like the tour page.
-- **Marking covers:** one line under the title, such as "Bob Seger cover · Garage Inc.". The setlist sheet, the song table and To do use the same words.
+- **Marking covers:** one line under the title, such as "Bob Seger cover · Garage Inc.". The setlist sheet, the song table and To do, once a song is tapped, use the same words.
 
 Not decided by him:
 

@@ -93,6 +93,7 @@ class Shown:
     search_trouble: str | None = None  # The same about MusicBrainz.
     offers: dict[str, Offer] | None = None  # By the ID of the missing song.
     reasons: dict[str, str] | None = None  # Why a song has no offer, in words, by its ID too.
+    unanswered: frozenset[str] = frozenset()  # The songs whose reason is only a failed lookup.
 
 
 @dataclass(frozen=True)
@@ -420,6 +421,8 @@ class Albums:
             (artist.mbid, song) not in unanswered for artist, song in to_search
         )
         offers = _offers(conn, connection, songs, facts)
+        without = [song for song in songs if song.id not in offers]
+        reasons, not_answered = _reasons(without, facts, unanswered)
         return Shown(
             connected,
             asks=True,
@@ -427,7 +430,8 @@ class Albums:
             trouble=message,
             search_trouble=search_trouble.message if search_trouble else None,
             offers=offers,
-            reasons=_reasons([song for song in songs if song.id not in offers], facts, unanswered),
+            reasons=reasons,
+            unanswered=frozenset(not_answered),
         )
 
     def requests(self, conn: sqlite3.Connection) -> list[AlbumRequest]:
@@ -871,9 +875,10 @@ def _flag(value: int | None) -> bool | None:
 
 def _reasons(
     songs: list[MissingSong], facts: _Facts, unanswered: dict[tuple[str, str], str]
-) -> dict[str, str]:
-    """Why there is no album for these songs. Nothing for one that is still being looked for."""
-    reasons = {}
+) -> tuple[dict[str, str], set[str]]:
+    """Why there is no album for these songs. Nothing for one that is still being looked for. Also
+    the songs for which that is only because MusicBrainz didn't answer."""
+    reasons, failed = {}, set()
     for song in songs:
         for holder in facts.holders[song.id]:
             key = holder.mbid, song.title
@@ -882,12 +887,13 @@ def _reasons(
             if key not in facts.known.looked_up:
                 if key in unanswered:
                     reasons[song.id] = f"{unanswered[key]} It is asked again later."
+                    failed.add(song.id)
                 break
         else:
             names = " or ".join(holder.name for holder in facts.holders[song.id])
             reason = f"No album by {names} with this song was found."
             reasons[song.id] = f"{reason} {facts.doubts.get(song.id, '')}".strip()
-    return reasons
+    return reasons, failed
 
 
 def _state(album: sqlite3.Row, request: str | None) -> State:
