@@ -1,15 +1,35 @@
 {% extends "settings/frame.html" %}
-{% from "setting.html" import setting %}
+{% from "setting.html" import choices, setting %}
 {% from "tour_words.html" import moment %}
 {% block tab %}
-<p>Once a day Tourtape looks for new shows of the artists you track, and rebuilds the tour playlists that changed.</p>
+<p>A check looks for new shows of the artists you track, and rebuilds the tour playlists that changed.</p>
 {% if saved %}<p role="status"><span class="chip good">Saved</span></p>{% endif %}
 {% include "setup/problem.html" %}
-<form method="post" action="/settings/schedule">
+{# The server says what is wrong: a browser can't point at a field that is hidden. #}
+<form id="schedule" method="post" action="/settings/schedule" novalidate>
+  {% call setting(settings["scheduled-checks"]) %}
+  {{ choices(settings["scheduled-checks"], "checks", chosen.checks) }}
+  {% endcall %}
+  {% call setting(settings["check-interval"]) %}
+  <label for="every">Every</label>
+  <input type="number" id="every" name="every" value="{{ chosen.every }}" min="1" max="99" required aria-describedby="check-interval-hint">
+  <label for="unit" class="unseen">Days or weeks</label>
+  <select id="unit" name="unit">
+    {% for unit, label in (("days", "day(s)"), ("weeks", "week(s)")) %}
+    <option value="{{ unit }}"{% if unit == chosen.unit %} selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label for="weekday" class="weekday">On</label>
+  <select id="weekday" class="weekday" name="weekday">
+    {% for day in settings["check-interval"].options %}
+    <option value="{{ day.value }}"{% if day.value == chosen.weekday %} selected{% endif %}>{{ day.label }}</option>
+    {% endfor %}
+  </select>
+  {% endcall %}
   {% call setting(settings["check-time"], "check-time", "In the server's time zone, " ~ zone ~ ".") %}
-  <input type="time" id="check-time" name="time" value="{{ time }}" required aria-describedby="check-time-hint">
+  <input type="time" id="check-time" name="time" value="{{ chosen.time }}" required aria-describedby="check-time-hint">
   {% endcall %}
   <button class="main">Save</button>
 </form>
-<p>Next daily check: {{ moment(next_at, zone) }}. To check at once, use Check now in <a href="/activity">Activity</a>.</p>
+<p>{% if next_at %}Next scheduled check: {{ moment(next_at, zone) }}.{% else %}Scheduled checks are off.{% endif %} To check at once, use Check now in <a href="/activity">Activity</a>.</p>
 {% endblock %}

@@ -155,7 +155,7 @@ def marks(page: Page) -> dict[str, str]:
 def check_now(browser: Browser) -> Page:
     """Starts a check, and returns the Activity page once it has ended."""
     page = browser.open("/activity")
-    if not is_checking(page):  # The daily one can be due, if the test moved the clock.
+    if not is_checking(page):  # A scheduled one can be due, if the test moved the clock.
         browser.submit(page, "Check now")
     return ended_check(browser)
 

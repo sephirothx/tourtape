@@ -29,7 +29,7 @@ Leave **Use Tailscale** in the template off. Unraid then changes how the contain
 
 **Until setup has a music library, anyone on your network could set Tourtape up for themselves.** So click the container's icon, **WebUI**, and go through the wizard now.
 
-Times on the pages, and of the daily check, follow Unraid's time zone (Settings, Date and Time). Unraid passes it on when the container is made, so after a change press **Force update** or edit the container and apply.
+Times on the pages, and of the scheduled checks, follow Unraid's time zone (Settings, Date and Time). Unraid passes it on when the container is made, so after a change press **Force update** or edit the container and apply.
 
 ## Update
 

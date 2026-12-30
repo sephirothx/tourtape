@@ -1,4 +1,4 @@
-"""The checks: once a day at the chosen time, or when the user starts one.
+"""The checks: those on the schedule, and those that the user starts.
 
 One thread does all work with tours and tour playlists, one thing after the other, so nothing
 overlaps. First come rebuilds that were asked for, then the artists of a check, then artists who
@@ -10,8 +10,8 @@ import logging
 import sqlite3
 import threading
 from collections import Counter
-from dataclasses import dataclass
-from datetime import datetime, time, timedelta, tzinfo
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
 from tourtape import results, settings
@@ -21,14 +21,14 @@ from tourtape.library import Library
 from tourtape.playlists import Playlists
 from tourtape.redaction import redact
 from tourtape.runtime import Clock
-from tourtape.schedule import last_before, next_after
+from tourtape.schedule import Schedule
 from tourtape.tracking import Artist, Tracking, Trouble
 
 log = logging.getLogger(__name__)
 
 TIME = "check_time"
-UNTIL_CHOSEN = time(4)  # Used until the user chooses a time.
-# No daily check is due for a time before this moment. It moves on with every check, so a time
+RHYTHM = "check_rhythm"  # The rest of the schedule. Early versions saved only the time.
+# No scheduled check is due for a time before this moment. It moves on with every check, so a time
 # that passed while Tourtape was stopped, asleep or checking leads to one check, not to several.
 CAUGHT_UP = "checks_caught_up"
 CLOCK_ERROR = timedelta(hours=1)
@@ -90,24 +90,27 @@ class Checks:
 
     # The schedule
 
-    def daily_time(self) -> time:
+    def schedule(self) -> Schedule:
         with self._database.read() as conn:
-            return _time(conn)
+            return _schedule(conn)
 
-    def choose_time(self, chosen: time) -> None:
-        """If the time has passed today, the next check is tomorrow."""
+    def choose(self, chosen: Schedule) -> None:
+        """A change starts the count again. The first check is at the next moment that fits."""
         with self._database.write() as conn:
-            if chosen == _time(conn):
+            if chosen.is_like(_schedule(conn)):
                 return
-            settings.put(conn, TIME, chosen.isoformat("minutes"))
-            self._catch_up(conn)
+            now = self._clock.now()
+            _save(conn, chosen.starting(now, self.time_zone))
+            self._catch_up(conn, now)
         self._wake.set()
 
-    def next_at(self) -> datetime:
-        return next_after(self._clock.now(), self.daily_time(), self.time_zone)
+    def next_at(self) -> datetime | None:
+        """None if scheduled checks are off."""
+        schedule = self.schedule()
+        return schedule.next_after(self._clock.now(), self.time_zone) if schedule.on else None
 
-    def _catch_up(self, conn: sqlite3.Connection) -> None:
-        settings.put(conn, CAUGHT_UP, self._clock.now().isoformat())
+    def _catch_up(self, conn: sqlite3.Connection, now: datetime | None = None) -> None:
+        settings.put(conn, CAUGHT_UP, (now or self._clock.now()).isoformat())
 
     def _is_due(self) -> bool:
         now = self._clock.now()
@@ -116,7 +119,8 @@ class Checks:
             if caught_up > now + CLOCK_ERROR:  # The clock was set back.
                 self._catch_up(conn)
                 return False
-            return last_before(now, _time(conn), self.time_zone) > caught_up
+            schedule = _schedule(conn)
+            return schedule.on and schedule.last_before(now, self.time_zone) > caught_up
 
     # Starting and showing checks
 
@@ -142,7 +146,7 @@ class Checks:
                     " (SELECT id FROM checks ORDER BY id DESC LIMIT ?)",
                     [KEPT],
                 )
-                log.info("A check started, %s", "by the user" if by_user else "at the daily time")
+                log.info("A check started, %s", "by the user" if by_user else "on schedule")
         self._wake.set()
 
     def newest_first(self) -> list[Check]:
@@ -191,7 +195,8 @@ class Checks:
 
     def _do_next(self) -> datetime | None:
         """Does one thing. If there is nothing to do now, returns when to look again."""
-        next_check = self.next_at()  # Asked for first, in case that time comes meanwhile.
+        # Asked for first, in case that time comes meanwhile.
+        next_check = self.next_at() or self._clock.now() + timedelta(days=1)
         rebuild_at = self._playlists.do_next()
         if not rebuild_at:
             return None
@@ -244,9 +249,19 @@ class Checks:
         log.info("The check ended%s", f" early: {problem}" if problem else "")
 
 
-def _time(conn: sqlite3.Connection) -> time:
-    chosen = settings.get(conn, TIME)
-    return time.fromisoformat(chosen) if chosen else UNTIL_CHOSEN
+def _schedule(conn: sqlite3.Connection) -> Schedule:
+    saved = settings.get(conn, RHYTHM, {})
+    if "first" in saved:
+        saved["first"] = date.fromisoformat(saved["first"])
+    if at := settings.get(conn, TIME):
+        saved["at"] = time.fromisoformat(at)
+    return Schedule(**saved)
+
+
+def _save(conn: sqlite3.Connection, schedule: Schedule) -> None:
+    rhythm = asdict(schedule)
+    settings.put(conn, TIME, rhythm.pop("at").isoformat("minutes"))
+    settings.put(conn, RHYTHM, rhythm | {"first": schedule.first.isoformat()})
 
 
 def _unchecked(conn: sqlite3.Connection, check: int) -> list[Artist]:

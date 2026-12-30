@@ -1,5 +1,7 @@
-"""The daily check, Check now, and what Activity says about them."""
+"""The scheduled checks, Check now, and what Activity says about them."""
 
+import sqlite3
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -80,8 +82,17 @@ def no_new_check(browser, band, number):
     return checks(browser, number)
 
 
-def choose_time(browser, time):
-    return browser.submit(browser.open("/settings/schedule"), "Save", time=time)
+def choose(browser, **fields):
+    """Fills in the Schedule tab, where checks are daily at 04:00 until then."""
+    return browser.submit(browser.open("/settings/schedule"), "Save", **fields)
+
+
+def next_check(browser):
+    return browser.open("/activity").one("#next-check").get_text(" ", strip=True)
+
+
+def on(day, time="04:00"):
+    return datetime.fromisoformat(f"{day}T{time}").replace(tzinfo=UTC)
 
 
 # What a check does
@@ -132,7 +143,7 @@ def test_after_a_check_a_playlist_does_not_need_the_list_of_artists_again(
     assert "Other Band – Sample Tour (2026)" in plex.playlist_names
 
 
-def test_the_daily_check_chooses_every_track_again(
+def test_a_scheduled_check_chooses_every_track_again(
     browser, track_all, plex, setlistfm, band, clock
 ):
     """So a playlist that an earlier version of Tourtape made gets the choices of this one."""
@@ -147,7 +158,7 @@ def test_the_daily_check_chooses_every_track_again(
     clock.advance(days=1)
     [check] = activity(checks(browser, 1))
 
-    assert "Daily check" in check
+    assert "Scheduled check" in check
     assert plex.playlists == [playlist]
     assert playlist.songs == ["One (2011 Remaster)", "Two - 2011 Remaster"]
     assert albums(built_page(browser, band)) == {"One": "Studio", "Two": "Studio"}
@@ -353,15 +364,15 @@ def test_a_new_tour_gets_a_new_playlist_and_is_in_the_activity(
 # When it runs
 
 
-def test_the_check_runs_once_a_day_at_the_chosen_time(browser, tracked, setlistfm, band, clock):
-    choose_time(browser, "20:15")
+def test_checks_run_once_a_day_at_the_chosen_time(browser, tracked, setlistfm, band, clock):
+    choose(browser, time="20:15")
     assert "1 July 2026, 20:15 (UTC)" in browser.open("/activity").text
 
     clock.set(datetime(2026, 7, 1, 20, 14, tzinfo=UTC))
     no_new_check(browser, band, 0)
     clock.set(datetime(2026, 7, 1, 20, 15, tzinfo=UTC))
     page = checks(browser, 1)
-    assert "Daily check" in activity(page)[0]
+    assert "Scheduled check" in activity(page)[0]
     assert "2 July 2026, 20:15 (UTC)" in page.text
 
     clock.set(datetime(2026, 7, 2, 20, 14, tzinfo=UTC))
@@ -372,7 +383,7 @@ def test_the_check_runs_once_a_day_at_the_chosen_time(browser, tracked, setlistf
 
 @pytest.mark.parametrize("missed_while", ["stopped", "asleep"])
 def test_missed_checks_are_made_up_for_once(browser, tourtape, tracked, band, clock, missed_while):
-    choose_time(browser, "20:15")
+    choose(browser, time="20:15")
     if missed_while == "stopped":
         tourtape.stop()
     clock.set(datetime(2026, 7, 5, 9, 30, tzinfo=UTC))
@@ -392,16 +403,148 @@ def test_the_first_start_does_not_make_up_for_anything(browser, tracked, band):
 
 
 def test_a_time_that_has_passed_today_starts_tomorrow(browser, tracked, band, clock):
-    choose_time(browser, "11:00")
+    choose(browser, time="11:00")
     assert "2 July 2026, 11:00" in no_new_check(browser, band, 0).text
 
 
 @pytest.mark.parametrize("time", ["", "24:00", "7", "12:60", "noon"])
 def test_only_a_time_of_day_is_accepted(browser, tracked, time):
-    page = choose_time(browser, time)
+    page = choose(browser, time=time)
 
     assert page.status == 422
-    assert page.one("[name=time]")["value"] == "04:00"
+    assert "Type a time" in page.one(".problem").text
+    assert "2 July 2026, 04:00" in next_check(browser)
+
+
+@pytest.mark.parametrize(
+    "every",
+    ["", "0", "-1", "100", "1.5", "two", "\u00b2", pytest.param("0" * 5000 + "1", id="many zeros")],
+)
+def test_only_a_sensible_number_is_accepted(browser, tracked, every):
+    page = choose(browser, every=every, unit="weeks", time="05:00")
+
+    assert page.status == 422
+    assert "from 1 to 99" in page.one(".problem").text
+    assert page.one("[name=every]")["value"] == every
+    assert page.one("[name=unit] [selected]")["value"] == "weeks"
+    assert "2 July 2026, 04:00" in next_check(browser)
+
+
+@pytest.mark.parametrize("wrong", [{"unit": "years"}, {"weekday": "7"}, {"checks": "maybe"}])
+def test_a_form_that_the_page_did_not_offer_changes_nothing(browser, tracked, wrong):
+    fields = {"checks": "on", "every": "2", "unit": "weeks", "weekday": "0", "time": "05:00"}
+
+    assert browser.post("/settings/schedule", **fields | wrong).status == 422
+    assert "2 July 2026, 04:00" in next_check(browser)
+
+
+def test_checks_can_run_every_few_days(browser, tourtape, tracked, band, clock):
+    choose(browser, every="3", time="20:15")
+
+    clock.set(on("2026-07-01", "20:15"))  # The count starts with the next such time.
+    assert "4 July 2026, 20:15" in checks(browser, 1).text
+
+    tourtape.restart()
+    clock.set(on("2026-07-04", "20:14"))
+    no_new_check(browser, band, 1)
+    clock.set(on("2026-07-04", "20:15"))
+    assert "7 July 2026, 20:15" in checks(browser, 2).text
+
+
+@pytest.mark.parametrize(
+    ("weekday", "time", "first", "then"),
+    [
+        ("0", "04:00", "6 July 2026", "20 July 2026"),
+        ("2", "20:15", "1 July 2026", "15 July 2026"),  # Today is a Wednesday.
+        ("2", "11:00", "8 July 2026", "22 July 2026"),  # Has passed today.
+    ],
+)
+def test_checks_can_run_every_few_weeks(browser, tracked, band, clock, weekday, time, first, then):
+    choose(browser, every="2", unit="weeks", weekday=weekday, time=time)
+    assert f"{first}, {time}" in next_check(browser)
+
+    due = on(datetime.strptime(first, "%d %B %Y").date(), time)
+    clock.set(due - timedelta(minutes=1))
+    no_new_check(browser, band, 0)
+    clock.set(due)
+    assert f"{then}, {time}" in checks(browser, 1).text
+
+
+def test_neither_a_missed_check_nor_check_now_moves_the_others(browser, tracked, band, clock):
+    choose(browser, every="2", unit="weeks", weekday="0")
+    clock.set(on("2026-07-09", "09:30"))  # Three days late.
+    assert "20 July 2026, 04:00" in checks(browser, 1).text
+
+    clock.set(on("2026-07-15"))
+    assert "20 July 2026, 04:00" in check_now(browser).text
+    clock.set(on("2026-07-20", "03:59"))
+    no_new_check(browser, band, 2)
+    clock.set(on("2026-07-20"))
+    assert "3 August 2026, 04:00" in checks(browser, 3).text
+
+
+def test_only_a_change_starts_the_count_again(browser, tracked, clock):
+    choose(browser, every="2", unit="weeks", weekday="0")
+    clock.set(on("2026-07-07"))
+    assert "20 July 2026, 04:00" in checks(browser, 1).text
+
+    choose(browser)
+    assert "20 July 2026, 04:00" in next_check(browser)
+    choose(browser, time="05:00")
+    assert "13 July 2026, 05:00" in next_check(browser)
+
+
+def test_the_time_stays_the_same_when_the_clock_changes_between_checks(
+    browser, tourtape, track_all, setlistfm, band, clock
+):
+    tourtape.time_zone = "Europe/Zurich"
+    tourtape.stop()
+    clock.set(on("2026-03-20", "12:00"))
+    tourtape.start()
+    setlistfm.add_show(band, "2026-03-01", ["One"])
+    track_all(band)
+    choose(browser, every="2", unit="weeks", weekday="0", time="00:30")
+
+    clock.set(on("2026-03-22", "23:30"))  # Monday there. Summer time starts on the 29th.
+    assert "6 April 2026, 00:30" in checks(browser, 1).text
+    clock.set(on("2026-04-05", "22:29"))
+    no_new_check(browser, band, 1)
+    clock.set(on("2026-04-05", "22:30"))
+    assert "20 April 2026, 00:30" in checks(browser, 2).text
+
+
+def test_checks_can_be_turned_off(browser, tourtape, tracked, band, clock):
+    choose(browser, every="2", time="20:15")
+    page = choose(browser, checks="off", every="", time="")
+    assert "Saved" in page.text
+    assert "Next scheduled check" not in page.text
+    tourtape.restart()
+
+    clock.set(on("2026-07-20"))
+    assert "Scheduled checks are off" in no_new_check(browser, band, 0).text
+    assert "Started by you" in activity(check_now(browser))[0]
+
+    # The rest is kept, and nothing is made up for.
+    clock.set(on("2026-07-30", "12:00"))
+    page = choose(browser, checks="on")
+    assert page.one("[name=every]")["value"] == "2"
+    assert "30 July 2026, 20:15" in page.text
+    no_new_check(browser, band, 1)
+
+
+def test_a_time_saved_by_an_earlier_version_still_counts(browser, tourtape, tracked, clock):
+    """It only knew daily checks, and saved nothing but their time."""
+    choose(browser, time="20:15")
+    tourtape.stop()
+    with closing(sqlite3.connect(tourtape.data_dir / "tourtape.db")) as conn, conn:
+        conn.execute("DELETE FROM settings WHERE key = 'check_rhythm'")
+        saved = conn.execute("SELECT value FROM settings WHERE key = 'check_time'").fetchone()
+    assert saved == ('"20:15"',)
+    tourtape.start()
+
+    assert "1 July 2026, 20:15" in next_check(browser)
+    clock.set(on("2026-07-01", "20:15"))
+    assert "2 July 2026, 20:15" in checks(browser, 1).text
 
 
 @pytest.mark.parametrize(
@@ -425,7 +568,7 @@ def test_the_time_is_that_of_the_servers_time_zone(
     tourtape.start()
     setlistfm.add_show(band, "2026-01-01", ["One"])
     track_all(band)
-    choose_time(browser, "02:30")
+    choose(browser, time="02:30")
 
     due = datetime.fromisoformat(first).replace(tzinfo=UTC)
     clock.set(due - timedelta(minutes=1))
@@ -445,7 +588,7 @@ def test_an_unknown_time_zone_means_utc(browser, tourtape, tracked):
 
 
 def test_two_checks_never_run_at_the_same_time(browser, tracked, setlistfm, band, clock):
-    choose_time(browser, "12:30")
+    choose(browser, time="12:30")
     setlistfm.gate.clear()
     page = browser.submit(browser.open("/activity"), "Check now")
     assert is_checking(page)
@@ -561,7 +704,7 @@ def test_artists_that_always_fail_do_not_keep_the_others_from_being_checked(
         setlistfm.errors[band.mbid] = BROKEN
         track(browser, band)
     let_time_pass(browser, f"/artists/{broken[2].mbid}", lambda page: page.all(".problem"))
-    choose_time(browser, "20:00")
+    choose(browser, time="20:00")
 
     for day in (1, 2, 3):
         clock.set(datetime(2026, 7, day, 20, tzinfo=UTC))

@@ -13,7 +13,7 @@ The options are for running it without a container. The image already sets the d
 | `--port` | `TOURTAPE_PORT` | `8788` |
 | `--hostnames` | `TOURTAPE_HOSTNAMES` | none; see [Names and https](#names-and-https) |
 
-`TZ`, such as `Europe/Zurich`, sets the time zone of the daily check and of the times on the pages. Without it, the computer's own time zone counts.
+`TZ`, such as `Europe/Zurich`, sets the time zone of the scheduled checks and of the times on the pages. Without it, the computer's own time zone counts.
 
 Tourtape is meant for a home network and Tailscale, not for the public internet.
 

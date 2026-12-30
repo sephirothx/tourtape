@@ -4,6 +4,7 @@ The pages take the name, hint and options of a field from here, and a field that
 be shown (see templates/setting.html). So the search knows every setting.
 """
 
+from calendar import day_name
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
@@ -182,10 +183,30 @@ SETTINGS = [
         ),
     ),
     Setting(
+        "scheduled-checks",
+        "schedule",
+        "Scheduled checks",
+        "They look for new shows, and for songs that arrived in your library.",
+        "automatic turn off disable enable stop pause update sync refresh",
+        (
+            Option("on", "On"),
+            Option("off", "Off", "Then only Check now looks for new shows."),
+        ),
+    ),
+    Setting(
+        "check-interval",
+        "schedule",
+        "How often",
+        "A change starts the count again, with the next day that fits.",
+        "schedule scheduled checks interval every daily weekly biweekly monthly day(s) week(s) "
+        "weekday frequency cron when update sync refresh automatic",
+        tuple(Option(str(number), day) for number, day in enumerate(day_name)),
+    ),
+    Setting(
         "check-time",
         "schedule",
-        "Time of the daily check",
-        "If that time has passed today, the next check is tomorrow.",
+        "Time of the scheduled checks",
+        "If that time has passed today, today doesn't count.",
         "schedule hour clock when cron update sync refresh automatic night",
     ),
     Setting(
