@@ -83,7 +83,9 @@ main:focus, #found:focus { outline: none; } /* Not controls: they only take the 
 .sidebar :focus-visible { outline-offset: -3px; } /* Inside, as the sidebar cuts off the rest. */
 .sidebar .part { min-height: 36px; margin-left: 34px; font-size: 15px; }
 .sidebar .count { padding: 1px 8px; border: 1px solid var(--warning); border-radius: 6px; color: var(--warning); font-size: 13px; font-weight: 600; }
-#missing-count { margin-left: auto; }
+#missing-count, .sidebar .news { margin-left: auto; }
+.news { display: inline-block; position: relative; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
+.tabs .news { margin-left: 6px; }
 .icon { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Signed out: no sidebar */
@@ -266,6 +268,7 @@ tr:has(:checked), .opened { background: var(--card); }
   .collapsed .sidebar .part { display: none; }
   .collapsed .part-tabs { display: flex; }
   .collapsed #missing-count { position: absolute; top: 0; right: 0; }
+  .collapsed .sidebar .news { position: absolute; top: 6px; right: 6px; }
   .collapsed .sidebar .count { padding: 0 4px; background: var(--side); font-size: 11px; }
   .collapsed .sidebar .collapse .icon { transform: rotate(180deg); }
 }
@@ -279,7 +282,7 @@ tr:has(:checked), .opened { background: var(--card); }
   .part-tabs { display: flex; }
   .sidebar form { margin-top: 0; }
   .sidebar .brand .label, .sidebar .collapse { display: none; }
-  #missing-count { margin-left: 0; }
+  #missing-count, .sidebar .news { margin-left: 0; }
   #missing-count:empty { display: none; }
   .setting { grid-template-columns: minmax(0, 1fr); }
   .wizard { margin: 0; border: 0; border-radius: 0; }

@@ -4,13 +4,13 @@
 
 Please don't open a public issue. [Report it privately on GitHub](https://github.com/sephirothx/tourtape/security/advisories/new) instead.
 
-Say which version you run, what happens and how to repeat it. Leave out your own keys, tokens, passwords and addresses, also in logs and screenshots.
+Say which version you run (Settings, About), what happens and how to repeat it. Leave out your own keys, tokens, passwords and addresses, also in logs and screenshots.
 
 Tourtape is a hobby project of one person, so an answer can take a while.
 
 ## Versions
 
-Only the newest version gets fixes.
+Only the newest [release](https://github.com/sephirothx/tourtape/releases) gets fixes.
 
 ## What Tourtape is made for
 

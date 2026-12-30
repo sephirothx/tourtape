@@ -14,6 +14,7 @@ NAMES = {
     "plex_resources": "clients.plex.tv",
     "plex_app": "app.plex.tv",
     "setlistfm": "api.setlist.fm",
+    "github": "api.github.com",
 }
 
 

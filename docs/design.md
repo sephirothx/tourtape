@@ -111,6 +111,21 @@ Decided by Stefano on 2026-12-29 for [#43](https://github.com/sephirothx/tourtap
 
 Not decided by him: no PNG for the browser tab, so Safari before version 26 shows no icon there, the pixel sizes, and the folder `artwork/` for what the pictures are drawn from.
 
+## Versions
+
+Decided by Stefano on 2026-12-29 for [#49](https://github.com/sephirothx/tourtape/issues/49).
+
+- **Numbers** have three parts and start at 0.1.0.
+- **A release** is made by merging a pull request that changes the number. The image that was tested is the one released.
+- **Images:** `latest` is the newest release, and `edge` is every merge into `main`. A release also has its full number, such as `0.1.0`, but no shorter one.
+- **Release notes** are written in `CHANGELOG.md`. Each pull request with a new feature or a fix adds its own, in a section for what isn't released yet (decided on 2026-12-30).
+- **A release has a pull request of its own**, which only raises the number and gives that section its name (decided on 2026-12-30). The first release is an exception.
+- **Settings, About** shows the version, and has the switch for looking for newer ones. It is off by default. If there is one, a small mark appears next to Settings in the sidebar.
+
+Told to him, without objection: `sha-` images stay, GitHub is asked once a day, and fixes of Python and Debian reach users of `latest` only with a release.
+
+Not decided by him: no check enforces that a release has a pull request of its own. Asking at once when the switch is turned on, and again after an hour if that fails. Tags in Git start with `v`. A number counts as released once it has a tag, so merging the change that brought all this releases 0.1.0. Below 1.0, the middle number also goes up if users have to do something. About shows the commit too, because `edge` has the number of the last release.
+
 ## How it runs
 
 - Written in Python, in one container on Stefano's home server.

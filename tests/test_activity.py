@@ -390,6 +390,7 @@ def test_logs_say_which_setting_was_changed_but_not_to_what(browser, tracked, li
     browser.submit(browser.open("/settings/playlists"), "Save")  # Changes nothing.
     browser.submit(browser.open("/settings/schedule"), "Save", time="05:15")
     browser.submit(browser.open("/settings/schedule"), "Save", checks="off")
+    browser.submit(browser.open("/settings/about"), "Save", look="on")
     connect_lidarr(browser, lidarr)
     clock.advance(seconds=1)  # Tourtape waits between requests to setlist.fm.
     enter_key(browser)  # The same one.
@@ -401,6 +402,7 @@ def test_logs_say_which_setting_was_changed_but_not_to_what(browser, tracked, li
         "Playlist name",
         "Time of the scheduled checks",
         "Scheduled checks",
+        "Look for new versions",
         "Lidarr address",
         "Lidarr API key",
         "Sign in with",

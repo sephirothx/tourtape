@@ -57,6 +57,7 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Missing songs:** `tourtape/missing.py` alone says which songs are missing: a rebuild looked for them and found nothing. The number in the sidebar asks for itself again after every part of a page that is replaced, so new pages don't have to care.
 - **Lidarr:** `tourtape/lidarr.py` talks to it. `tourtape/albums.py` keeps which album it could add for each missing song, and alone sends album requests, after the user confirmed.
 - **Media server:** what Plex can do for the rest of the app is listed in `tourtape/media_server/__init__.py`. Every request to the server goes through `Plex._request`, which checks the server before it sends the token. Only `Plex.picture` does that check itself, because a page waits for it.
+- **New versions:** `tourtape/releases.py` asks GitHub for the newest release, and only if the user turned that on.
 - **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`. Use `let_time_pass` for a page that waits for setlist.fm.
 - **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`. After `connect_plex` the browser is signed in, for 90 days on the test's clock; use `sign_in_with_plex` for another browser.
 
@@ -85,7 +86,7 @@ The pictures of the README show a photo, `artwork/linkin-park.jpg`: [From Zero L
 
 `.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, and add their licences to `licences/`. For a new script or font in `static/`, put its licence next to it, like that of htmx. The texts in `licences/` are copies, so compare them when the package that contains the library is updated. For Python itself, a new minor version fails the build until someone looked at it, and the checks compare the notices of each patch release.
 
-Every pull request builds the image, and tests it in containers made as `unraid/tourtape.xml` says. A push to `main` also publishes the tested image as `ghcr.io/sephirothx/tourtape:latest` and `:sha-<commit>`. Security fixes of Python and Debian arrive with the next build.
+Every pull request builds the image, and tests it in containers made as `unraid/tourtape.xml` says. A push to `main` also publishes the tested image as `ghcr.io/sephirothx/tourtape:edge` and `:sha-<commit>`, and as `:latest` if it is a [release](#releases). Security fixes of Python and Debian arrive with the next build, so users of `latest` get them with the next release.
 
 The tests of the image need Linux with Docker, and OpenSSL 3:
 
@@ -95,3 +96,18 @@ docker build -t tourtape .
 ```
 
 They stand in for the internet (`tests/image/internet.py`), so the image needs no option for the fakes. An image must never get one.
+
+## Releases
+
+**With every change that users notice**, add a line to `CHANGELOG.md` in the same pull request, under `## Unreleased` at the top. Add that section if it isn't there. Write it for users: what is new, and what they have to do when they update. Leave out what only matters in the code.
+
+**Merging a new number makes a release.** It gets a pull request of its own, with nothing else in it:
+
+1. In `CHANGELOG.md`, rename `## Unreleased` to the new number, such as `## 0.2.0`.
+2. Raise `__version__` in `tourtape/__init__.py` to the same number: the last part for fixes, the middle one for new features, or if users have to do something when they update. A test compares the two.
+
+When the checks have passed on `main`, the tested image is also published under its number and as `latest`. The workflow also makes the tag (`v0.1.0`) and the release on GitHub, with that section as its notes. It does so whenever the number has no tag yet. Never delete the tag of a release: the next merge would publish that number again.
+
+- **If publishing fails halfway**, run the failed jobs again. After a day the tested image is gone, so run all jobs then.
+- **If several pull requests are merged quickly**, one in the middle can go without an image. A release among them is then made from the next commit.
+- **Never run a workflow run from before 0.1.0 again.** It would still publish its old image as `latest`.

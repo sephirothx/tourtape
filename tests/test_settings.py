@@ -14,7 +14,15 @@ from tests.steps import (
     sign_in_to_plex,
 )
 
-TABS = ["Connections", "Playlists", "Your choices", "Missing songs", "Schedule", "Security"]
+TABS = [
+    "Connections",
+    "Playlists",
+    "Your choices",
+    "Missing songs",
+    "Schedule",
+    "Security",
+    "About",
+]
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +40,7 @@ def found(browser, search: str) -> list[str]:
     return [link["href"] for link in page.all("#results a")]
 
 
-def test_settings_has_six_tabs(browser):
+def test_settings_has_seven_tabs(browser):
     page = browser.open("/settings")
     assert [tab.get_text(strip=True) for tab in tabs(page)] == TABS
 
@@ -69,7 +77,7 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
             for name in names:
                 assert address in found(browser, name.get_text(strip=True)), name
 
-    assert len(seen) == 19
+    assert len(seen) == 20
 
 
 @pytest.mark.parametrize(
@@ -97,6 +105,7 @@ def test_every_setting_is_found(browser, lidarr, with_lidarr):
         ("remaster", "version"),
         ("rename playlist", "playlist-name"),
         ("ignored songs", "song-choices"),
+        ("update", "new-versions"),
         ("replace own choice", "better-matches"),
     ],
 )

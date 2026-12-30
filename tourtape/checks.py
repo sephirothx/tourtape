@@ -2,8 +2,9 @@
 
 One thread does all work with tours and tour playlists, one thing after the other, so nothing
 overlaps. First come rebuilds that were asked for, then the artists of a check, then artists who
-wait for their first reading, and last what Lidarr has to be asked (see albums.py). What there is
-to do is in the database, so a restart goes on with it.
+wait for their first reading, then what Lidarr has to be asked (see albums.py), and last whether
+there is a newer Tourtape (see releases.py). What there is to do is in the database, so a restart
+goes on with it.
 """
 
 import logging
@@ -20,6 +21,7 @@ from tourtape.database import Database
 from tourtape.library import Library
 from tourtape.playlists import Playlists
 from tourtape.redaction import redact
+from tourtape.releases import Releases
 from tourtape.runtime import Clock
 from tourtape.schedule import Schedule
 from tourtape.tracking import Artist, Tracking, Trouble
@@ -71,6 +73,7 @@ class Checks:
         tracking: Tracking,
         playlists: Playlists,
         albums: Albums,
+        releases: Releases,
         clock: Clock,
         time_zone: tzinfo,
         wake: threading.Event,
@@ -80,6 +83,7 @@ class Checks:
         self._tracking = tracking
         self._playlists = playlists
         self._albums = albums
+        self._releases = releases
         self._clock = clock
         self.time_zone = time_zone
         self._wake = wake  # Set when there may be something new to do.
@@ -121,6 +125,10 @@ class Checks:
                 return False
             schedule = _schedule(conn)
             return schedule.on and schedule.last_before(now, self.time_zone) > caught_up
+
+    def go_on(self) -> None:
+        """Has the thread see now when it has to work next."""
+        self._wake.set()
 
     # Starting and showing checks
 
@@ -212,8 +220,8 @@ class Checks:
             self._end(check)
         elif self._is_due():
             self.start(by_user=False)
-        elif albums_at := self._albums.do_next():
-            return min(rebuild_at, read_at, next_check, albums_at)
+        elif (albums_at := self._albums.do_next()) and (look_at := self._releases.do_next()):
+            return min(rebuild_at, read_at, next_check, albums_at, look_at)
         return None
 
     def _read(self, artist: Artist, check: int | None) -> None:

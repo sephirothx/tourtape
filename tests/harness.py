@@ -48,6 +48,7 @@ class Tourtape:
         self.timeout_seconds = 10.0  # Long, as a busy computer makes the fakes slow.
         self.setlistfm_requests_a_day = 1440
         self.host_names: list[str] = []
+        self.commit = ""
         self.time_zone = "UTC"
         self.process: subprocess.Popen | None = None
         self.url = ""
@@ -60,6 +61,7 @@ class Tourtape:
             "timeout_seconds": self.timeout_seconds,
             "setlistfm_requests_a_day": self.setlistfm_requests_a_day,
             "host_names": self.host_names,
+            "commit": self.commit,
             "migrations_dir": str(self.migrations_dir) if self.migrations_dir else None,
         }
         with self.log_file.open("a") as log:
