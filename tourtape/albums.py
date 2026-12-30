@@ -526,8 +526,13 @@ class Albums:
         try:
             if offer.album_id is not None:
                 album = self._lidarr.album(connection, offer.album_id)
-                return album if album and album.mbid == offer.album_mbid else None, None
-            if album := self._lidarr.album_by_mbid(connection, offer.album_mbid):
+                if not album or album.mbid != offer.album_mbid:
+                    return None, None
+            else:
+                album = self._lidarr.album_by_mbid(connection, offer.album_mbid)
+            if not album or not album.monitored:
+                self._lidarr.check_settled(connection, offer.artist_mbid)
+            if album:
                 return album, None
             new = self._lidarr.prepare(connection, offer.album_mbid, offer.artist_mbid)
             if new["artist"].get("id") or offer.artist_monitored is None:

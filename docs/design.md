@@ -105,6 +105,7 @@ Not decided by him:
 - An answer without an album is asked for again after a week. An album that was found stays, unless Lidarr turns out not to know it. It then doesn't count for a week, so the next best one gets a chance.
 - MusicBrainz gets at most one request a second. When it is busy, Tourtape waits longer each time, up to 15 minutes.
 - If the user wasn't told that the artist is new in Lidarr, because they were removed there just now, nothing is sent.
+- While Lidarr is still adding an artist, no other album by them can be asked for, because Lidarr would drop it. Nothing is sent and the page says to try again in a few minutes.
 - Lidarr's default folder is its first usable root folder with default profiles. Without one, nothing is sent and the page says so.
 - A cover by an original artist without a MusicBrainz ID, as Plex couldn't match them, is looked for only among the albums of the artist on tour.
 

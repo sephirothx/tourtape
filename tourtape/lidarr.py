@@ -200,6 +200,17 @@ class Lidarr:
 
     # Asking for an album
 
+    def check_settled(self, connection: Connection, artist_mbid: str) -> None:
+        """Raises NotAddable while Lidarr is still adding this artist.
+
+        When it is done, it sets the artist's albums to what was asked for along with the artist.
+        An album that was asked for in between would be dropped then.
+        """
+        rows = self._get(connection, "/artist", mbId=artist_mbid)
+        with _understanding():
+            if any(row.get("addOptions") for row in rows):
+                raise NotAddable("Lidarr is still adding this artist. Try again in a few minutes.")
+
     def prepare(self, connection: Connection, album_mbid: str, artist_mbid: str) -> dict[str, Any]:
         """What to send to `add` for an album that Lidarr doesn't have. This only reads.
 

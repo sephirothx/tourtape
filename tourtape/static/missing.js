@@ -3,5 +3,7 @@
 (() => {
   let top = 0;
   document.addEventListener("htmx:beforeSwap", () => { top = scrollY; });
-  document.addEventListener("htmx:afterSwap", () => { scrollTo({ top, behavior: "instant" }); });
+  document.addEventListener("htmx:afterSwap", () => {
+    if (scrollY !== top) scrollTo({ top, behavior: "instant" }); // It would stop a smooth scroll.
+  });
 })();

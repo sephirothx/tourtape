@@ -21,9 +21,10 @@ class Artist:
     mbid: str
     name: str
     monitored: bool
+    is_new: bool = False  # Lidarr is still reading what albums they have.
 
     def row(self) -> dict:
-        return {
+        row = {
             "id": self.id,
             "artistName": self.name,
             "foreignArtistId": self.mbid,
@@ -33,6 +34,9 @@ class Artist:
             "metadataProfileId": 1,
             "qualityProfileId": 1,
         }
+        if self.is_new:
+            row["addOptions"] = {"monitor": "all", "searchForMissingAlbums": True}
+        return row
 
 
 @dataclass

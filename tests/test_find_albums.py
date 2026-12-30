@@ -273,6 +273,30 @@ def test_an_album_that_can_not_be_added(
     assert lidarr.sent == []
 
 
+@pytest.mark.parametrize("listed", [True, False])
+def test_an_album_waits_until_lidarr_has_added_its_artist(
+    browser, track_all, lidarr, musicbrainz, band, listed
+):
+    # Lidarr would drop it when it is done with the artist.
+    artist = lidarr.add_artist(band)
+    if listed:
+        lidarr.add_album(artist, "Garage", ["Lost"])
+    else:
+        lidarr.can_find(band, musicbrainz.add_album(band, "Garage", ["Lost"]), "Garage")
+    track_all((band, ["Lost"]))
+    artist.is_new = True
+
+    page = add(browser, "Lost")
+
+    assert "Lidarr is still adding this artist" in page.text
+    assert "Nothing was sent" in page.text
+    assert lidarr.sent == []
+
+    artist.is_new = False
+    add(browser, "Lost")
+    assert lidarr.monitored == ["Garage"]
+
+
 def test_an_artist_removed_from_lidarr_meanwhile_is_not_added_unannounced(
     browser, track_all, lidarr, musicbrainz, band
 ):
