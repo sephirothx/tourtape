@@ -23,6 +23,7 @@ from tests.test_albums import (  # noqa: F401
     requests,
     track_all,
 )
+from tourtape import __version__
 
 LOST = song("Lost", cover="First Singer")
 IGNORE_TWO = "Ignore all 2 songs without an album"
@@ -397,6 +398,51 @@ def test_a_busy_musicbrainz_is_asked_again(track_all, musicbrainz, band):
     musicbrainz.add_album(band, "Garage", ["Lost"])
 
     assert "On Garage" in albums(track_all((band, ["Lost"])))["Lost"]
+
+
+def test_a_song_is_given_up_after_a_few_tries(track_all, musicbrainz, band):
+    # Everything else in the background waits meanwhile. The song needs two answers at least.
+    musicbrainz.add_album(band, "Garage", ["Lost"])
+    answer, turned_away = musicbrainz.handle, []
+
+    def handle(request):
+        """Every other request is turned away, and then all are."""
+        if len(turned_away) >= 2 or len(musicbrainz.requests) % 2:
+            turned_away.append(request)
+            return Response(503)
+        return answer(request)
+
+    musicbrainz.handle = handle
+
+    page = track_all((band, ["Lost"]))
+
+    assert "too busy" in page.one("#search-trouble").get_text()
+    assert len(turned_away) == 4
+
+
+def test_it_is_told_where_to_complain(track_all, musicbrainz, band):
+    track_all((band, ["Lost"]))
+
+    agents = {request.headers["user-agent"] for request in musicbrainz.requests}
+    assert agents == {f"Tourtape/{__version__} ( https://github.com/sephirothx/tourtape )"}
+
+
+def test_no_other_song_is_asked_about_while_it_refuses_everything(
+    browser, track_all, musicbrainz, band, clock
+):
+    musicbrainz.add_album(band, "Garage", ["One", "Two", "Three"])
+    answer = musicbrainz.handle
+    musicbrainz.handle = lambda request: Response(403)
+
+    page = track_all((band, ["One", "Two", "Three"]))
+
+    assert "error 403" in page.one("#search-trouble").get_text()
+    assert len(musicbrainz.requests) == 1
+
+    musicbrainz.handle = answer
+    clock.advance(minutes=20)
+    page = missing_page(browser)
+    assert all("Garage" in offer for offer in albums(page).values())
 
 
 def test_trouble_with_musicbrainz_does_not_stop_lidarr(

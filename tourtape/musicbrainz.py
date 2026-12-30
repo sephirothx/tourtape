@@ -1,7 +1,7 @@
 """Asks MusicBrainz which albums of an artist have a song, for when Lidarr doesn't know one.
 
-It needs no key. It wants at most one request a second, and often has no time for one, so each is
-tried a few times.
+It needs no key. It wants at most one request a second, and often has no time for one, so it is
+tried a few times for each song.
 """
 
 import logging
@@ -12,17 +12,19 @@ from datetime import timedelta
 
 import httpx2
 
-from tourtape import matching
+from tourtape import __version__, matching
 from tourtape.media_server import AlbumKind
 from tourtape.outside import http_client
 from tourtape.runtime import Clock, Runtime
 
 log = logging.getLogger(__name__)
 
+# It wants to know whom to tell about trouble with an app, and may block one that doesn't say.
+USER_AGENT = f"Tourtape/{__version__} ( https://github.com/sephirothx/tourtape )"
 GAP = timedelta(seconds=1.1)
 WAIT_WHEN_BUSY = timedelta(seconds=3)
 LONGEST_WAIT = timedelta(seconds=10)
-TRIES = 6
+MOST_RETRIES = 3  # For one song. Everything else in the background waits meanwhile.
 MOST = 100  # Entries in one answer.
 MOST_ALBUMS = 50  # Whose editions are looked at.
 
@@ -59,7 +61,10 @@ class MusicBrainz:
     def __init__(self, runtime: Runtime):
         self._api = runtime.service_url("musicbrainz", "https://musicbrainz.org")
         self._clock: Clock = runtime.clock
-        self._http = http_client(runtime.timeout_seconds, {"Accept": "application/json"})
+        self._http = http_client(
+            runtime.timeout_seconds, {"Accept": "application/json", "User-Agent": USER_AGENT}
+        )
+        self._retries_left = 0  # Only the background uses this, so there is one song at a time.
         self._quiet_until = self._clock.now()
 
     def tracks(self, artist_mbid: str, song: str, still_wanted: Callable[[], bool]) -> list[Track]:
@@ -69,6 +74,7 @@ class MusicBrainz:
         special ones may have it, and Lidarr could get one without it. Raises NotWanted if
         `still_wanted` says no before a request.
         """
+        self._retries_left = MOST_RETRIES
         wanted = f"recording:{_quoted(song)} AND arid:{artist_mbid} AND status:official"
         # Bands can have hundreds of live recordings of a song, so these come only if need be.
         rows, tracks = [], []
@@ -119,7 +125,7 @@ class MusicBrainz:
 
     def _ask(self, what: str, query: str, key: str, still_wanted: Callable[[], bool]) -> list[dict]:
         params = {"query": query, "fmt": "json", "limit": str(MOST)}
-        for _ in range(TRIES):
+        while True:
             # Not longer than the longest pause, in case the clock was set back.
             latest = self._clock.now() + LONGEST_WAIT
             self._clock.wait_until(min(self._quiet_until, latest))
@@ -131,14 +137,17 @@ class MusicBrainz:
                 if response.status_code not in (429, 503):
                     break
                 pause = _retry_after(response)
+                if not self._retries_left:
+                    raise MusicBrainzError("MusicBrainz is too busy to answer.")
+                self._retries_left -= 1
             except httpx2.HTTPError as error:
                 raise MusicBrainzError("Tourtape can't reach MusicBrainz.") from error
             finally:
                 self._quiet_until = self._clock.now() + pause
-        else:
-            raise MusicBrainzError("MusicBrainz is too busy to answer.")
         if not response.is_success:
-            raise (NoAnswerForSong if response.is_client_error else MusicBrainzError)(
+            # These are about the question. Any other, such as 403, would come for every song.
+            only_this = response.status_code in (400, 404, 414)
+            raise (NoAnswerForSong if only_this else MusicBrainzError)(
                 f"MusicBrainz answered with error {response.status_code}."
             )
         return self._understand(lambda: list(response.json()[key]))
