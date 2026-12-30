@@ -17,7 +17,8 @@ LICENCE = re.compile(r"licen[cs]e|copying", re.IGNORECASE)
 NOTICE = re.compile(r"notice|authors|copyright", re.IGNORECASE)  # Not enough by itself.
 
 # Packages with compiled code can contain libraries of others that they don't mention.
-# Someone looked at these. If there is such a library, its licence is in this folder.
+# Someone looked at these, for x86-64 and for ARM. If there is such a library, its licence is in
+# this folder.
 COMPILED = {"argon2-cffi-bindings", "cffi", "markupsafe"}
 
 # Python itself contains such libraries too, and its own licence doesn't list them. Its

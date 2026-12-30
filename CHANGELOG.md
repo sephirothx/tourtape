@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- The image also runs on 64-bit ARM computers, such as a Raspberry Pi with a 64-bit system. The commands stay the same.
+
 ## 0.1.0
 
 The first release with a number.

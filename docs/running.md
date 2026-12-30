@@ -35,6 +35,8 @@ All data is in the one data folder: `tourtape.db` (settings, artists, tours, the
 | `edge` | Every change at once, before it is released. It shows the number of the last release, and its own commit. |
 | `sha-1a2b3c4` | One change, by its commit. |
 
+**All of them work on x86-64 and on 64-bit ARM**, and Docker takes the one that fits. Version 0.1.0 and what came before it are for x86-64 only. So on ARM, use `edge` until there is a newer version.
+
 **Make a backup before you update.** An older version can't be relied on to read data that a newer one has changed. So to go back, restore the backup from before the update, and start the image with the earlier number instead of `latest`. Changing from `edge` to `latest` is going back too, unless `latest` was released after your `edge`.
 
 ## Sign in
