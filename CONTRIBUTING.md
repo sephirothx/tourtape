@@ -19,7 +19,7 @@ python3.14 -m venv .venv
 .venv/bin/ruff check && .venv/bin/ruff format --check
 ```
 
-Pull requests and `main` run the same checks, with the tests dealt out over three jobs, and the [image](#the-image) in another. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
+Pull requests and `main` run the same checks, with the tests dealt out over three jobs, and the [image](#the-image) in two more, for x86-64 and ARM. Tests start the real app as its own process and visit it over HTTP. Only the outside services and the clock are replaced, and a service without a fake gets a dead address.
 
 `main` changes only through pull requests whose `checks` job passed, and release tags (`v*`) can't be moved or deleted.
 
@@ -84,9 +84,9 @@ The pictures of the README show a photo, `artwork/linkin-park.jpg`: [From Zero L
 
 ## The image
 
-`.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, and add their licences to `licences/`. For a new script or font in `static/`, put its licence next to it, like that of htmx. The texts in `licences/` are copies, so compare them when the package that contains the library is updated. For Python itself, a new minor version fails the build until someone looked at it, and the checks compare the notices of each patch release.
+`.venv/bin/python licences/collect.py` prints the licences of all that Tourtape reuses. The image is built with it, and the build fails if one is missing. For a new package with compiled code, first look for libraries of others in it, in its versions for x86-64 and for ARM, and add their licences to `licences/`. For a new script or font in `static/`, put its licence next to it, like that of htmx. The texts in `licences/` are copies, so compare them when the package that contains the library is updated. For Python itself, a new minor version fails the build until someone looked at it, and the checks compare the notices of each patch release.
 
-Every pull request builds the image, and tests it in containers made as `unraid/tourtape.xml` says. A push to `main` also publishes the tested image as `ghcr.io/sephirothx/tourtape:edge` and `:sha-<commit>`, and as `:latest` if it is a [release](#releases). Security fixes of Python and Debian arrive with the next build, so users of `latest` get them with the next release.
+Every pull request builds the image on x86-64 and on 64-bit ARM, and tests each in containers made as `unraid/tourtape.xml` says. If one of them fails, nothing can be merged. A push to `main` also publishes the two tested images as `ghcr.io/sephirothx/tourtape:sha-<commit>-amd64` and `-arm64`, and puts them together under the names for users: `:edge` and `:sha-<commit>`, and `:latest` if it is a [release](#releases). Security fixes of Python and Debian arrive with the next build, so users of `latest` get them with the next release.
 
 The tests of the image need Linux with Docker, and OpenSSL 3:
 
@@ -106,8 +106,8 @@ They stand in for the internet (`tests/image/internet.py`), so the image needs n
 1. In `CHANGELOG.md`, rename `## Unreleased` to the new number, such as `## 0.2.0`.
 2. Raise `__version__` in `tourtape/__init__.py` to the same number: the last part for fixes, the middle one for new features, or if users have to do something when they update. A test compares the two.
 
-When the checks have passed on `main`, the tested image is also published under its number and as `latest`. The workflow also makes the tag (`v0.1.0`) and the release on GitHub, with that section as its notes. It does so whenever the number has no tag yet. Never delete the tag of a release: the next merge would publish that number again.
+When the checks have passed on `main`, the tested images are also published under its number and as `latest`. The workflow also makes the tag (`v0.1.0`) and the release on GitHub, with that section as its notes. It does so whenever the number has no tag yet. Never delete the tag of a release: the next merge would publish that number again.
 
-- **If publishing fails halfway**, run the failed jobs again. After a day the tested image is gone, so run all jobs then.
+- **If publishing fails halfway**, run the failed jobs again. After a day the tested images are gone, so run all jobs then.
 - **If several pull requests are merged quickly**, one in the middle can go without an image. A release among them is then made from the next commit.
 - **Never run a workflow run from before 0.1.0 again.** It would still publish its old image as `latest`.

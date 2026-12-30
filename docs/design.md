@@ -130,6 +130,14 @@ Not decided by him: no check enforces that a release has a pull request of its o
 
 - Written in Python, in one container on Stefano's home server.
 
+**The image for ARM**, decided by Stefano on 2026-12-30 for [#57](https://github.com/sephirothx/tourtape/issues/57):
+
+- **64-bit ARM only**, besides x86-64. For 32-bit, two packages have no ready-made version.
+- **Built on GitHub's own ARM machines.** It passes all tests of the image before it is published.
+- **If ARM fails**, nothing is merged or released, for x86-64 either.
+- **All image names work on both.** 0.1.0 stays as it is, so `latest` gets ARM with the next release.
+- **Two helper names** for each commit, ending in `-amd64` and `-arm64`, from which the shared names are put together.
+
 ## First version
 
 Tracked artists, daily tour playlists, setup wizard, sign-in, missing songs, and Lidarr with Off and Ask.

@@ -123,7 +123,7 @@ The tour playlists stay in Plex. Delete them there if you don't want them.
 
 - It runs as user 99 and group 100 (`nobody` and `users`, the usual owner of `appdata`), without root rights. For another user, add `--user=UID:GID` to Extra Parameters and give that user the data folder.
 - The template also makes everything but the data folder read-only, and takes away all special rights.
-- It is built for x86-64 only.
+- It is built for x86-64 and, from the first version after 0.1.0, for 64-bit ARM.
 - Tourtape's own licence, the GPL 3.0: `docker exec Tourtape cat /app/LICENSE`
 - The licences of everything it reuses: `docker exec Tourtape cat /app/LICENCES.txt`
 

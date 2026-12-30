@@ -4,7 +4,7 @@
 
 - A Plex Media Server with a music library.
 - A free [setlist.fm key](https://www.setlist.fm/settings/api).
-- An x86-64 computer that stays on, for the image. It isn't built for ARM, such as a Raspberry Pi.
+- A computer that stays on. The image is for x86-64 and, [from the first version after 0.1.0](running.md#versions), for 64-bit ARM, such as a Raspberry Pi with a 64-bit system.
 - Lidarr, if you want missing albums added. It is optional.
 
 Tourtape is meant for a home network or Tailscale, not for the public internet.
