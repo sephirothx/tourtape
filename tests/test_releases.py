@@ -57,6 +57,7 @@ def test_the_sidebar_shows_the_number_of_a_release_and_leads_to_about(browser, s
     version = browser.open("/artists").one(".sidebar .version")
     assert version.get_text(" ", strip=True) == f"Version {__version__}"
     assert version["href"] == ABOUT
+    assert browser.open("/artists").all(".sidebar .edge") == []
 
 
 @pytest.mark.parametrize(("changes", "words"), [(1, "1 change"), (12, "12 changes")])
@@ -66,8 +67,10 @@ def test_edge_says_how_far_it_is_past_the_release(browser, signed_in, tourtape, 
 
     page = browser.open(ABOUT)
 
-    version = page.one(".sidebar .version").get_text(" ", strip=True)
-    assert version == f"Version edge {__version__}+{changes} (1a2b3c4)"
+    assert page.one(".sidebar .edge").get_text() == "edge"
+    version = page.one(".sidebar .version")
+    assert version.get_text(" ", strip=True) == f"Version {__version__}+{changes} (1a2b3c4)"
+    assert version["href"] == ABOUT
     installed = page.one("#installed")
     said = f"This is Tourtape edge, {words} after {__version__} (commit 1a2b3c4)."
     assert said in installed.get_text()
