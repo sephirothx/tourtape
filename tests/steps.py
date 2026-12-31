@@ -94,7 +94,7 @@ def track(browser: Browser, artist) -> str:
 
 
 def let_time_pass(
-    browser: Browser, path: str, until: Callable[[Page], bool], *, seconds: float = 0.5
+    browser: Browser, path: str, until: Callable[[Page], bool], *, seconds: float = 0.25
 ) -> Page:
     """Reopens a page while the clock runs. Tourtape waits between requests to setlist.fm. Take
     longer steps for what lasts minutes, as each one loads the page."""

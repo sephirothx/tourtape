@@ -58,7 +58,9 @@ def _starter() -> subprocess.Popen:
     return subprocess.Popen(
         [sys.executable, "-m", "tests.serve"],
         cwd=ROOT,
-        env={"PATH": os.environ["PATH"], "FREEZE": os.environ.get("FREEZE", "")},
+        # Reading the certificates of all authorities takes longer than the rest of a start, and
+        # no fake has one. So tests trust none.
+        env={"PATH": os.environ["PATH"], "SSL_CERT_DIR": str(ROOT)},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,

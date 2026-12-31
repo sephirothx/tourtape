@@ -6,7 +6,6 @@ one process loads them once and then makes a copy of itself for each start, befo
 Nothing here can be reached from a normal start: `python -m tourtape` has no such options.
 """
 
-import gc
 import json
 import os
 import signal
@@ -20,6 +19,7 @@ from threading import Event, current_thread
 
 from tourtape import pages
 from tourtape.app import create_app
+from tourtape.outside import http_client
 from tourtape.runtime import Runtime
 from tourtape.server import serve
 
@@ -129,11 +129,10 @@ def freeze(pid: int) -> None:
 
 def main() -> None:
     """Does what the harness asks for, one line each. Only this process can wait for the apps."""
+    pages.discover()
+    http_client(1, {}).close()  # It loads the rest of its modules when it is first used.
     for name in pages._templates.env.list_templates(extensions=["html"]):
         pages._templates.env.get_template(name)
-    if os.environ.get("FREEZE"):
-        gc.collect()
-        gc.freeze()
     do = {"start": start, "stop": stop, "kill": kill, "freeze": freeze}
     for line in sys.stdin:
         name, *arguments = json.loads(line)
