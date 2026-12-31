@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from time import monotonic
 
 from tourtape import originals, settings, song_choices
 from tourtape.database import Database
@@ -34,6 +35,7 @@ log = logging.getLogger(__name__)
 
 READ_AGAIN_AFTER = timedelta(minutes=5)
 TRY_AGAIN_AFTER = timedelta(minutes=1)
+REST = 10  # Times as long as reading the artists took, before `tracks_now` does it again.
 ASKED = "library_asked"  # A new random value each time the artists have to be read again.
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
 
@@ -83,6 +85,7 @@ class Library:
         self._reading = False
         self._read_once_more = False
         self._tried_at: datetime | None = None
+        self._rest_until = 0.0  # For `tracks_now`.
         self._problem: Problem | None = None
 
     @property
@@ -184,14 +187,18 @@ class Library:
                     return
                 self._read_once_more = False
 
-    def _read(self) -> Chosen | None:
+    def _read(self, at_known_address: bool = False) -> Chosen | None:
         """Returns the library that was read, at the address where its server answered."""
         with self._database.read() as conn:
             chosen, asked = _chosen(conn), settings.get(conn, ASKED)
         if not chosen:
             return None
-        connection = self._media_server.reconnect(chosen.connection)
+        connection = chosen.connection
+        if not at_known_address:
+            connection = self._media_server.reconnect(connection)
+        started = monotonic()
         artists = self._media_server.artists(connection, chosen.library.id)
+        self._rest_until = monotonic() + REST * (monotonic() - started)
         with self._database.write() as conn:
             if _chosen(conn) != chosen:
                 return None  # The user chose something else meanwhile, which is read next.
@@ -250,12 +257,17 @@ class Library:
     def tracks_now(self, artist: str) -> list[Track]:
         """The same, also right after the media server got to know the artist. To be asked often:
         it looks for the server and reads the artists only if need be."""
-        if not self.is_asked() and not self._copy_is_old():
-            if tracks := self.ask_now(lambda chosen: self.tracks(chosen, artist)):
-                return tracks
-            with self._database.write() as conn:
-                self.ask(conn)
-        chosen = self.reach()
+        if self.is_asked() or self._copy_is_old():
+            chosen = self.reach()
+        elif tracks := self.ask_now(lambda chosen: self.tracks(chosen, artist)):
+            return tracks
+        elif monotonic() < self._rest_until:
+            return []  # As of a moment ago.
+        else:
+            try:
+                chosen = self._read(at_known_address=True)
+            except Unreachable, SignInNeeded:  # The server may have another address or token.
+                chosen = self._read()
         return self.tracks(chosen, artist) if chosen else []
 
     def track(self, chosen: Chosen, track_id: str) -> Track | None:

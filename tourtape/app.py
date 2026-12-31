@@ -48,7 +48,7 @@ def create_app(runtime: Runtime) -> Starlette:
     lidarr = Lidarr(runtime, database)
     albums = Albums(database, lidarr, MusicBrainz(runtime), runtime.clock, wake)
     searches = AlbumSearches(database, lidarr, runtime.clock, albums.ask_again)
-    arrivals = AlbumArrivals(database, lidarr, library, playlists, runtime.clock, albums.ask_again)
+    arrivals = AlbumArrivals(database, library, playlists, runtime.clock, albums.ask_again)
     releases = Releases(runtime, database)
     routes, sidebar = pages.discover()
     access = Access(database, runtime.clock)
