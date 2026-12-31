@@ -1,5 +1,9 @@
 """Which version this is, and whether a newer one was released.
 
+An image can't know the name it was pulled by, as a release is published as `edge` too. It knows
+how many changes it has since the release of its number. With any, it is from `edge`, or that
+change's own `sha-` image.
+
 GitHub is asked only if the user turned that on: at once, and then once a day by the thread of the
 checks (see checks.py).
 """
@@ -11,7 +15,7 @@ from datetime import datetime, timedelta
 
 import httpx2
 
-from tourtape import __version__, settings
+from tourtape import settings
 from tourtape.database import Database
 from tourtape.outside import http_client
 from tourtape.runtime import Runtime
@@ -22,7 +26,7 @@ LOOKS = "looks_for_releases"  # Whether the user turned it on.
 FOUND = "newest_release"  # Forgotten when the user turns it off.
 LOOK_AGAIN_AFTER = timedelta(days=1)
 TRY_AGAIN_AFTER = timedelta(hours=1)
-PAGES = "https://github.com/sephirothx/tourtape/releases/tag"
+PAGES = "https://github.com/sephirothx/tourtape"
 
 
 class Releases:
@@ -30,7 +34,14 @@ class Releases:
         self._api = runtime.service_url("github", "https://api.github.com")
         self._clock = runtime.clock
         self._database = database
-        self.commit = runtime.commit
+        self.number = runtime.version
+        self.commit = runtime.commit[:7]
+        self.changes = runtime.changes  # Since the release of this number.
+        self.notes_url = (
+            f"{PAGES}/blob/{runtime.commit}/CHANGELOG.md"
+            if self.changes
+            else notes_url(self.number)
+        )
         self._http = http_client(runtime.timeout_seconds, {"Accept": "application/vnd.github+json"})
 
     def looks(self, conn: sqlite3.Connection) -> bool:
@@ -44,7 +55,7 @@ class Releases:
     def newer(self, conn: sqlite3.Connection) -> str | None:
         """The number of a newer release, if one was found."""
         number = settings.get(conn, FOUND, {}).get("number")
-        return number if number and _parts(number) > _parts(__version__) else None
+        return number if number and _parts(number) > _parts(self.number) else None
 
     def failed(self, conn: sqlite3.Connection) -> bool:
         """Whether GitHub gave no usable answer the last time."""
@@ -92,7 +103,7 @@ class Releases:
 
 
 def notes_url(number: str) -> str:
-    return f"{PAGES}/v{number}"
+    return f"{PAGES}/releases/tag/v{number}"
 
 
 def _parts(number: str) -> tuple[int, ...]:

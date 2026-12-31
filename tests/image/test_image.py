@@ -1,5 +1,6 @@
 """What only the finished image can show. Everything else is tested without it."""
 
+import os
 import re
 import shlex
 import subprocess
@@ -152,9 +153,14 @@ def test_the_time_is_that_of_the_server(new_container, new_browser, plex_tv, ple
 def test_it_knows_what_it_was_built_from(tourtape, browser, plex_tv, plex):
     commit = tourtape.inspect('{{index .Config.Labels "org.opencontainers.image.revision"}}')
     assert tourtape.run("printenv", "TOURTAPE_COMMIT") == commit
+    changes = tourtape.run("printenv", "TOURTAPE_CHANGES")
+    assert changes == os.environ.get("CHANGES", "")  # The workflow counted them.
+    changes = int(changes or 0)
     connect_plex(browser, plex_tv)
-    installed = browser.open("/settings/about").one("#installed").get_text()
-    assert (f"commit {commit[:7]}" if commit else "Tourtape") in installed
+    page = browser.open("/settings/about")
+    assert (f"commit {commit[:7]}" if commit else "Tourtape") in page.one("#installed").get_text()
+    version = page.one(".sidebar .version").get_text()
+    assert ("edge" in version, f"+{changes} " in version) == (changes > 0, changes > 0)
 
 
 def test_only_what_the_app_needs_is_in_the_image(tourtape):

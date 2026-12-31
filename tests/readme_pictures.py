@@ -160,6 +160,7 @@ def main() -> None:
             shows.add_show(band, day.isoformat(), songs, encore, tour="From Zero World Tour")
         urls = dict.fromkeys(plex.SERVICES, plex_tv.url) | {"setlistfm": shows.url}
         app = Tourtape(Path(folder), clock, urls)
+        app.version = "0.1.0"  # Always the same, so that a release changes no picture.
         app.start()
         try:
             browser = Browser(app)

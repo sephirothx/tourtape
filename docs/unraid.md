@@ -38,7 +38,7 @@ Times on the pages, and of the scheduled checks, follow Unraid's time zone (Sett
 
 Settings, tracked artists and playlists stay, because they are in the data folder and in Plex. So do your sign-ins.
 
-`latest` is the newest release. [Versions](running.md#versions) says what is new, how to hear of new ones, and how to get changes before they are released.
+`latest` is the newest release. [Versions](running.md#versions) says what is new, how to hear of new ones, how to get changes before they are released, and how to see which version you run.
 
 **To go back**, in this order, so that the earlier version never starts on data that the newer one has changed:
 

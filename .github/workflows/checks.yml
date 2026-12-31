@@ -68,13 +68,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # With the tags and all commits, to count them.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
-      - run: docker build --pull --build-arg "COMMIT=$GITHUB_SHA" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t tourtape .
+      # A number without a tag is about to be released with this very image, see Publish below.
+      - name: Count the changes since the release of this number
+        run: |
+          tag="v$(python -c "import tourtape; print(tourtape.__version__)")"
+          git tag --list | grep --quiet "^v" # Without the tags, every image would look like a release.
+          changes=0
+          if git rev-parse --quiet --verify "refs/tags/$tag"; then
+            changes=$(git rev-list --count --first-parent "refs/tags/$tag..HEAD")
+          fi
+          echo "CHANGES=$changes" >> "$GITHUB_ENV"
+      - run: docker build --pull --build-arg "COMMIT=$GITHUB_SHA" --build-arg "CHANGES=$CHANGES" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t tourtape .
       - run: pytest tests/image --image tourtape
       # A patch release can change these too, though few do.
       - name: Check that Python's notices are those of the version in the image

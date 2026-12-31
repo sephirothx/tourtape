@@ -53,6 +53,49 @@ def test_about_shows_the_version_and_the_commit(browser, signed_in, tourtape):
     assert installed.a["href"].endswith(f"/releases/tag/v{__version__}")
 
 
+def test_the_sidebar_shows_the_number_of_a_release_and_leads_to_about(browser, signed_in):
+    version = browser.open("/artists").one(".sidebar .version")
+    assert version.get_text(" ", strip=True) == f"Version {__version__}"
+    assert version["href"] == ABOUT
+
+
+@pytest.mark.parametrize(("changes", "words"), [(1, "1 change"), (12, "12 changes")])
+def test_edge_says_how_far_it_is_past_the_release(browser, signed_in, tourtape, changes, words):
+    tourtape.commit, tourtape.changes = "1a2b3c4d5e6f", changes
+    tourtape.restart()
+
+    page = browser.open(ABOUT)
+
+    version = page.one(".sidebar .version").get_text(" ", strip=True)
+    assert version == f"Version edge {__version__}+{changes} (1a2b3c4)"
+    installed = page.one("#installed")
+    said = f"This is Tourtape edge, {words} after {__version__} (commit 1a2b3c4)."
+    assert said in installed.get_text()
+    assert installed.a["href"].endswith("/blob/1a2b3c4d5e6f/CHANGELOG.md")
+
+
+def test_edge_hears_of_a_release_after_it(browser, signed_in, tourtape, github):
+    tourtape.commit, tourtape.changes = "1a2b3c4d5e6f", 12
+    tourtape.restart()
+    github.newest = f"v{__version__}"
+    page = turn(browser, "on")
+    assert "There is no newer release." in page.text
+    assert page.all(".news") == []
+
+    github.newest = "v99.0.0"
+    page = turn(browser, "on")
+
+    assert "Tourtape 99.0.0 is out." in page.one("#newer").text
+    assert "no newer release" not in page.text
+    assert page.all(NEWS)
+
+
+def test_nobody_sees_the_version_before_signing_in(browser, signed_in):
+    page = browser.submit(browser.open(ABOUT), "Sign out")
+    assert page.path == "/sign-in"
+    assert __version__ not in str(page.html)
+
+
 def test_github_is_not_asked_until_the_user_wants_it(browser, signed_in, github, clock):
     github.newest = "v99.0.0"
     assert_never_asked(github, clock, days=3)

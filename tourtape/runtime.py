@@ -7,6 +7,8 @@ from pathlib import Path
 from threading import Event
 from typing import Protocol
 
+from tourtape import __version__
+
 
 class Clock(Protocol):
     def now(self) -> datetime: ...
@@ -35,7 +37,9 @@ class Runtime:
     service_urls: Mapping[str, str] = field(default_factory=dict)  # Only tests fill this.
     setlistfm_requests_a_day: int = 1440  # What setlist.fm allows a standard key.
     host_names: Collection[str] = ()  # Extra names that Tourtape is reached by.
+    version: str = __version__  # Only the pictures of the README show another.
     commit: str = ""  # What the image was built from. Empty without one.
+    changes: int = 0  # How many the image has since the release of its version.
     migrations_dir: Path = Path(__file__).parent / "migrations"
 
     def service_url(self, name: str, default: str) -> str:

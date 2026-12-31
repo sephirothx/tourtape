@@ -31,7 +31,7 @@ To look at pages without real services, run `.venv/bin/python -m tests.demo`. It
 .venv/bin/python -m tests.readme_pictures
 ```
 
-If Git shows no change in `docs/pictures/` afterwards, they were still right. Another computer or version of Chrome can change them slightly, so look before you commit.
+If Git shows no change in `docs/pictures/` afterwards, they were still right. The version in them is always the same, so a release doesn't change them. Another computer or version of Chrome can change them slightly, so look before you commit.
 
 ## Where things go
 
@@ -59,7 +59,7 @@ To add something, add a file. Pages, migrations and fakes are found by themselve
 - **Lidarr:** `tourtape/lidarr.py` talks to it. `tourtape/albums.py` keeps which album it could add for each missing song, and alone sends album requests, after the user confirmed. `tourtape/album_searches.py` then has Lidarr search, and finds out whether it did. `tourtape/album_arrivals.py` notices when the album is there, and asks for a rebuild. The fake shows what Lidarr leaves undone, so don't make it kinder.
 - **MusicBrainz:** `tourtape/musicbrainz.py` finds albums for songs that Lidarr lists no album for, with at most one request a second. Only `tourtape/albums.py` uses it, and only while Lidarr is set to Ask.
 - **Media server:** what Plex can do for the rest of the app is listed in `tourtape/media_server/__init__.py`. Every request to the server goes through `Plex._request`, which checks the server before it sends the token. Only `Plex.picture` does that check itself, because a page waits for it.
-- **New versions:** `tourtape/releases.py` asks GitHub for the newest release, and only if the user turned that on.
+- **New versions:** `tourtape/releases.py` asks GitHub for the newest release, and only if the user turned that on. It also knows which version this is. An image learns its commit, and the number of changes since the last release, when the workflow builds it.
 - **Time:** never use `datetime.now` or `time.sleep`. Use `now()` and `wait_until(moment, wake)` of the runtime's clock. In tests time stands still, and a wait ends when the test calls `clock.advance(...)`. Use `let_time_pass` for a page that waits for setlist.fm.
 - **Fake:** a module in `tests/fakes/` with a `FakeService`, its fixture, and `SERVICES`, which maps service names to that fixture. Steps that many tests share are in `tests/steps.py`. After `connect_plex` the browser is signed in, for 90 days on the test's clock; use `sign_in_with_plex` for another browser.
 

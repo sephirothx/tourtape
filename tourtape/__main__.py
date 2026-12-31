@@ -50,7 +50,12 @@ def main() -> None:
     check_folder(data_dir)
     names = [name.strip() for name in options.hostnames.split(",") if name.strip()]
     app = create_app(
-        Runtime(data_dir=data_dir, host_names=names, commit=env("TOURTAPE_COMMIT", ""))
+        Runtime(
+            data_dir=data_dir,
+            host_names=names,
+            commit=env("TOURTAPE_COMMIT", ""),
+            changes=int(env("TOURTAPE_CHANGES") or 0),
+        )
     )
     family = socket.AF_INET6 if ":" in options.host else socket.AF_INET
     listener = socket.create_server((options.host, options.port), family=family)

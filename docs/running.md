@@ -23,7 +23,7 @@ All data is in the one data folder: `tourtape.db` (settings, artists, tours, the
 
 ## Versions
 
-**Settings, About** shows which version you run. [What changed](../CHANGELOG.md) is listed for each one.
+The sidebar shows which version you run, next to the name, but not on a phone or while it is collapsed. Click it for **Settings, About**, which always shows it. [What changed](../CHANGELOG.md) is listed for each one.
 
 - **To hear of new versions**, turn on **Look for new versions** there. It is off at first. Tourtape then asks GitHub at once and once a day, and marks Settings in the sidebar when there is one. GitHub sees your IP address and which version you run. Tourtape never updates itself.
 - **The numbers:** the last one goes up for fixes (0.1.1), the middle one for new features, or if you have to do something when you update (0.2.0). The notes say so then.
@@ -32,8 +32,10 @@ All data is in the one data folder: `tourtape.db` (settings, artists, tours, the
 |---|---|
 | `latest` | The newest release. Use this one. |
 | `0.1.0` | One release, which never changes. For going back. |
-| `edge` | Every change at once, before it is released. It shows the number of the last release, and its own commit. |
-| `sha-1a2b3c4` | One change, by its commit. |
+| `edge` | Every change at once, before it is released. See below for what it shows. |
+| `sha-1a2b3c4` | One change, by its commit. Between releases it shows the same as `edge`. |
+
+**On `edge`** the sidebar says edge, and for example `0.1.0+12 (1a2b3c4)`: 12 changes after 0.1.0, and the commit of the last one. A release is published as `edge` too. Until the next change, `edge` therefore shows only the number, like `latest`.
 
 **All of them work on x86-64 and on 64-bit ARM**, and Docker takes the one that fits. Version 0.1.0 and what came before it are for x86-64 only. So on ARM, use `edge` until there is a newer version.
 

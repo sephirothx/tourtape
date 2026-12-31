@@ -72,10 +72,11 @@ def services(request: Request) -> Services:
 
 def _shared_context(request: Request) -> dict[str, Any]:
     signed_in = request.state.session is not None
+    releases = services(request).releases
     with services(request).database.read() as conn:
         chosen = look.chosen(conn)
         missing_tally = tally(conn) if signed_in else None
-        newer = services(request).releases.newer(conn) if signed_in else None
+        newer = releases.newer(conn) if signed_in else None
         unfinished = signed_in and reached(conn) is not None
     media_server_name = services(request).media_server.name
     return {
@@ -85,6 +86,7 @@ def _shared_context(request: Request) -> dict[str, Any]:
         "settings": settings_for(media_server_name),
         "setup_unfinished": unfinished,
         "signed_in": signed_in,
+        "installed": releases if signed_in else None,  # Nobody else may see the version.
         "newer_version": newer,
         "missing_tally": missing_tally,  # None if signed out: nobody else may see it.
     }
