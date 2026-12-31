@@ -41,7 +41,14 @@ from tourtape.lidarr import (
     Track,
 )
 from tourtape.missing import MissingSong
-from tourtape.musicbrainz import Busy, MusicBrainz, MusicBrainzError, NoAnswerForSong, NotWanted
+from tourtape.musicbrainz import (
+    Busy,
+    MusicBrainz,
+    MusicBrainzError,
+    NoAnswerForSong,
+    NotWanted,
+    NotYet,
+)
 from tourtape.redaction import redact
 from tourtape.runtime import Clock
 
@@ -341,7 +348,8 @@ class Albums:
                 self._failed[artist.mbid] = trouble
 
     def _search_next(self, connection: Connection, facts: _Facts) -> datetime | None:
-        """Asks MusicBrainz about one song. If there is none now, returns when to look again."""
+        """Goes on asking MusicBrainz about one song. If nothing can be asked now, returns when to
+        look again."""
         now = self._clock.now()
         with self._lock:
             trouble, unanswered = self._search_trouble, dict(self._unanswered)
@@ -366,6 +374,13 @@ class Albums:
             with self._database.read() as conn:
                 return self._lidarr.in_use(conn) == connection
 
+        def stays_next() -> None:
+            """As part of the answer may be there."""
+            if tried_before:
+                self._searched[artist, song] = tried_before
+            else:
+                del self._searched[artist, song]
+
         failure, only_this = None, False
         try:
             tracks = self._musicbrainz.tracks(artist.mbid, song, still_wanted)
@@ -385,15 +400,15 @@ class Albums:
                     self.ask_again(conn, artist.mbid)
         except NotWanted:
             return None
+        except NotYet as error:
+            stays_next()
+            return error.until
         except Busy as error:
             with self._lock:
                 self._turned_away = 1 if error.got_further else self._turned_away + 1
                 usual = self._turned_away < BUSY_IS_USUAL
-                # It stays the next one, as part of the answer may be there. But not for ever.
-                if usual and tried_before:
-                    self._searched[artist, song] = tried_before
-                elif usual:
-                    del self._searched[artist, song]
+                if usual:  # Not for ever.
+                    stays_next()
                 self._search_trouble = _Trouble(
                     str(error),
                     self._clock.now(),

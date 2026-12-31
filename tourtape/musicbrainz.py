@@ -1,14 +1,15 @@
 """Asks MusicBrainz which albums of an artist have a song, for when Lidarr doesn't know one.
 
-It needs no key. It wants at most one request a second, and often turns most of them away. What it
-did answer about a song is kept until the rest is known too.
+It needs no key. It wants at most one request a second, and often turns most of them away. Nothing
+here waits for that, so other work can go on in between. What it did answer about a song is kept
+until the rest is known too.
 """
 
 import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx2
 
@@ -43,6 +44,14 @@ class Busy(MusicBrainzError):
         super().__init__("MusicBrainz is too busy to answer.")
         self.wait = wait
         self.got_further = got_further  # It answered something since the last time.
+
+
+class NotYet(Exception):
+    """The next request has to wait. Asking about the same song again goes on from there."""
+
+    def __init__(self, until: datetime):
+        super().__init__()
+        self.until = until
 
 
 class NotWanted(Exception):
@@ -83,13 +92,13 @@ class MusicBrainz:
 
         An album counts only if more than half of its editions have the song. Otherwise only
         special ones may have it, and Lidarr could get one without it. Raises NotWanted if
-        `still_wanted` says no before a request.
+        `still_wanted` says no before a request, and NotYet if it is too soon for one.
         """
         if self._song != (artist_mbid, song):
             self._song, self._answers = (artist_mbid, song), {}
         try:
             tracks = self._look_for(artist_mbid, song, still_wanted)
-        except Busy:
+        except Busy, NotYet:
             raise
         except Exception:
             self._song = None  # The answers may be why.
@@ -151,8 +160,9 @@ class MusicBrainz:
     def _ask(self, what: str, query: str, key: str, still_wanted: Callable[[], bool]) -> list[dict]:
         if query in self._answers:
             return self._answers[query]
-        # Not longer than the gap, in case the clock was set back.
-        self._clock.wait_until(min(self._quiet_until, self._clock.now() + GAP))
+        # Longer than the gap means that the clock was set back.
+        if timedelta(0) < self._quiet_until - self._clock.now() <= GAP:
+            raise NotYet(self._quiet_until)
         if not still_wanted():
             raise NotWanted
         params = {"query": query, "fmt": "json", "limit": str(MOST)}
