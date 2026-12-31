@@ -17,6 +17,7 @@ from tests.steps import (
     built_page,
     check_now,
     connect_lidarr,
+    is_building,
     let_time_pass,
     marks,
     rebuild,
@@ -751,6 +752,22 @@ def test_everything_else_goes_on_while_it_is_busy(
     plex.add_track(other, "Lost")
 
     assert "In your library" in marks(rebuild(browser, other)).values()
+
+
+def test_a_rebuild_does_not_wait_for_the_next_request(
+    browser, track_all, musicbrainz, setlistfm, band, other
+):
+    track_all((band, []), (other, ["Own"]))
+    musicbrainz.requests.clear()
+    setlistfm.add_show(band, "2026-06-02", [f"Lost {number}" for number in range(9)])
+    check_now(browser)
+    let_time_pass(browser, "/missing", lambda _: musicbrainz.requests)
+
+    # The clock stands still from here on, so MusicBrainz can't be asked again.
+    page = browser.submit(browser.open(f"/artists/{other.mbid}"), "Rebuild now")
+
+    browser.wait_for(page.path, lambda page: not is_building(page))
+    assert "Tourtape is asking Lidarr and MusicBrainz" in browser.open("/missing").text
 
 
 def test_it_is_told_where_to_complain(track_all, musicbrainz, band):
