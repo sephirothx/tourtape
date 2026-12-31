@@ -22,7 +22,6 @@
 .tour-buttons > form { min-width: 0; }
 #track.main { overflow-wrap: anywhere; }
 .tools { display: flex; gap: 2px; min-width: 0; }
-.tools > * { flex: 0 1 auto; min-width: 0; }
 .tour-buttons:not(:has(.play)) .tools { margin-left: -10px; }
 .tools:not(:has(*)) { display: none; }
 .tools :is(button, .button) { flex-direction: column; justify-content: center; gap: 4px; min-width: 84px; min-height: 60px; padding: 6px 8px; border-color: transparent; background: none; color: var(--dim); font-size: 13px; line-height: 1.5; text-align: center; }
