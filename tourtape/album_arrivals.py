@@ -2,8 +2,8 @@
 
 It first waits until Lidarr has the files, and then until the media server has scanned them. Both
 are asked often at first, and then less and less. Each time the artist's tracks changed, the tour
-playlist is rebuilt, as a scan can add an album in parts. It ends once none of the album's songs is
-missing. After a few days only a check notices them.
+playlist is rebuilt, as a scan can add an album in parts. Nothing is asked while none of the album's
+songs is missing. After a few days only a check notices them.
 
 What there is to do is in `album_arrivals`, so a restart goes on with it.
 """
@@ -71,17 +71,24 @@ class AlbumArrivals:
         with self._database.write() as conn:
             _tidy(conn, now)
             connection = self._lidarr.in_use(conn)
-            rows = [
-                row
-                for row in conn.execute("SELECT * FROM album_arrivals ORDER BY since, album_mbid")
-                if row["in_lidarr"] or (connection and row["address"] == connection.address)
-            ]
+            waiting = conn.execute(
+                "SELECT * FROM album_arrivals ORDER BY since, album_mbid"
+            ).fetchall()
+            awaited = _awaited(conn, waiting)
+        rows = [
+            row
+            for row in waiting
+            if awaited[row["album_mbid"]]
+            and (row["in_lidarr"] or (connection and row["address"] == connection.address))
+        ]
         self._look_at = {_key(row): self._look_at.get(_key(row), now) for row in rows}
         if not rows:
-            return now + LONGEST_PAUSE  # Lidarr can be turned on again.
+            # Lidarr can be turned on again, and the user can take back that they ignore a song.
+            return now + min((_pause(row, now, 1) for row in waiting), default=LONGEST_PAUSE)
         row = min(rows, key=lambda row: self._look_at[_key(row)])
         look_at = self._look_at[_key(row)]
-        if now < look_at <= now + _pause(row, now, len(rows)):  # Otherwise the clock was set back.
+        longest = max(_pause(row, now, len(rows)), TRY_AGAIN_AFTER)
+        if now < look_at <= now + longest + EACH:  # Otherwise the clock was set back.
             return look_at
         together = [row]
         try:
@@ -110,13 +117,11 @@ class AlbumArrivals:
         for one in together:
             pause = max(_pause(one, now, len(rows)), TRY_AGAIN_AFTER)
             self._look_at[_key(one)] = self._clock.now() + pause
+            if one["album_artist_mbid"] == row["album_artist_mbid"]:
+                self._look_at[_key(one)] += EACH  # It may be about this artist, so others go first.
         return None
 
     def _look_in_lidarr(self, connection: Connection, row: sqlite3.Row) -> None:
-        with self._database.write() as conn:
-            if not _awaited(conn, row):
-                _end(conn, row)
-                return
         album = self._lidarr.album_by_mbid(connection, row["album_mbid"])
         if album and album.files <= row["files_before"]:
             return
@@ -125,24 +130,16 @@ class AlbumArrivals:
                 _end(conn, row)
                 return
             conn.execute(
-                "UPDATE album_arrivals SET in_lidarr = 1, since = ?, seen ="
-                # What another album of this artist led to doesn't need a second rebuild.
-                " (SELECT max(seen) FROM album_arrivals WHERE in_lidarr = 1"
-                " AND album_artist_mbid = ?) WHERE album_mbid = ?",
-                [self._clock.now().isoformat(), row["album_artist_mbid"], row["album_mbid"]],
+                "UPDATE album_arrivals SET in_lidarr = 1, since = ?, seen = ? WHERE album_mbid = ?",
+                [self._clock.now().isoformat(), _seen_already(conn, row), row["album_mbid"]],
             )
             self._ask_again(conn, row["album_artist_mbid"])
         log.info("Lidarr has files of %s", row["album_title"])
 
     def _look_in_library(self, rows: list[sqlite3.Row]) -> None:
         """For albums by the same artist."""
-        with self._database.write() as conn:
-            awaited = set()
-            for row in rows:
-                artists = _awaited(conn, row)
-                awaited |= artists
-                if not artists:
-                    _end(conn, row)
+        with self._database.read() as conn:
+            awaited = set().union(*_awaited(conn, rows).values())
             pending = {artist.mbid for artist in missing.waiting(conn)}
         if awaited <= pending:
             return  # The rebuild sees by itself what is there.
@@ -152,9 +149,9 @@ class AlbumArrivals:
         if not tracks or all(row["seen"] == seen for row in rows):
             return
         with self._database.write() as conn:
-            conn.execute(
-                "UPDATE album_arrivals SET seen = ? WHERE in_lidarr = 1 AND album_artist_mbid = ?",
-                [seen, artist],
+            conn.executemany(
+                "UPDATE album_arrivals SET seen = ? WHERE album_mbid = ?",
+                [(seen, row["album_mbid"]) for row in rows],
             )
             for mbid in awaited:
                 self._playlists.ask(conn, mbid)  # It comes next, unless one failed lately.
@@ -215,12 +212,36 @@ def _end(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
     conn.execute("DELETE FROM album_arrivals WHERE album_mbid = ?", [row["album_mbid"]])
 
 
-def _awaited(conn: sqlite3.Connection, row: sqlite3.Row) -> set[str]:
-    """The artists who play songs of this album that are still missing, or that a rebuild has yet
-    to look for."""
-    songs = {(mbid, title) for mbid, title in json.loads(row["songs"])}
-    awaited = {s.artist_mbid for s in missing.songs(conn) if (s.artist_mbid, s.title) in songs}
-    return awaited | {a.mbid for a in missing.waiting(conn)} & {mbid for mbid, _ in songs}
+def _awaited(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> dict[str, set[str]]:
+    """For each album, the artists who play songs of it that are still missing, or that a rebuild
+    has yet to look for."""
+    still_missing = {(song.artist_mbid, song.title) for song in missing.songs(conn)}
+    pending = {artist.mbid for artist in missing.waiting(conn)}
+    return {
+        row["album_mbid"]: {
+            mbid
+            for mbid, title in json.loads(row["songs"])
+            if mbid in pending or (mbid, title) in still_missing
+        }
+        for row in rows
+    }
+
+
+def _seen_already(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
+    """What was seen for other albums by the same artist, if that led to a rebuild for everyone who
+    waits for this one. Then it needs no second one."""
+    others = conn.execute(
+        "SELECT * FROM album_arrivals WHERE in_lidarr = 1 AND album_artist_mbid = ?"
+        " AND seen NOTNULL",
+        [row["album_artist_mbid"]],
+    ).fetchall()
+    awaited = _awaited(conn, [row, *others])
+    mine = awaited.pop(row["album_mbid"])
+    for seen in {other["seen"] for other in others}:
+        same = [awaited[other["album_mbid"]] for other in others if other["seen"] == seen]
+        if mine <= set().union(*same):
+            return seen
+    return None
 
 
 def _pause(row: sqlite3.Row, now: datetime, waiting: int) -> timedelta:

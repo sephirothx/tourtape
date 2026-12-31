@@ -7,8 +7,10 @@ import time
 
 import pytest
 
+from tests.fakes.lidarr import FAILED
+from tests.fakes.plex import FAILED as PLEX_FAILED
 from tests.fakes.setlistfm import song
-from tests.steps import LIDARR_MODE, check_now, marks, rebuild
+from tests.steps import LIDARR_MODE, check_now, connect_lidarr, marks, rebuild
 from tests.test_album_searches import SEARCHED, activity_says, settle
 from tests.test_albums import (  # noqa: F401
     add,
@@ -284,3 +286,151 @@ def test_nothing_is_asked_once_the_song_was_found_elsewhere(browser, one_album, 
     settle(browser, 20)
 
     assert lidarr_looks(lidarr) == before
+
+
+@pytest.mark.parametrize("away", ["Lidarr", "Lidarr's albums", "Plex"])
+def test_a_service_that_is_away_is_not_asked_all_the_time(browser, one_album, lidarr, plex, away):
+    request(browser)
+    if away == "Plex":
+        plex.maintenance = True
+        one_album.files = {"Missing Song"}
+        service = plex
+    else:
+        lidarr.errors["GET /album" if away == "Lidarr's albums" else "GET /"] = FAILED
+        service = lidarr
+    settle(browser, 5, seconds=20)
+    before = len(service.requests)
+
+    time.sleep(0.5)  # The clock stands still.
+    assert len(service.requests) <= before + 10
+    settle(browser, 9, seconds=20)
+
+    assert len(service.requests) <= before + 40
+
+
+def test_two_artists_who_wait_for_albums_by_the_same_one(
+    browser, track_all, lidarr, plex, band, other
+):
+    alpha, beta = song("Alpha", cover="First Singer"), song("Beta", cover="First Singer")
+    singer = plex.add_artist("First Singer", alpha["cover"]["mbid"])
+    plex.add_track(singer, "Old")
+    known = lidarr.add_artist(singer)
+    first = lidarr.add_album(known, "Album A", ["Alpha"])
+    second = lidarr.add_album(known, "Album B", ["Beta"])
+    track_all((band, [alpha]), (other, [beta]))
+    request(browser, "Alpha")
+    request(browser, "Beta")
+    plex.add_track(singer, "Alpha", album="Album A")
+    plex.add_track(singer, "Beta", album="Album B")
+
+    first.files = {"Alpha"}
+    until_there(browser, band, "Alpha")
+    second.files = {"Beta"}
+
+    until_there(browser, other, "Beta")
+
+
+def test_taking_back_that_a_song_is_ignored_goes_on_waiting(browser, one_album, lidarr, plex, band):
+    request(browser)
+    page = browser.submit(browser.open("/missing"), "Ignore Missing Song")
+    settle(browser, 5)
+    before = lidarr_looks(lidarr)
+    settle(browser, 5)
+    assert lidarr_looks(lidarr) == before
+
+    browser.submit(page, "Undo")
+    one_album.files = {"Missing Song"}
+    settle(browser, 5, seconds=20)
+    plex.add_track(band, "Missing Song")
+
+    until_there(browser, band)
+
+
+def test_another_lidarr_is_not_asked(browser, one_album, lidarr, other_lidarr):
+    request(browser)
+    connect_lidarr(browser, other_lidarr)
+    settle(browser, 3)
+    before = lidarr_looks(other_lidarr)
+
+    settle(browser, 10)
+
+    assert lidarr_looks(other_lidarr) == before
+
+
+def test_an_artist_who_just_came_to_plex_is_found_at_once(browser, track_all, lidarr, plex, band):
+    """Although Tourtape read the artists a moment ago."""
+    borrowed = song("Borrowed", cover="First Singer")
+    singer = plex.add_artist("First Singer", borrowed["cover"]["mbid"])
+    plex.sections["1"].artists.remove(singer)
+    album = lidarr.add_album(lidarr.add_artist(singer), "Firsts", ["Borrowed"])
+    track_all((band, [borrowed]))
+    request(browser, "Borrowed")
+    rebuild(browser, band)  # Which reads them.
+    album.files = {"Borrowed"}
+    settle(browser, 3, seconds=20)
+
+    plex.sections["1"].artists.append(singer)
+    plex.add_track(singer, "Borrowed", album="Firsts")
+    before = browser.app.clock.moment
+    until_there(browser, band, "Borrowed")
+
+    assert (browser.app.clock.moment - before).total_seconds() <= 60
+
+
+def test_waiting_goes_on_after_the_clock_was_set_back(browser, one_album, lidarr):
+    request(browser)
+    settle(browser, 5, seconds=20)
+    browser.app.clock.advance(hours=-3)
+    check_now(browser)  # Which wakes the thread that waits for a time.
+    before = lidarr_looks(lidarr)
+
+    settle(browser, 12, seconds=20)
+
+    assert lidarr_looks(lidarr) >= before + 6
+
+
+def test_an_artist_whom_plex_can_not_list_does_not_hold_up_the_others(
+    browser, track_all, lidarr, plex, band, other
+):
+    first = lidarr.add_album(lidarr.add_artist(band), "Album A", ["Alpha"])
+    second = lidarr.add_album(lidarr.add_artist(other), "Album B", ["Beta"])
+    plex.add_track(other, "Old")
+    track_all((band, ["Alpha"]), (other, ["Old", "Beta"]))
+    request(browser, "Alpha")
+    request(browser, "Beta")
+    answer, failed = plex.handle, []
+
+    def handle(asked):
+        if asked.query.get("type") == "10" and asked.query.get("artist.id") == band.key:
+            failed.append(asked)
+            return PLEX_FAILED
+        return answer(asked)
+
+    plex.handle = handle
+    first.files = {"Alpha"}
+    settle(browser, 3, seconds=20)
+    second.files = {"Beta"}
+    settle(browser, 9, seconds=20)
+    plex.add_track(other, "Beta", album="Album B")
+    before = browser.app.clock.moment
+
+    until_there(browser, other, "Beta")
+
+    assert failed
+    assert (browser.app.clock.moment - before).total_seconds() <= 180
+
+
+def test_a_song_that_was_ignored_while_its_album_arrived(browser, track_all, lidarr, plex, band):
+    album = lidarr.add_album(lidarr.add_artist(band), "Sample Album", ["One", "Two"])
+    track_all((band, ["One", "Two"]))
+    request(browser, "One")
+    page = browser.submit(browser.open("/missing"), "Ignore Two")
+    album.files = {"One", "Two"}
+    plex.add_track(band, "One")
+    plex.add_track(band, "Two")
+    until_there(browser, band, "One")
+    settle(browser, 3, seconds=20)
+
+    browser.submit(page, "Undo")
+
+    until_there(browser, band, "Two")

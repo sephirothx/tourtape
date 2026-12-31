@@ -1,5 +1,5 @@
--- The albums that Lidarr searched for at the user's request, until their songs are in the media
--- server's library.
+-- The albums that Lidarr searched for at the user's request, for the days in which Tourtape looks
+-- whether their songs have arrived.
 CREATE TABLE album_arrivals (
     album_mbid TEXT PRIMARY KEY,
     album_title TEXT NOT NULL,

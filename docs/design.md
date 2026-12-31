@@ -189,7 +189,9 @@ Not decided by him:
 
 - It starts once Lidarr has searched, as shown there. If Lidarr had some tracks of the album before the request, only more of them count.
 - In the media server, Tourtape compares all tracks of the album's artist with its last look. Each change asks for a rebuild, also the first look, as the scan can be over by then. So it doesn't matter how the media server spells the album, or that it adds an album in parts. One look serves all albums by the same artist.
-- It ends once none of the songs that Tourtape would get from the album is missing, or if the album is gone from Lidarr. While Lidarr is off, it isn't asked.
+- Nothing is asked while none of the songs that Tourtape would get from the album is missing, so it goes on if the user takes back that they ignore one. It ends early if the album is gone from Lidarr. While Lidarr is off, it isn't asked.
+- If Lidarr or the media server is away, it is asked once a minute at most.
+- An album whose search was confirmed before the update waits for the next check.
 - With many albums at once, each is looked at less often. A rebuild that failed waits as usual.
 - A song by another artist on tour that is on the album too can still wait for the next check.
 
