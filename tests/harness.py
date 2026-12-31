@@ -58,7 +58,7 @@ def _starter() -> subprocess.Popen:
     return subprocess.Popen(
         [sys.executable, "-m", "tests.serve"],
         cwd=ROOT,
-        env={"PATH": os.environ["PATH"]},
+        env={"PATH": os.environ["PATH"], "FREEZE": os.environ.get("FREEZE", "")},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,

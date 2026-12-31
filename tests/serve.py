@@ -6,6 +6,7 @@ one process loads them once and then makes a copy of itself for each start, befo
 Nothing here can be reached from a normal start: `python -m tourtape` has no such options.
 """
 
+import gc
 import json
 import os
 import signal
@@ -79,30 +80,28 @@ def run(options: dict) -> None:
     serve(app, listener)
 
 
+running: set[int] = set()
+
+
 def start(options: dict) -> dict:
     """Port 0 means that the app ended before it listened."""
     reading, writing = os.pipe()
     pid = os.fork()
     if pid == 0:
-        status = 1
         try:
             os.dup2(writing, sys.stdout.fileno())
-            os.close(writing)
-            os.close(reading)
-            os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+            os.dup2(os.open(os.devnull, os.O_RDONLY), sys.stdin.fileno())
+            os.closerange(3, 256)
             run(options)
-            status = 0
-        except SystemExit as stopped:
-            status = stopped.code or 0
         except BaseException:
             traceback.print_exc()
         finally:
             sys.stderr.flush()
-            os._exit(status)
+            os._exit(0)  # Never goes on as another process that starts apps.
+    running.add(pid)
     os.close(writing)
     with os.fdopen(reading) as said:
-        port = said.readline().strip()
-    return {"pid": pid, "port": int(port or 0)}
+        return {"pid": pid, "port": int(said.readline() or 0)}
 
 
 def stop(pid: int) -> None:
@@ -111,6 +110,7 @@ def stop(pid: int) -> None:
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         if os.waitpid(pid, os.WNOHANG)[0]:
+            running.remove(pid)
             return
         time.sleep(0.005)
     kill(pid)
@@ -119,6 +119,7 @@ def stop(pid: int) -> None:
 def kill(pid: int) -> None:
     os.kill(pid, signal.SIGKILL)
     os.waitpid(pid, 0)
+    running.remove(pid)
 
 
 def freeze(pid: int) -> None:
@@ -130,10 +131,15 @@ def main() -> None:
     """Does what the harness asks for, one line each. Only this process can wait for the apps."""
     for name in pages._templates.env.list_templates(extensions=["html"]):
         pages._templates.env.get_template(name)
+    if os.environ.get("FREEZE"):
+        gc.collect()
+        gc.freeze()
     do = {"start": start, "stop": stop, "kill": kill, "freeze": freeze}
     for line in sys.stdin:
         name, *arguments = json.loads(line)
         print(json.dumps(do[name](*arguments)), flush=True)
+    for pid in list(running):  # The tests were cut off.
+        kill(pid)
 
 
 if __name__ == "__main__":

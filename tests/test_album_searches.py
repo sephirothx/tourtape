@@ -351,12 +351,12 @@ def test_many_albums_are_not_asked_about_all_the_time(browser, tourtape, one_alb
             [(True,)] * 59,
         )
         conn.commit()
-    tourtape.start()
 
     def looks() -> int:
         return sum(request.path.endswith("/command") for request in lidarr.requests)
 
     before = looks()
+    tourtape.start()
     browser.wait_for("/activity", lambda _: looks() >= before + 60)
     settle(browser, 10, seconds=10)
 

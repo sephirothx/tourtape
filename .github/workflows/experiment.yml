@@ -12,21 +12,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/3 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 2/3 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 3/3 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/4 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 2/4 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 3/4 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 4/4 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/6 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/1 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 6, part: 1/1 }
-          - { on: ubuntu-24.04-arm, code: new, fix: "", n: 4, part: 1/1 }
-          - { on: ubuntu-24.04, code: new, fix: "--dist=worksteal", n: 4, part: 1/1 }
-          - { on: ubuntu-24.04, code: new, fix: "--dist=worksteal", n: 4, part: 1/3 }
-          - { on: ubuntu-24.04-arm, code: new, fix: "", n: 4, part: 1/3 }
-    name: ${{ matrix.on }} ${{ matrix.code }} [${{ matrix.fix }}] n${{ matrix.n }} ${{ matrix.part }}
+          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/3, i: 0 }
+          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/3, i: 1 }
+          - { on: ubuntu-24.04, code: new, fix: "step25", n: 4, part: 1/3, i: 2 }
+          - { on: ubuntu-24.04, code: new, fix: "step25", n: 4, part: 1/3, i: 3 }
+          - { on: ubuntu-24.04, code: new, fix: "freeze", n: 4, part: 1/3, i: 4 }
+          - { on: ubuntu-24.04, code: new, fix: "freeze", n: 4, part: 1/3, i: 5 }
+          - { on: ubuntu-24.04, code: new, fix: "", n: 3, part: 1/3, i: 6 }
+          - { on: ubuntu-24.04, code: new, fix: "", n: 5, part: 1/3, i: 7 }
+          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/5, i: 8 }
+          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 2/5, i: 9 }
+          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 3/5, i: 10 }
+          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 4/5, i: 11 }
+          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 5/5, i: 12 }
+    name: ${{ matrix.on }} ${{ matrix.code }} [${{ matrix.fix }}] n${{ matrix.n }} ${{ matrix.part }} (${{ matrix.i }})
     runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
@@ -48,6 +47,10 @@ jobs:
         run: |
           sed -i 's/^\( *\)listener = socket.create_server.*/&\n\1listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)/' tests/serve.py
           grep -c TCP_NODELAY tests/serve.py
+      - if: matrix.fix == 'step25'
+        run: sed -i 's/seconds. float = 0.5/seconds: float = 0.25/' tests/steps.py && grep -c "= 0.25" tests/steps.py
+      - if: matrix.fix == 'freeze'
+        run: echo FREEZE=1 >> "$GITHUB_ENV"
       - if: contains(matrix.fix, 'quickstop')
         run: |
           sed -i 's/^\( *\)app.stop()/\1app.process.kill()\n\1app.stop()/' tests/conftest.py
@@ -55,6 +58,7 @@ jobs:
       - if: matrix.code == 'new'
         run: echo KILL=1 >> "$GITHUB_ENV"
       - run: |
+          python -c "import time; a = time.perf_counter(); sum(i * i % 7 for i in range(20_000_000)); print('RESULT bench median', round(time.perf_counter() - a, 2))"
           lscpu | grep -E "Model name|Thread|^CPU\(s\)"
           head -1 /proc/stat > before
           pytest -p meter ${{ startsWith(matrix.fix, '-') && matrix.fix || '' }} -n ${{ matrix.n }} --part=${{ matrix.part }} --basetemp=/dev/shm/tests --durations=0 --durations-min=0 > out.txt || status=$?
@@ -69,8 +73,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [base, base-nodelay, new]
-        try: [1, 2, 3]
+        code: [new]
+        try: [1, 2, 3, 4, 5, 6]
     name: stress ${{ matrix.code }} ${{ matrix.try }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -124,3 +128,16 @@ jobs:
           measure "app as it is"
           sed -i 's/^    # Always one process/    listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)\n&/' tourtape/server.py
           measure "app with nodelay"
+
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
+      - run: python profile_app.py
