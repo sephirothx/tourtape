@@ -752,12 +752,12 @@ class Albums:
         """Lidarr is set to get the album. What follows is up to album_searches.py."""
         conn.execute(
             "UPDATE album_requests SET state = 'accepted', since = ?, by_lidarr = ?,"
-            " searched_before = ?, had_files = ?, album_artist_mbid = ? WHERE id = ?",
+            " searched_before = ?, files_before = ?, album_artist_mbid = ? WHERE id = ?",
             [
                 self._clock.now().isoformat(),
                 by_lidarr,
                 before and before.searched,
-                before is not None and before.has_files,
+                before.files if before else 0,
                 offer.artist_mbid,
                 number,
             ],

@@ -8,6 +8,7 @@
 - To do, Missing is shorter: a card for each artist, and one line for each song with its album, how often it was played and one button. Tap a song's title to choose a track from your library or to ignore the song. Ignoring can be undone at once, and the page stays where it is.
 - Add All and Ignore All under To do, Missing do the same for a whole tour, or for all artists. A pop-up lists the albums first, to tick those that Lidarr should get.
 - Lidarr now really searches for the albums you add. Before, it often only monitored them, if it had the artist but not the album, or if the artist was new. Tourtape checks that the search took place, and Activity says so. If there was none, To do offers Search again, also for albums that you added before the update.
+- After Lidarr downloaded an album that you added, its songs join the tour playlist soon after Plex has them. Before, that waited for the next check or a rebuild.
 - To do says why a song has no Add album button, and asks who an unclear original artist is.
 - Covers are marked in the same words everywhere, such as "Bob Seger cover · Garage Inc."
 - Settings, Your choices stays where it is after you take a choice back.

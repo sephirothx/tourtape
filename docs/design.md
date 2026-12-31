@@ -169,13 +169,29 @@ What Lidarr does, by its source code (3.1.6 to 4.0.0):
 Not decided by him:
 
 - Tourtape sets no such flag. It asks for the search itself, once Lidarr has read the album. If Lidarr missed the album while it read the artist, Tourtape has it read the album first.
-- A search counts once Lidarr has a new time for the last search of the album. It has none if no indexer was asked. New files count too, but only if Lidarr had none of the album before.
+- A search counts once Lidarr has a new time for the last search of the album. It has none if no indexer was asked. More files of the album than before the request count too.
 - Lidarr can lose a change to an album while it reads the artist. Tourtape waits for that, for up to an hour, and sets the album again once if it was lost. It can't tell that from a user who stops monitoring the album in Lidarr in those first minutes.
 - A search that waits or runs in Lidarr is never started again. The second one comes a minute after the first at the earliest. In rare cases that can be a search too many: if Lidarr restarts during a search, or if its daily refresh of all artists reads this one at that very moment and loses the time of the search.
 - Everything by a new artist is left to Lidarr, as one search. If nothing shows after an hour, Tourtape asks for the chosen album once.
 - Otherwise nothing is searched if the album was removed or isn't monitored any more, or if a day has passed. After that, Tourtape says that it doesn't know. If it was off itself, it looks once more first.
 - With many albums at once, Tourtape looks at each less often, so that Lidarr isn't kept busy.
 - After the update, the last request for each album is looked at once. If Lidarr never searched for it, To do has Search again. Nothing is searched without the user.
+
+## When an album arrives
+
+Decided by Stefano on 2026-12-31:
+
+- Songs on an album that the user asked for should be matched as soon as possible, not only at the next check.
+- Tourtape polls, first Lidarr until it has the files, and then the media server. A webhook can come later: Lidarr's would only tell that Lidarr has the files.
+- It looks every 20 seconds for 5 minutes, every minute until 15 minutes, every 5 minutes until 2 hours, and every hour until 3 days. After that, only a check or a rebuild finds the songs. This starts again once Lidarr has the files.
+
+Not decided by him:
+
+- It starts once Lidarr has searched, as shown there. If Lidarr had some tracks of the album before the request, only more of them count.
+- In the media server, Tourtape compares all tracks of the album's artist with its last look. Each change asks for a rebuild, also the first look, as the scan can be over by then. So it doesn't matter how the media server spells the album, or that it adds an album in parts. One look serves all albums by the same artist.
+- It ends once none of the songs that Tourtape would get from the album is missing, or if the album is gone from Lidarr. While Lidarr is off, it isn't asked.
+- With many albums at once, each is looked at less often. A rebuild that failed waits as usual.
+- A song by another artist on tour that is on the album too can still wait for the next check.
 
 ## Activity
 

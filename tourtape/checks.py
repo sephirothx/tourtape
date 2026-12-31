@@ -1,11 +1,11 @@
 """The checks: those on the schedule, and those that the user starts.
 
 One thread does all work with tours and tour playlists, one thing after the other, so nothing
-overlaps. First come the searches that Lidarr has to do for the user (see album_searches.py), as
-they take only moments, then rebuilds that were asked for, then the artists of a check, then
-artists who wait for their first reading, then what Lidarr has to be asked (see albums.py), and last
-whether there is a newer Tourtape (see releases.py). What there is to do is in the database, so a
-restart goes on with it.
+overlaps. First come the searches that Lidarr has to do for the user (see album_searches.py) and
+whether their albums have arrived (see album_arrivals.py), as both take only moments, then rebuilds
+that were asked for, then the artists of a check, then artists who wait for their first reading,
+then what Lidarr has to be asked (see albums.py), and last whether there is a newer Tourtape (see
+releases.py). What there is to do is in the database, so a restart goes on with it.
 """
 
 import logging
@@ -17,6 +17,7 @@ from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
 from tourtape import entries, results, settings
+from tourtape.album_arrivals import AlbumArrivals
 from tourtape.album_searches import AlbumSearches
 from tourtape.albums import Albums
 from tourtape.database import Database
@@ -76,6 +77,7 @@ class Checks:
         playlists: Playlists,
         albums: Albums,
         searches: AlbumSearches,
+        arrivals: AlbumArrivals,
         releases: Releases,
         clock: Clock,
         time_zone: tzinfo,
@@ -87,6 +89,7 @@ class Checks:
         self._playlists = playlists
         self._albums = albums
         self._searches = searches
+        self._arrivals = arrivals
         self._releases = releases
         self._clock = clock
         self.time_zone = time_zone
@@ -211,6 +214,7 @@ class Checks:
         next_check = self.next_at() or self._clock.now() + timedelta(days=1)
         # The rest goes on in between, as there can be many of them.
         search_at = self._searches.do_next()
+        arrival_at = self._arrivals.do_next()
         rebuild_at = self._playlists.do_next()
         if not rebuild_at:
             return None
@@ -227,7 +231,9 @@ class Checks:
         elif self._is_due():
             self.start(by_user=False)
         elif (albums_at := self._albums.do_next()) and (look_at := self._releases.do_next()):
-            return search_at and min(search_at, rebuild_at, read_at, next_check, albums_at, look_at)
+            if not search_at or not arrival_at:
+                return None
+            return min(search_at, arrival_at, rebuild_at, read_at, next_check, albums_at, look_at)
         return None
 
     def _read(self, artist: Artist, check: int | None) -> None:

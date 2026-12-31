@@ -18,7 +18,7 @@ A check looks at the newest shows of each tracked artist. It runs every day at 0
 
 - **You can choose** every so many days or weeks, the weekday for weeks, and the time. For about once a month, take every 4 weeks.
 - **A change starts the count again**, with the next day that fits. Check now doesn't move the scheduled checks.
-- **Off:** only Check now looks for new shows. Songs that arrived in your library join at Check now or a rebuild. Only Check now then uses better matches by itself. An artist you start to track is still read at once.
+- **Off:** only Check now looks for new shows. Songs that arrived in your library join at Check now or a rebuild, and those on an album that you added through Lidarr soon after they arrive. Only Check now then uses better matches by itself. An artist you start to track is still read at once.
 
 - A check reads a whole tour again only if one of the newest shows changed, or after a week while the tour is running.
 - Songs that arrived in your library since the last check join the playlists.
@@ -70,6 +70,7 @@ Optional. Connect it under Settings, Connections, and choose Ask or Off under Mi
 
 - **Ask:** a missing song gets an Add album button if an album with it is found. With several, the earliest studio album is offered, whichever release you prefer in playlists. Then come EPs and singles, compilations, and live albums. A pop-up then lists the artist's albums with missing songs, with this one ticked. Nothing is sent until you confirm there. Lidarr then monitors the whole albums and searches for them.
 - **Whether it searched:** Activity says that Lidarr accepted the album, and then that it searched. That usually takes less than a minute, and longer if Lidarr is busy. If no search shows, Tourtape asks once more. After that, To do and Activity say so, and **Search again** is there. The usual reason is that no indexer in Lidarr has automatic search turned on. A search can also find nothing, which only Lidarr shows.
+- **Once it is downloaded:** Tourtape notices it by itself and rebuilds the tour playlist, so the song usually joins within a minute of its arrival in Plex. Let Plex scan by itself when music is added. Tourtape looks every 20 seconds at first and then less and less, for 3 days. After that, a check or a rebuild finds the song.
 - **Several at once:** under To do, Missing, **Add All** opens the same pop-up with all albums ticked, for one artist or for the whole list. **Ignore All** ignores the songs that Lidarr isn't getting, and **Undo** takes that back.
 - **Covers:** an album by the artist on tour comes first, then one by the original artist. If you count covers as missing, only the first is offered.
 - **MusicBrainz:** Lidarr's standard metadata profile lists only studio albums, and Lidarr may not have the artist. For songs that it lists no album for, Tourtape asks [MusicBrainz](https://musicbrainz.org/), which then sees the song's name and the artist's ID. That needs no account. An album that only some special editions have the song on isn't offered.
