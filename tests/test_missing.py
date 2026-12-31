@@ -515,3 +515,63 @@ def test_a_song_leaves_the_list_once_its_track_is_chosen(
     slow_plex.set()
     built_page(browser, band)
     assert missing_songs(browser.open("/missing")) == ["Two"]
+
+
+def during_a_rebuild(browser, plex, band, act):
+    """Does something while the artist's playlist is rebuilt, before the library is read."""
+    handle, done = plex.handle, []
+
+    def act_once(request):
+        if request.query.get("type") == "10" and not done:
+            done.append(request)
+            act()
+        return handle(request)
+
+    plex.handle = act_once
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild now")
+    built_page(browser, band)
+    assert done
+
+
+def test_a_track_chosen_during_a_rebuild_is_not_said_to_be_gone(
+    browser, track_all, plex, setlistfm, band
+):
+    plex.add_track(band, "Uno")
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    page = track_all(band)
+    [link] = [a for a in page.all("a[id$=-choose]") if "One" in text(a)]
+    page = browser.open(link["href"])
+    choose = next(form for form in page.all("form") if form.select_one("[name=track]"))
+    fields = {field["name"]: field["value"] for field in choose.select("[name][value]")}
+
+    during_a_rebuild(browser, plex, band, lambda: browser.post(choose["action"], **fields))
+
+    assert missing_songs(browser.open("/missing")) == ["Two"]
+    assert plex.playlists[0].songs == ["Uno"]
+    assert "No longer in your library" not in browser.open("/activity").text
+
+
+def test_a_song_that_arrives_while_it_is_ignored_stays_out_of_the_playlist(
+    browser, track_all, plex, setlistfm, band
+):
+    plex.add_track(band, "Owned")
+    setlistfm.add_show(band, "2026-06-01", ["Owned", "One"])
+    track_all(band)
+    plex.add_track(band, "One")
+
+    during_a_rebuild(browser, plex, band, lambda: ignore_of(browser, band, "One"))
+
+    assert plex.playlists[0].songs == ["Owned"]
+
+
+def test_an_artist_whose_songs_are_all_ignored_was_checked(
+    browser, track_all, slow_plex, setlistfm, band
+):
+    slow_plex.set()
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    browser.submit(track_all(band), "Ignore All songs for Sample Band")
+    slow_plex.clear()
+
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild now")
+
+    assert not_checked(browser.open("/missing")) == []

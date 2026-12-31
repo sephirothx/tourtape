@@ -285,8 +285,16 @@ class Playlists:
             )
             decided_now = song_choices.of(conn, mbid)
             by_choice |= _chosen_before(conn, tour["id"]) - decided_now.keys()
+            # Chosen meanwhile, so another rebuild follows. Until then nothing was found for it.
+            by_choice |= {
+                song
+                for song, choice in decided_now.items()
+                if choice.picked and (song not in decided or decided[song].picked != choice.picked)
+            }
             ignored_before = {song for song, choice in decided.items() if choice.ignored}
             ignored_now = {song for song, choice in decided_now.items() if choice.ignored}
+            if not left_behind and any(matches.get(song) for song in ignored_now):
+                self.ask(conn, mbid)  # Ignored just when it arrived, and this one still adds it.
             # What the user ignored meanwhile, or took back, stays as they see it.
             to_save = {s: found for s, found in matches.items() if found or s not in ignored_now}
             for song in ignored_before - ignored_now:
