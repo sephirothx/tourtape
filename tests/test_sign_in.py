@@ -148,7 +148,7 @@ def test_the_sign_in_page_gets_what_it_needs_to_look_right(browser, other_browse
     files = [tag.get("href") or tag["src"] for tag in page.all("link[href], script[src], img")]
     assert len(files) >= 4
     for file in files:
-        assert other_browser.open(file).path == file
+        assert other_browser.open(file).path == file.partition("?")[0]
     assert page.all("nav") == []
 
 

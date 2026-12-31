@@ -18,6 +18,7 @@
 - The page of a tour has a smaller header and icon buttons. Play in Plexamp is the round one. If Plexamp doesn't answer, a message says what to do.
 - A missing song on a tour's page has one small button, Missing. It leads to choosing a track from your library.
 - The sidebar shows which version you run, next to the name Tourtape. The image `edge` says so there, with the number of changes since the last release. A click opens Settings, About.
+- After an update, browsers load the new styles at once. Before, pages could look broken for a while.
 
 ## 0.1.0
 

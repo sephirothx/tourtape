@@ -1,5 +1,8 @@
 """What the user can choose about how pages look: the theme, and the view of artists and tours."""
 
+import re
+from hashlib import sha256
+
 import pytest
 
 from tests.steps import (
@@ -35,6 +38,23 @@ def tour(browser, plex_tv, setlistfm, band):
 
 def theme(page) -> tuple[str, str]:
     return page.html.html["data-theme"], page.one("meta[name=color-scheme]")["content"]
+
+
+# Styles and scripts
+
+
+def test_new_styles_and_scripts_have_new_addresses(browser, tour):
+    """A browser keeps files for a while without asking, also when an update changed them."""
+    for path in (tour, "/artists", "/missing", "/settings/connections", "/setup/artists"):
+        page = browser.open(path)
+        files = [tag["href"] for tag in page.all("link[rel=stylesheet]")]
+        files += [tag["src"] for tag in page.all("script[src]")]
+        assert len(files) > 2
+        for file in files:
+            content = browser.open(file).response.content
+            name, _, version = file.partition("?")
+            named = re.search(r"-\d+\.\d+", name)  # Its name has the version already.
+            assert named or version == sha256(content).hexdigest()[:16], file
 
 
 # The theme

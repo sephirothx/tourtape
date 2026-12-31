@@ -8,7 +8,7 @@ import logging
 import pkgutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from functools import wraps
+from functools import cache, wraps
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -95,6 +95,17 @@ def _shared_context(request: Request) -> dict[str, Any]:
 _templates = Jinja2Templates(
     directory=Path(__file__).parent.parent / "templates", context_processors=[_shared_context]
 )
+
+
+@cache
+def _static(name: str) -> str:
+    """The address of a style sheet or script. It changes with the content, as browsers keep files
+    for a while without asking, and an update would show new pages with old styles."""
+    content = (Path(__file__).parent.parent / "static" / name).read_bytes()
+    return f"/static/{name}?{sha256(content).hexdigest()[:16]}"
+
+
+_templates.env.globals["static"] = _static
 
 
 def render(request: Request, template: str, status_code: int = 200, **context: Any) -> Response:

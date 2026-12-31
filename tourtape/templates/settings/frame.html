@@ -2,8 +2,8 @@
 {% from "look_choice.html" import look_choice %}
 {% from "setting.html" import setting %}
 {% block title %}{{ tabs[tab] ~ " · " if tab }}Settings{% endblock %}
-{% block styles %}<link rel="stylesheet" href="/static/settings.css">{% endblock %}
-{% block scripts %}<script src="/static/settings.js" defer></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ static('settings.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ static('settings.js') }}" defer></script>{% endblock %}
 {% block main %}
 <h1>Settings</h1>
 <form id="find-setting" class="find" role="search" method="get" action="/settings/search" hx-get="/settings/search" hx-target="#results" hx-sync="this:replace"

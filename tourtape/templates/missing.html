@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "undo.html" import in_place %}
 {% block title %}Missing{% endblock %}
-{% block scripts %}<script src="/static/missing.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ static('missing.js') }}" defer></script>{% endblock %}
 {% block main %}
 {% include "missing_part.html" %}
 <dialog id="pop-up" aria-labelledby="add-albums"></dialog>
