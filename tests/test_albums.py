@@ -403,7 +403,7 @@ def test_a_search_that_fails_can_be_started_again(browser, one_album, lidarr):
     lidarr.errors["POST /command"] = FAILED
 
     add(browser)
-    let_time_pass(browser, "/activity", lambda page: "Failed" in requests(page)[0])
+    let_time_pass(browser, "/activity", lambda page: "Failed" in requests(page)[0], seconds=5)
 
     said = albums(missing_page(browser))["Missing Song"]
     assert "Lidarr is set to get Sample Album Lidarr didn't confirm the search" in said

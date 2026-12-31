@@ -93,13 +93,16 @@ def track(browser: Browser, artist) -> str:
     return page.path
 
 
-def let_time_pass(browser: Browser, path: str, until: Callable[[Page], bool]) -> Page:
-    """Reopens a page while the clock runs. Tourtape waits between requests to setlist.fm."""
+def let_time_pass(
+    browser: Browser, path: str, until: Callable[[Page], bool], *, seconds: float = 0.25
+) -> Page:
+    """Reopens a page while the clock runs. Tourtape waits between requests to setlist.fm. Take
+    longer steps for what lasts minutes, as each one loads the page."""
 
     def done(page: Page) -> bool:
         if until(page):
             return True
-        browser.app.clock.advance(seconds=0.25)
+        browser.app.clock.advance(seconds=seconds)
         return False
 
     return browser.wait_for(path, done)
