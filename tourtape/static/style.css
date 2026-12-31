@@ -90,7 +90,7 @@ main:focus, #found:focus, #choices:focus { outline: none; } /* Not controls: the
 .on-edge .label { grid-area: 1 / 2; z-index: 1; line-height: 1.2; }
 .sidebar .on-edge .version { grid-area: 1 / 2 / 3 / 4; display: grid; grid-template: subgrid / subgrid; gap: 0 10px; margin: 0; padding: 0; }
 .on-edge .version span:last-child { grid-area: 2 / 1 / 3 / 3; }
-.on-edge .edge { grid-area: 1 / 2; justify-self: start; align-self: center; margin-left: -3px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); font-size: 11.5px; font-weight: 600; line-height: 1.4; }
+.on-edge .edge { grid-area: 1 / 2; justify-self: start; align-self: center; margin-left: -3px; padding: 0 5px 2px; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); font-size: 11.5px; font-weight: 600; line-height: 1.22; } /* The font sits low in its line. */
 .sidebar form { display: block; margin-top: auto; }
 .sidebar :focus-visible { outline-offset: -3px; } /* Inside, as the sidebar cuts off the rest. */
 .sidebar .part { min-height: 36px; margin-left: 34px; font-size: 15px; }
