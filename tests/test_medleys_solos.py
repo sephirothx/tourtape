@@ -257,7 +257,7 @@ def test_shows_with_nothing_but_solos_are_ignored(build, setlistfm, band):
 
     page = build()
 
-    assert "Sample Tour , 1 June 2026" in page.text
+    assert "Sample Tour 1 Jun 2026" in page.text
     assert "Based on 1 show " in page.text
 
 
@@ -443,7 +443,7 @@ def test_reading_shows_while_plex_is_away_decides_nothing_for_good(
     plex.maintenance = True
     setlistfm.add_show(band, "2026-06-02", ["One", "Drum Solo", "Bass Solo"])
     setlistfm.add_show(band, "2026-06-03", ["One", "Drum Solo", "Bass Solo"])
-    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
     browser.submit(page, "Track Sample Band")
     page = let_time_pass(browser, page.path, lambda page: "Based on 3 shows" in page.text)
     assert played(page, "main") == ["One", "Drum Solo"]

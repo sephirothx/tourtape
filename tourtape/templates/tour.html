@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ artist.name }}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/tour.css">{% endblock %}
-{% block scripts %}<script src="/static/plexamp.js" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/plexamp.js" defer></script><script type="module" src="/static/tour.js"></script>{% endblock %}
 {% block main %}
 {% include "tour_part.html" %}
+{# plexamp.js fills this. It isn't in the part above, which is replaced now and then. #}
+<div id="plexamp-says" role="status"></div>
 {% endblock %}

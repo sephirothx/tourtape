@@ -329,7 +329,7 @@ def test_there_is_nothing_to_choose_for_an_own_recording_or_an_untracked_artist(
     browser, play, plex, band, namesakes
 ):
     page = play(TUNE)
-    browser.submit(page, "Stop tracking")
+    browser.submit(page, "Tracking")
     assert questions(browser.open(page.path)) == {}
     track(browser, band)
     plex.add_track(band, "Tune", album="Own")

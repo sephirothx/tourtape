@@ -50,7 +50,7 @@ def test_a_tracked_artist_gets_a_page_with_their_latest_tour(read_tour, setlistf
 
     assert page.title == "Sample Band"
     assert "Sample Tour" in page.text
-    assert "30 May 2026 to 3 June 2026" in page.text
+    assert page.one(".tour-dates").get_text() == "30 May to 3 Jun 2026"
     assert "Based on 3 shows" in page.text
     assert played(page, "main") == ["Opener", "Middle", "Closer"]
     assert played(page, "encore") == ["Goodbye"]
@@ -58,6 +58,30 @@ def test_a_tracked_artist_gets_a_page_with_their_latest_tour(read_tour, setlistf
     assert shares(page)["Opener"] == "100%"
     assert shares(page)["Rarity"] == "33%"
     assert page.all("a[href='https://www.setlist.fm/setlists/sample-band-00000017.html']")
+
+
+@pytest.mark.parametrize(
+    ("days", "expected"),
+    [
+        (["2026-06-01"], "1 Jun 2026"),
+        (["2026-06-01", "2026-06-12"], "1 Jun to 12 Jun 2026"),
+        (["2025-12-30", "2026-01-04"], "30 Dec 2025 to 4 Jan 2026"),
+    ],
+)
+def test_the_header_has_the_artist_the_tour_and_the_dates_with_the_state(
+    read_tour, setlistfm, band, days, expected
+):
+    for day in days:
+        setlistfm.add_show(band, day, ["First Song"])
+
+    header = read_tour().one(".tour-header")
+
+    assert header.h1.get_text() == "Sample Band"
+    assert header.select_one(".tour-name").get_text() == "Sample Tour"
+    when = header.select_one(".tour-when")
+    assert when.select_one(".tour-dates").get_text() == expected
+    assert when.select_one(".chip")
+    assert "Based on" not in header.get_text()
 
 
 # Which shows count
@@ -72,7 +96,7 @@ def test_a_tour_of_many_pages_is_read_as_a_whole(read_tour, setlistfm, band):
     page = read_tour()
 
     assert "Based on 45 shows" in page.text
-    assert "1 April 2026 to 15 May 2026" in page.text
+    assert page.one(".tour-dates").get_text() == "1 Apr to 15 May 2026"
     assert shares(page) == {"Always": "100%", "Early": "20%"}
 
 
@@ -162,7 +186,7 @@ def test_future_shows_and_shows_without_songs_are_ignored(read_tour, setlistfm, 
     page = read_tour()
 
     assert "Based on 1 show " in page.text
-    assert "Sample Tour , 1 June 2026" in page.text
+    assert "Sample Tour 1 Jun 2026" in page.text
     assert played(page, "main") == ["First Song"]
 
 
@@ -394,7 +418,7 @@ def test_the_switch_updates_the_artists_page_in_place(browser, tourtape, plex_tv
 
 def test_untracking_keeps_what_is_known(browser, read_tour, setlistfm, band):
     setlistfm.add_show(band, "2026-06-01", ["First Song"])
-    page = browser.submit(read_tour(), "Stop tracking")
+    page = browser.submit(read_tour(), "Tracking")
 
     assert state(page) == "Not tracked"
     assert played(page, "main") == ["First Song"]
@@ -407,7 +431,7 @@ def test_untracking_keeps_what_is_known(browser, read_tour, setlistfm, band):
 
 def test_a_newer_tour_takes_the_place_of_the_known_one(browser, read_tour, setlistfm, band):
     setlistfm.add_show(band, "2026-05-01", ["Old Song"], tour="Spring Tour")
-    page = browser.submit(read_tour(), "Stop tracking")
+    page = browser.submit(read_tour(), "Tracking")
     setlistfm.add_show(band, "2026-06-01", ["New Song"], tour="Summer Tour")
 
     browser.submit(page, "Track Sample Band")
@@ -421,7 +445,7 @@ def test_a_known_tour_stays_the_latest_after_many_shows_without_a_label(
     browser, read_tour, setlistfm, band
 ):
     setlistfm.add_show(band, "2020-01-01", ["First Song"])
-    page = browser.submit(read_tour(), "Stop tracking")
+    page = browser.submit(read_tour(), "Tracking")
     for number in range(120):
         day = date(2026, 6, 30) - timedelta(days=number)
         setlistfm.add_show(band, day.isoformat(), ["Some Song"], tour=None)
@@ -446,7 +470,7 @@ def test_an_artist_untracked_during_the_reading_stays_untracked(
     path = track(browser, band)
     page = let_time_pass(browser, path, lambda _: len(setlistfm.requests) > asked)
 
-    browser.submit(page, "Stop tracking")
+    browser.submit(page, "Tracking")
     track(browser, other)
     setlistfm.gate.set()
     tour_page(browser, other)  # Read after the first one, which is therefore finished.
@@ -551,7 +575,7 @@ def test_a_known_tour_stays_as_it_is_while_setlistfm_is_away(
     browser, read_tour, setlistfm, band, clock, trouble
 ):
     setlistfm.add_show(band, "2026-06-01", ["First Song"])
-    page = browser.submit(read_tour(), "Stop tracking")
+    page = browser.submit(read_tour(), "Tracking")
     setlistfm.add_show(band, "2026-06-02", ["Second Song"])
     match trouble:
         case "down" | "hanging":

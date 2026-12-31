@@ -62,7 +62,7 @@ def rows(browser, show: str = "all"):
 
 def decide(browser, band, title: str, answer: str, **more: str):
     page = browser.open(f"/artists/{band.mbid}?fix=1")
-    [link] = [a for a in page.all(".choose-track a") if words(a).endswith(title)]
+    [link] = [a for a in page.all("a[id^=choose-]") if words(a).endswith(title)]
     browser.post(link["href"], answer=answer, **more)
     built_page(browser, band)
 
@@ -182,7 +182,7 @@ def test_a_choice_during_a_rebuild_is_older_than_what_it_led_to(
     mine = plex.add_track(band, "Mine", album="My Album")
     track(browser, band)
     page = browser.open(f"{built_page(browser, band).path}?fix=1")
-    links = {words(a).split()[-1]: a["href"] for a in page.all(".choose-track a")}
+    links = {words(a).split()[-1]: a["href"] for a in page.all("a[id^=choose-]")}
     reached = hold(plex, lambda r: r.method != "GET" and "/playlists/" in r.path)
 
     browser.post(links["One"], answer="track", track=mine.key)

@@ -1,5 +1,6 @@
 """An artist's page: the switch that tracks them, and their latest tour."""
 
+import sqlite3
 from typing import Any
 from urllib.parse import quote
 
@@ -8,10 +9,12 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import entries, look, originals
+from tourtape import entries, look, missing, originals, tour_statistics
 from tourtape.library import Artist
 from tourtape.pages import not_found, render, render_part, services, takes_form, with_version
 from tourtape.pages.artists import list_context, looking_for
+from tourtape.playlists import Shown
+from tourtape.tours import Tour
 from tourtape.tracking import name_of
 
 
@@ -106,8 +109,12 @@ def _tour(request: Request) -> dict[str, Any] | None:
     artist = _library_artist(request, mbid)
     if not artist and not status.tracked:
         return None
+    playlist = services(request).playlists.show(mbid)
     with services(request).database.read() as conn:
         view = look.chosen(conn)["tour"]
+        statistics = (
+            _statistics(request, conn, status.tour, mbid, playlist) if status.tour else None
+        )
     shown = {
         "view": view,
         # A tracked artist can have left the library.
@@ -115,7 +122,8 @@ def _tour(request: Request) -> dict[str, Any] | None:
         "in_library": artist is not None,
         "status": status,
         "trouble": trouble if status.waiting else None,
-        "playlist": services(request).playlists.show(mbid),
+        "playlist": playlist,
+        "statistics": statistics,
         "key_missing": services(request).setlistfm.key() is None,
         "looking_for": looking_for(request.query_params),
         "fixing": _fixing(request),
@@ -123,6 +131,19 @@ def _tour(request: Request) -> dict[str, Any] | None:
         "fix_or_stop": _asked(request, fixing=not _fixing(request)),
     }
     return with_version(shown)
+
+
+def _statistics(
+    request: Request, conn: sqlite3.Connection, tour: Tour, mbid: str, playlist: Shown
+) -> tour_statistics.Statistics:
+    songs = [song for song in missing.songs(conn) if song.artist_mbid == mbid]
+    found = services(request).albums.show(conn, songs).offers or {} if songs else {}
+    offers = {song.song: found[song.id] for song in songs if song.id in found}
+    albums = tour_statistics.saved(conn, mbid)
+    statistics = tour_statistics.of(tour, mbid, albums, offers)
+    if playlist.in_library or albums:
+        return statistics
+    return tour_statistics.without_albums(statistics)  # Nobody has looked into the library yet.
 
 
 def _library_artist(request: Request, mbid: str) -> Artist | None:

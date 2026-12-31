@@ -69,7 +69,7 @@ def song_page(browser, page, title: str, fixing: bool = False):
         page = browser.open(page.one("#fix-matches")["href"])
     [link] = [
         a
-        for a in page.all(".choose-track a, a[id$=-choose], .row a.button")
+        for a in page.all("a[id^=choose-], a[id$=-choose], .row a.button")
         if words(a).endswith(title)
     ]
     return browser.open(link["href"])
@@ -139,7 +139,7 @@ def test_the_tour_page_leads_to_the_choice_and_back(browser, play, plex, band, v
     plex.add_track(band, "Other")
     page = play("Tune")
     page = choose_look(browser, page.path, view)
-    assert [words(a) for a in page.all(".choose-track a")] == [f"{BUTTON} for Tune"]
+    assert [words(a) for a in page.all("a[id^=choose-]")] == ["Missing : choose a track for Tune"]
 
     after = use(browser, song_page(browser, page, "Tune"), "Other")
 
@@ -152,7 +152,7 @@ def test_a_match_is_changed_only_after_fix_matches(browser, play, plex, band):
     plex.add_track(band, "Tune", album="Later", released="2000-01-01")
     page = play("Tune")
     assert albums(page) == {"Tune": "Studio"}
-    assert page.all(".choose-track") == []
+    assert page.all("a[id^=choose-]") == []
 
     page = song_page(browser, page, "Tune", fixing=True)
     assert "Tourtape uses Tune , from Studio" in words(page.one(".notice"))
@@ -401,7 +401,7 @@ def test_unknown_songs_have_no_page(browser, play, band):
 
 def test_the_pages_need_a_session(other_browser, play, band):
     page = play("Tune")
-    address = page.one(".choose-track a")["href"]
+    address = page.one("a[id^=choose-]")["href"]
     for path in (address, BETTER, CHOICES):
         assert "/sign-in" in other_browser.open(path).path
     other_browser.post(address, answer="ignore")
@@ -670,7 +670,7 @@ def test_settings_list_what_was_chosen_and_ignored(browser, mine, plex, band):
 
 
 def test_a_choice_can_be_undone_after_the_artist_is_no_longer_tracked(browser, mine, band):
-    browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
     page = browser.submit(browser.open(CHOICES), "Let Tourtape decide : Tune")
     assert page.all(".row") == []
 

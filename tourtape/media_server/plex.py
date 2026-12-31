@@ -420,8 +420,6 @@ class Plex:
             Link(
                 "Play in Plexamp",
                 f"http://127.0.0.1:32500{play}?{urlencode(on_computer)}",
-                "Play in Plexamp needs Plexamp to be open on this computer, with Remote Control on "
-                "in its settings.",
                 device="computer",
             ),
             Link(

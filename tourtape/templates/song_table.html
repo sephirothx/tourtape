@@ -1,16 +1,16 @@
-{% from "tour_words.html" import cover, mark, share_bar, source %}
+{% from "tour_words.html" import cover, share_bar, source %}
 {% macro song_table(songs, first_number) %}
 <table class="table song-table">
   <thead><tr><th class="number"><span class="unseen">Number</span></th><th>Song</th><th class="wide">Album</th><th class="played">Played</th></tr></thead>
   <tbody>
     {% for song in songs %}
     {% set recording = playlist.recordings.get(song.id) %}
-    <tr id="song-{{ song.id.key }}">
+    <tr id="song-{{ song.id.key }}"{% if playlist.in_library.get(song.id) is false %} class="missing"{% endif %}>
       <td class="number dim">{{ first_number + loop.index0 }}</td>
       <td>
         <span class="song">{{ song.title }}</span>
         {% if song.encore %}<span class="chip quiet">Encore</span>{% endif %}
-        {{ mark(playlist.in_library.get(song.id), song.id in playlist.ignored) }}
+        {{ state(song) }}
         {% if cover(song) %}<span class="under dim">{{ cover(song) }}</span>{% endif %}
         {% if recording %}<span class="under dim narrow-only">{{ source(recording) }}</span>{% endif %}
         {{ choice(song) }}

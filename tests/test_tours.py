@@ -22,7 +22,7 @@ def test_the_tours_page_lists_the_latest_and_the_earlier_tours(
     tour_page(browser, band)
     tour_page(browser, other)
 
-    browser.submit(browser.open(path), "Stop tracking")
+    browser.submit(browser.open(path), "Tracking")
     setlistfm.add_show(band, "2026-06-01", ["One", "Two", "Three"], tour="Summer Tour")
     track(browser, band)
     let_time_pass(browser, path, lambda page: "Summer Tour" in page.text)
@@ -46,7 +46,7 @@ def test_a_tour_stays_listed_when_its_artist_is_not_tracked_and_left_the_library
     connect_plex(browser, plex_tv)
     enter_key(browser)
     path = track(browser, band)
-    browser.submit(tour_page(browser, band), "Stop tracking")
+    browser.submit(tour_page(browser, band), "Tracking")
     plex.sections["1"].artists.clear()
     clock.advance(minutes=6)
     browser.open("/artists")

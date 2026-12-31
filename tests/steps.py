@@ -138,7 +138,7 @@ def is_building(page: Page) -> bool:
 
 
 def rebuild(browser: Browser, artist) -> Page:
-    browser.submit(built_page(browser, artist), "Rebuild now")
+    browser.submit(built_page(browser, artist), "Rebuild")
     return built_page(browser, artist)
 
 

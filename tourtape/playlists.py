@@ -16,7 +16,15 @@ from datetime import datetime, timedelta
 from functools import cache
 from typing import Any
 
-from tourtape import entries, originals, playlist_choices, results, solos, song_choices
+from tourtape import (
+    entries,
+    originals,
+    playlist_choices,
+    results,
+    solos,
+    song_choices,
+    tour_statistics,
+)
 from tourtape.database import Database
 from tourtape.library import Chosen, Library
 from tourtape.matching import Match, match
@@ -206,13 +214,11 @@ class Playlists:
         with self._database.read() as conn:
             choices = playlist_choices.chosen(conn)
             decided = song_choices.of(conn, tour["artist_mbid"])
-            songs = [
-                _song_id(row)
-                for row in conn.execute(
-                    "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
-                )
-                if row["typical"] or not _leaves_out(choices)
-            ]
+            rows = conn.execute(
+                "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
+            ).fetchall()
+        played = [_song_id(row) for row in rows]
+        songs = [_song_id(row) for row in rows if row["typical"] or not _leaves_out(choices)]
         mbid = tour["artist_mbid"]
 
         @cache  # An artist can be needed several times, also the one who played the songs.
@@ -236,6 +242,7 @@ class Playlists:
         songs = [song for song in songs if song.title in titles or not song.is_solo]
         songs = [song for song in songs if song not in decided or not decided[song].ignored]
         picks = {song: choice.picked for song, choice in decided.items() if choice.picked}
+        albums = tour_statistics.look_up(played, mbid, own_tracks, picks)
         matches = match(
             songs,
             own_tracks,
@@ -301,6 +308,7 @@ class Playlists:
                 if song in before and song not in matches:
                     to_save[song] = None
             _save_matches(conn, tour["id"], to_save, picked.keys() & decided_now.keys())
+            tour_statistics.save(conn, tour["id"], albums)
             conn.execute("UPDATE tours SET made_with = ? WHERE id = ?", [made_with, tour["id"]])
             if not left_behind:
                 # After another choice about covers or about this original artist, their recording
