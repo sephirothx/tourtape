@@ -140,6 +140,18 @@ def choose(
             *(track.id, track.guid, track.title, track.artist, artist_key, track.album),
         ],
     )
+    # So that no page has to wait for the rebuild.
+    conn.execute(
+        "UPDATE matches SET track_id = ?, album = ?, track_title = ?, by_original_artist = 0,"
+        " chosen = 1, recorded_by = ?"
+        " WHERE tour_id IN (SELECT id FROM tours WHERE artist_mbid = ? AND latest = 1)"
+        " AND title = ? AND original_artist = ? AND original_artist_mbid = ?",
+        [
+            *(track.id, track.album, track.title),
+            None if artist_key == mbid else track.artist,
+            *(mbid, *song),
+        ],
+    )
 
 
 def ignore(conn: sqlite3.Connection, mbid: str, artist: str, song: SongId) -> None:
@@ -162,6 +174,18 @@ def let_tourtape_decide(conn: sqlite3.Connection, mbid: str, song: SongId) -> No
         "DELETE FROM song_choices WHERE artist_mbid = ?"
         " AND title = ? AND original_artist = ? AND original_artist_mbid = ?",
         [mbid, *song],
+    )
+
+
+def stop_ignoring(conn: sqlite3.Connection, mbid: str, song: SongId) -> None:
+    """Forgets that the user ignored it, and lists it as missing again. This needs no rebuild: the
+    next check looks whether it still is."""
+    let_tourtape_decide(conn, mbid, song)
+    conn.execute(
+        "INSERT INTO matches (tour_id, title, original_artist, original_artist_mbid)"
+        " SELECT id, ?, ?, ? FROM tours WHERE artist_mbid = ? AND latest = 1"
+        " ON CONFLICT DO NOTHING",
+        [*song, mbid],
     )
 
 

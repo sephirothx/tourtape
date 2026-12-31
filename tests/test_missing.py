@@ -1,5 +1,7 @@
 """The Missing page: every missing song of the tracked artists' latest tours."""
 
+from threading import Event
+
 import pytest
 
 from tests.fakes.setlistfm import song
@@ -239,6 +241,75 @@ def test_ignoring_a_song_can_be_undone_at_once(browser, track_all, setlistfm, ba
     assert any("You let Tourtape decide again." in entry for entry in said)
 
 
+def test_all_songs_can_be_ignored_together(browser, track_all, setlistfm, band, other):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    setlistfm.add_show(other, "2026-06-01", ["One"])
+    page = track_all(band, other)
+    before = entries(page)
+    # The other artist has only one song, which has its own button.
+    assert [button["id"] for button in page.all("button[id^=ignore-all]")] == [
+        "ignore-all",
+        f"ignore-all-{band.mbid}",
+    ]
+
+    page = browser.submit(page, "Ignore All songs for Sample Band")
+
+    assert [entry[1] for entry in entries(page)] == ["Other Band"]
+    assert "2 songs are ignored" in text(page.one(".undo"))
+    page = browser.submit(page, "Undo")
+    assert entries(page) == before
+
+    page = browser.submit(page, "Ignore All songs of all artists")
+
+    assert entries(page) == []
+    assert "3 songs are ignored" in text(page.one(".undo"))
+    assert entries(browser.submit(page, "Undo")) == before
+
+
+def test_ignoring_and_undo_need_no_rebuild(browser, track_all, plex, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    before = entries(track_all(band))
+    plex.requests.clear()
+
+    page = ignore_of(browser, band, "One")
+    assert page.all(".spinner") == []  # Nothing about this list is still to come.
+    page = browser.submit(page, "Undo")
+
+    assert page.all(".spinner") == []
+    assert entries(page) == before
+    assert count(page) == "2"
+    assert plex.requests == []
+
+
+@pytest.mark.parametrize("answer", ["ignore", "undo"])
+def test_an_answer_during_a_rebuild_stays(browser, track_all, plex, setlistfm, band, answer):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two", "Three"])
+    [two] = [
+        form
+        for form in track_all(band).all("#missing form")
+        if form.button.get_text(" ", strip=True) == "Ignore Two"
+    ]
+    fields = {field["name"]: field["value"] for field in two.select("input")}
+    handle, answered = plex.handle, []
+
+    def answer_meanwhile(request):
+        """The user answers once the rebuild is on its way."""
+        if request.query.get("type") == "10" and not answered:
+            answered.append(request)
+            browser.post("/missing/ignore", **fields, answer=answer)
+        return handle(request)
+
+    if answer == "undo":
+        browser.post("/missing/ignore", **fields)
+    plex.handle = answer_meanwhile
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild now")
+    built_page(browser, band)
+
+    assert answered
+    left = missing_songs(browser.open("/missing"))
+    assert left == (["One", "Two", "Three"] if answer == "undo" else ["One", "Three"])
+
+
 def ignore_of(browser, artist, title: str):
     """Ignores this artist's song, as another artist can have one with the same title."""
     page = browser.open("/missing")
@@ -260,11 +331,11 @@ def test_only_missing_songs_can_be_ignored_here(browser, track_all, plex, setlis
         page.one("a[id$=-choose]")["href"].split("/songs/")[1][:16]
     }
 
-    page = browser.post("/missing/ignore", artist=band.mbid, songs=owned)
+    page = browser.post("/missing/ignore", songs=f"{band.mbid}:{owned}")
     assert page.path == "/missing"
     assert page.all(".undo") == []
     assert "You ignore" not in page.text
-    assert browser.post("/missing/ignore", artist="nobody", songs="x").path == "/missing"
+    assert browser.post("/missing/ignore", songs="nobody:x,,:").path == "/missing"
 
 
 def test_ignoring_needs_a_session(new_browser, browser, track_all, setlistfm, band):
@@ -320,7 +391,8 @@ def test_nothing_is_said_to_be_complete_before_the_shows_were_read(
     page = browser.wait_for("/missing", lambda page: page.all(".problem"))
 
     assert "Nothing is missing" not in page.text
-    assert "still has to check Sample Band" in page.text
+    assert not_checked(page) == ["Sample Band"]
+    assert page.all(".spinner") == []  # It is stuck, and the page says why.
     assert page.all(".problem a[href='/settings/connections#setting-setlistfm-key']")
 
 
@@ -335,7 +407,8 @@ def test_songs_that_were_not_looked_for_are_not_missing(
 
     assert missing_songs(page) == ["Three"]
     assert count(page) == "1"
-    assert "still has to check Sample Band" in page.text
+    assert not_checked(page) == ["Sample Band"]
+    assert page.all(".spinner") == []  # It is stuck, and the page says why.
 
     browser.submit(browser.open(f"/artists/{other.mbid}"), "Stop tracking")
     page = browser.open("/missing")
@@ -358,15 +431,87 @@ def test_another_library_starts_without_missing_songs(
 
     page = browser.open("/missing")
     assert (entries(page), count(page)) == ([], "")
-    assert "still has to check Sample Band" in page.text
+    assert not_checked(page) == ["Sample Band"]
+    assert page.all(".spinner") == []  # It is stuck, and the page says why.
 
 
 def test_many_waiting_artists_are_only_counted(browser, plex_tv, plex):
     artists = [plex.add_artist(f"Band {number}") for number in range(4)]
     connect_plex(browser, plex_tv)
-    for artist in artists:
+    for artist in artists[:3]:
         track(browser, artist)
+    assert not_checked(browser.open("/missing")) == ["Band 0", "Band 1", "Band 2"]
+
+    track(browser, artists[3])
+
+    assert not_checked(browser.open("/missing")) == ["4 artists"]
+
+
+def not_checked(page) -> list[str]:
+    return [
+        text(card.h2.select_one(".artist"))
+        for card in page.all(".missing-card")
+        if text(card.select_one(".tour")) == "Not checked yet"
+    ]
+
+
+@pytest.fixture
+def slow_plex(plex):
+    """Plex answers about tracks only once the gate is open."""
+    gate, handle = Event(), plex.handle
+
+    def wait(request):
+        if request.query.get("type") == "10":
+            gate.wait(20)
+        return handle(request)
+
+    plex.handle = wait
+    yield gate
+    gate.set()
+
+
+def test_the_card_shows_that_an_artist_is_being_checked(
+    browser, plex_tv, slow_plex, setlistfm, band, other
+):
+    setlistfm.add_show(band, "2026-06-01", ["One"])
+    connect_plex(browser, plex_tv)
+    enter_key(browser)
+    track(browser, band)
 
     page = browser.open("/missing")
+    assert not_checked(page) == ["Sample Band"]
+    assert len(page.all(".spinner")) == 1
 
-    assert "still has to check 4 artists" in page.text
+    slow_plex.set()
+    built_page(browser, band)
+    page = browser.open("/missing")
+    assert (missing_songs(page), not_checked(page), page.all(".spinner")) == (["One"], [], [])
+
+    slow_plex.clear()
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild now")
+    page = browser.open("/missing")
+    assert missing_songs(page) == ["One"]
+    assert len(page.all(f"#artist-{band.mbid} .spinner")) == 1
+
+
+def test_a_song_leaves_the_list_once_its_track_is_chosen(
+    browser, track_all, plex, slow_plex, setlistfm, band
+):
+    slow_plex.set()
+    plex.add_track(band, "Uno")
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    page = track_all(band)
+    [link] = [a for a in page.all("a[id$=-choose]") if "One" in text(a)]
+    page = browser.open(link["href"])
+    choose = next(form for form in page.all("form") if form.select_one("[name=track]"))
+    fields = {field["name"]: field["value"] for field in choose.select("[name][value]")}
+    slow_plex.clear()  # The rebuild has to wait.
+
+    browser.post(choose["action"], **fields)
+
+    page = browser.open("/missing")
+    assert missing_songs(page) == ["Two"]
+    assert count(page) == "1"
+    slow_plex.set()
+    built_page(browser, band)
+    assert missing_songs(browser.open("/missing")) == ["Two"]

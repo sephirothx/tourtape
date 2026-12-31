@@ -684,5 +684,5 @@ def test_adding_an_album_reminds_of_the_choice(browser, play, plex, lidarr, band
 
     page = browser.open(page.one("a[id$=-add]")["href"])
 
-    [link] = [a for a in page.all("main a") if words(a) == "Choose it from your library"]
+    [link] = [a for a in page.all("main a") if words(a) == "Browse library"]
     assert offered(browser.open(link["href"])) == ["Tone"]

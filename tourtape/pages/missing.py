@@ -1,7 +1,8 @@
 """The missing songs of all tracked artists' latest tours."""
 
 import sqlite3
-from dataclasses import dataclass
+from collections.abc import Collection
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -18,13 +19,13 @@ from tourtape.missing import MissingSong
 from tourtape.pages import (
     Part,
     SidebarEntry,
-    not_found,
     render,
     render_part,
     services,
     takes_form,
     with_version,
 )
+from tourtape.security import lead_to
 
 sidebar = SidebarEntry(
     "To do",
@@ -36,6 +37,9 @@ sidebar = SidebarEntry(
 )
 
 
+MOST_UNKNOWN = 3  # Artists with a card of their own before their songs were looked for.
+
+
 @dataclass(frozen=True)
 class Card:
     """What is missing of an artist's tour."""
@@ -44,6 +48,23 @@ class Card:
     tour_label: str
     songs: list[MissingSong]
     without_album: list[MissingSong]  # Those for which none was found.
+    together: Together
+
+
+@dataclass(frozen=True)
+class Together:
+    """What one button can do for several songs."""
+
+    albums: int  # So many can be added.
+    songs: list[MissingSong]  # Those to ignore. Not one that Lidarr gets or has already.
+
+    @property
+    def named(self) -> str:
+        """The songs in a form or an address, such as "artist:song.song,artist:song"."""
+        theirs: dict[str, list[str]] = {}
+        for song in self.songs:
+            theirs.setdefault(song.artist_mbid, []).append(_short(song.key))
+        return ",".join(f"{mbid}:{'.'.join(keys)}" for mbid, keys in theirs.items())
 
 
 def show(request: Request) -> Response:
@@ -70,23 +91,43 @@ def _list(request: Request) -> dict[str, Any]:
     unread = next((artist.mbid for artist in waiting if artist.for_shows), None)
     unmatched = next((artist.mbid for artist in waiting if not artist.for_shows), None)
     statuses = tracking.statuses() if not songs else {}
+    trouble = tracking.trouble(unread) if unread else None
+    playlist_trouble = playlists.show(unmatched).trouble if unmatched else None
+    unknown = [artist for artist in waiting if artist.is_unknown]
     shown = {
         "songs": songs,
         "cards": _cards(request, songs, lidarr, questions),
+        "together": _together(songs, lidarr),
         "all_ignored": ignored,
         "waiting": waiting,
+        # Not while there is trouble: the page says so then.
+        "checking": {
+            artist.mbid
+            for artist in waiting
+            if not (trouble if artist.for_shows else playlist_trouble)
+        },
+        # Those without a card. During the setup there can be many.
+        "unknown": [] if len(unknown) > MOST_UNKNOWN else _pictured(request, unknown),
+        "many_unknown": len(unknown) if len(unknown) > MOST_UNKNOWN else 0,
         "better": better,
         "lidarr": lidarr,
         "questions": questions,
         "sending": any(o.state == State.SENDING for o in (lidarr.offers or {}).values()),
-        "trouble": tracking.trouble(unread) if unread else None,
-        "playlist_trouble": playlists.show(unmatched).trouble if unmatched else None,
+        "trouble": trouble,
+        "playlist_trouble": playlist_trouble,
         "key_missing": services(request).setlistfm.key() is None,
         "tracked": bool(statuses),
         "other_songs_left_out": choices["other-songs"] == "leave_out",
         "any_tour": any(status.tour for status in statuses.values()),
     }
     return with_version(shown)
+
+
+def _pictured(request: Request, artists: list[missing.Waiting]) -> list[Artist]:
+    in_library = {artist.mbid: artist for artist in services(request).library.artists()}
+    return [
+        in_library.get(one.mbid) or Artist(one.mbid, one.mbid, one.name, None) for one in artists
+    ]
 
 
 def _cards(
@@ -109,59 +150,80 @@ def _cards(
             tour_label=missed[0].tour_label,
             songs=missed,
             without_album=[song for song in missed if song.id in nowhere],
+            together=_together(missed, lidarr),
         )
         for mbid, missed in theirs.items()
     ]
 
 
+def _together(songs: list[MissingSong], lidarr: Shown) -> Together:
+    offers = lidarr.offers or {}
+    open_ = [song for song in songs if song.id not in offers or offers[song.id].can_ask]
+    return Together(
+        albums=len({offers[song.id].album_mbid for song in open_ if song.id in offers}),
+        songs=open_,
+    )
+
+
+def _short(key: str) -> str:
+    return key[:8]  # There can be hundreds in an address.
+
+
+def _named(text: str) -> dict[str, set[str]]:
+    """The keys of the songs by their artist, from what `Together.named` gives."""
+    parts = [part.partition(":") for part in text.split(",")]
+    return {mbid: {_short(key) for key in keys.split(".")} for mbid, _, keys in parts if mbid}
+
+
 def _just_ignored(request: Request) -> dict[str, Any] | None:
     """The songs that the user ignored a moment ago on this page, to take that back."""
-    mbid = request.query_params.get("artist", "")
-    keys = request.query_params.get("ignored", "").split(",")
+    named = request.query_params.get("ignored", "")
     with services(request).database.read() as conn:
-        songs = [c.song for c in song_choices.of(conn, mbid).values() if c.ignored]
-    songs = [song for song in songs if song.key in keys]
-    return {"artist": mbid, "songs": songs} if songs else None
+        songs = [
+            choice.song
+            for mbid, keys in _named(named).items()
+            for choice in song_choices.of(conn, mbid).values()
+            if choice.ignored and _short(choice.song.key) in keys
+        ]
+    return {"named": named, "songs": songs} if songs else None
 
 
 @takes_form
 def ignore(request: Request, form: FormData) -> Response:
-    """Ignores missing songs of one artist, or takes that back."""
-    mbid, back = str(form.get("artist", "")), form.get("answer") == "undo"
-    keys = str(form.get("songs", "")).split(",")
+    """Ignores missing songs, or takes that back. No playlist has them either way, so none has to
+    be rebuilt."""
+    named, back = _named(str(form.get("songs", ""))), form.get("answer") == "undo"
     access, session = services(request).access, request.state.session
-    playlists = services(request).playlists
+    done = []
     try:
         with services(request).database.write() as conn:
             access.confirm(conn, session)
             if back:
-                choices = song_choices.of(conn, mbid).values()
-                found = {c.song: c.artist for c in choices if c.ignored}
+                choices = [c for mbid in named for c in song_choices.of(conn, mbid).values()]
+                found = [(c.artist_mbid, c.artist, c.song) for c in choices if c.ignored]
             else:
-                found = {s.song: s.artist for s in missing.songs(conn) if s.artist_mbid == mbid}
-            found = {song: artist for song, artist in found.items() if song.key in keys}
+                found = [(s.artist_mbid, s.artist, s.song) for s in missing.songs(conn)]
             now = services(request).clock.now()
-            for song, artist in found.items():
+            for mbid, artist, song in found:
+                if _short(song.key) not in named.get(mbid, ()):
+                    continue
                 if back:
-                    song_choices.let_tourtape_decide(conn, mbid, song)
+                    song_choices.stop_ignoring(conn, mbid, song)
                     message = "You let Tourtape decide again."
                 else:
                     song_choices.ignore(conn, mbid, artist, song)
                     message = "You ignored this song."
                 entries.by_user(conn, now, message, mbid, artist, song)
-            if found:
-                playlists.ask(conn, mbid)
+                done.append(mbid)
     except Refused:
         return RedirectResponse("/sign-in", 303)
-    if not found:
+    artists = list(dict.fromkeys(done))
+    if not artists:
         return RedirectResponse("/missing", 303)
-    playlists.go_on(mbid)
     # Back to the same artist, as the page can be long.
-    place = f"#artist-{quote(mbid, safe='')}"
-    if back:
-        return RedirectResponse(f"/missing{place}", 303)
-    ignored = urlencode({"artist": mbid, "ignored": ",".join(song.key for song in found)})
-    return RedirectResponse(f"/missing?{ignored}{place}", 303)
+    place = f"#artist-{quote(artists[0], safe='')}" if len(artists) == 1 else ""
+    query = "" if back else f"?{urlencode({'ignored': form['songs']})}"
+    return RedirectResponse(f"/missing{query}{place}", 303)
 
 
 def _questions(conn: sqlite3.Connection, songs: list[MissingSong]) -> dict[str, originals.Question]:
@@ -187,61 +249,131 @@ def show_count(request: Request) -> Response:
 # Asking Lidarr for an album
 
 
-def confirm_album(request: Request) -> Response:
-    """Names the album and says what will happen. Nothing is sent to Lidarr yet."""
-    song, offer = _offer(request)
-    if not song:
-        return RedirectResponse("/missing", 303)  # The page with the button was an old one.
-    if not offer or not offer.can_ask:
-        return _back_to(song)  # Which says how things stand.
-    return render(request, "add_album.html", song=song, offer=offer, problem=None)
+@dataclass(frozen=True)
+class ToAdd:
+    """An album that the user can have Lidarr get."""
+
+    offer: Offer
+    songs: list[MissingSong]  # Those that it has.
+
+
+@dataclass(frozen=True)
+class Choice:
+    """The albums to choose from."""
+
+    albums: list[ToAdd]
+    ticked: set[str]  # Their MusicBrainz IDs.
+    offers: dict[str, Offer]  # All by their MusicBrainz ID, also those that can't be asked for.
+    query: str  # Leads to the same choice.
+    song: MissingSong | None  # The one it was opened from.
+    everything: frozenset[str] = frozenset()  # New artists by whom Lidarr should get all albums.
+
+
+def choose_albums(request: Request) -> Response:
+    """Names the albums and says what will happen. Nothing is sent to Lidarr yet."""
+    choice = _choice(request)
+    if not choice or not choice.albums:
+        return lead_to(request, "/missing")  # The page with the button was an old one.
+    return _show_choice(request, choice)
+
+
+def _choice(request: Request) -> Choice | None:
+    """Of one artist's tour, also if it was opened from a song. Otherwise of all tours. None if
+    that song needs no album any more."""
+    song_id, mbid = request.query_params.get("song"), request.query_params.get("artist")
+    with services(request).database.read() as conn:
+        songs = missing.songs(conn)
+        offers = services(request).albums.show(conn, songs).offers or {}
+    first = chosen_from = None
+    if song_id:
+        chosen_from = next((song for song in songs if song.id == song_id), None)
+        first = chosen_from and offers.get(chosen_from.id)
+        if not chosen_from or not first or not first.can_ask:
+            return None
+        mbid = chosen_from.artist_mbid
+        songs.sort(key=lambda s: offers.get(s.id) != first)  # Its album comes first.
+    albums: dict[str, ToAdd] = {}
+    for song in songs:
+        offer = offers.get(song.id)
+        if offer and offer.can_ask and mbid in (None, song.artist_mbid):
+            albums.setdefault(offer.album_mbid, ToAdd(offer, [])).songs.append(song)
+    return Choice(
+        albums=list(albums.values()),
+        ticked={first.album_mbid} if first else set(albums),
+        offers={offer.album_mbid: offer for offer in offers.values()},
+        query=urlencode({"artist": mbid} if mbid else {}),
+        song=chosen_from,
+    )
+
+
+def _show_choice(request: Request, choice: Choice, problem: str | None = None) -> Response:
+    is_part = "hx-request" in request.headers  # For the pop-up.
+    return render(
+        request,
+        "add_albums_part.html" if is_part else "add_albums.html",
+        409 if problem else 200,
+        choice=choice,
+        problem=problem,
+        is_part=is_part,
+    )
 
 
 @takes_form
-def request_album(request: Request, form: FormData) -> Response:
-    song, offer = _offer(request)
-    if not song:
-        return not_found(request, "This song isn't missing any more.")
-    problem = None
-    if not offer:
-        problem = "Tourtape can't ask Lidarr for this album any more, so nothing was sent."
-    elif form.get("album") != offer.album_mbid:
-        problem = "Lidarr offers another album for this song now, so nothing was sent."
-    elif offer.artist_monitored is None and not form.get("new_artist"):
-        problem = f"Lidarr doesn't have {offer.artist} any more, so nothing was sent."
-    elif offer.state in (State.SENDING, State.SEARCHING):
-        return _back_to(song)  # It was pressed twice.
-    elif offer.state == State.HAS_SONG:
-        problem = f"Lidarr already has this song, on {offer.title}, so nothing was sent."
-    else:
+def add_albums(request: Request, form: FormData) -> Response:
+    choice = _choice(request)
+    if not choice:
+        return lead_to(request, "/missing")
+    ticked = [str(mbid) for mbid in form.getlist("album")]
+    there = {to_add.offer.album_mbid: to_add for to_add in choice.albums}
+    wanted = [there[mbid] for mbid in dict.fromkeys(ticked) if mbid in there]
+    everything = frozenset(str(mbid) for mbid in form.getlist("everything"))
+    problem = _why_not(choice, ticked, form.getlist("new_artist"), everything)
+    if not problem and wanted:
         access, session = services(request).access, request.state.session
         try:
             services(request).albums.request(
-                song, offer, lambda conn: access.confirm(conn, session)
+                [(to_add.songs[0], to_add.offer) for to_add in wanted],
+                lambda conn: access.confirm(conn, session),
+                everything,
             )
         except Refused:
-            return RedirectResponse("/missing", 303)  # Which leads to the sign-in page.
+            return lead_to(request, "/missing")  # Which leads to the sign-in page.
         except NotSent as error:
             problem = str(error)
-            _, offer = _offer(request)  # It can be different now.
-    if not problem:
-        return _back_to(song)
-    if offer and not offer.can_ask:
-        offer = None
-    return render(request, "add_album.html", 409, song=song, offer=offer, problem=problem)
-
-
-def _offer(request: Request) -> tuple[MissingSong | None, Offer | None]:
-    with services(request).database.read() as conn:
-        song = next(
-            (song for song in missing.songs(conn) if song.id == request.path_params["id"]), None
+            choice = _choice(request) or choice  # It can be different now.
+    if problem:
+        return _show_choice(
+            request, replace(choice, ticked=set(ticked), everything=everything), problem
         )
-        lidarr = services(request).albums.show(conn, [song] if song else [])
-    return song, (lidarr.offers or {}).get(song.id) if song else None
+    if "hx-request" in request.headers:
+        return Response(status_code=204)  # The pop-up closes, and the list is asked for again.
+    place = f"#{wanted[0].songs[0].id}" if len(wanted) == 1 else ""
+    return RedirectResponse(f"/missing{place}", 303)
 
 
-def _back_to(song: MissingSong) -> Response:
-    return RedirectResponse(f"/missing#{song.id}", 303)
+def _why_not(
+    choice: Choice, ticked: list[str], told_new: list[Any], everything: Collection[str]
+) -> str | None:
+    """Why these albums can't be asked for, in words. The user confirmed what they saw, so if
+    anything about that is different now, nothing is sent."""
+    if not ticked:
+        return "Tick at least one album."
+    for mbid in ticked:
+        offer = choice.offers.get(mbid)
+        if not choice.offers:
+            return "Tourtape can't ask Lidarr for albums any more, so nothing was sent."
+        if not offer:
+            return "Lidarr offers another album for a song now, so nothing was sent."
+        if offer.state == State.HAS_SONG:
+            return f"Lidarr already has this song, on {offer.title}, so nothing was sent."
+        # The other states need no words: it was pressed twice.
+        if offer.can_ask and offer.artist_monitored is None and offer.artist_mbid not in told_new:
+            return f"Lidarr doesn't have {offer.artist} any more, so nothing was sent."
+    artists = {choice.offers[mbid].artist_mbid for mbid in ticked}
+    for to_add in choice.albums:  # A script takes care of this in the pop-up.
+        if to_add.offer.artist_mbid in set(everything) - artists:
+            return f"To get everything by {to_add.offer.artist}, tick an album by them too."
+    return None
 
 
 routes = [
@@ -249,6 +381,6 @@ routes = [
     Route("/missing/list", show_part),
     Route("/missing/count", show_count),
     Route("/missing/ignore", ignore, methods=["POST"]),
-    Route("/missing/{id}/album", confirm_album),
-    Route("/missing/{id}/album", request_album, methods=["POST"]),
+    Route("/missing/add", choose_albums),
+    Route("/missing/add", add_albums, methods=["POST"]),
 ]

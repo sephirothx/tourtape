@@ -285,7 +285,14 @@ class Playlists:
             )
             decided_now = song_choices.of(conn, mbid)
             by_choice |= _chosen_before(conn, tour["id"]) - decided_now.keys()
-            _save_matches(conn, tour["id"], matches, picked.keys() & decided_now.keys())
+            ignored_before = {song for song, choice in decided.items() if choice.ignored}
+            ignored_now = {song for song, choice in decided_now.items() if choice.ignored}
+            # What the user ignored meanwhile, or took back, stays as they see it.
+            to_save = {s: found for s, found in matches.items() if found or s not in ignored_now}
+            for song in ignored_before - ignored_now:
+                if song in before and song not in matches:
+                    to_save[song] = None
+            _save_matches(conn, tour["id"], to_save, picked.keys() & decided_now.keys())
             conn.execute("UPDATE tours SET made_with = ? WHERE id = ?", [made_with, tour["id"]])
             if not left_behind:
                 # After another choice about covers or about this original artist, their recording

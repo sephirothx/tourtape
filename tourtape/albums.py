@@ -1,4 +1,4 @@
-"""The albums that Lidarr could add for missing songs, and asking it for one.
+"""The albums that Lidarr could add for missing songs, and asking it for them.
 
 An album by the artist on tour comes first. For a cover, one by the original artist comes next,
 unless the user counts such covers as missing. Lidarr is asked first. MusicBrainz is asked about
@@ -18,7 +18,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import Any, NoReturn
 
 from tourtape import (
     matching,
@@ -28,6 +28,7 @@ from tourtape import (
     originals,
     playlist_choices,
 )
+from tourtape.access import Refused
 from tourtape.database import Database
 from tourtape.lidarr import (
     Album,
@@ -40,16 +41,20 @@ from tourtape.lidarr import (
     Track,
 )
 from tourtape.missing import MissingSong
-from tourtape.musicbrainz import MusicBrainz, MusicBrainzError, NoAnswerForSong, NotWanted
+from tourtape.musicbrainz import Busy, MusicBrainz, MusicBrainzError, NoAnswerForSong, NotWanted
 from tourtape.redaction import redact
 from tourtape.runtime import Clock
 
 log = logging.getLogger(__name__)
 
 TRY_AGAIN_AFTER = timedelta(minutes=15)
-KEPT = 100
-# MusicBrainz is often busy for a moment. The wait gets longer each time, up to TRY_AGAIN_AFTER.
+KEPT = 100  # And all of the last day, as there can be more of them at once.
+# After trouble with MusicBrainz. The wait gets longer each time, up to TRY_AGAIN_AFTER.
 MUSICBRAINZ_AGAIN_AFTER = timedelta(seconds=30)
+# It is often busy, and turns most requests away then. That is no trouble until it goes on for this
+# many requests in a row.
+BUSY_IS_USUAL = 60
+BUSY_FOR_LONG = timedelta(minutes=1)  # The wait from then on.
 LOOK_AGAIN_AFTER = timedelta(days=7)  # For an album that MusicBrainz didn't know.
 
 
@@ -112,11 +117,25 @@ class NotSent(Exception):
     """Lidarr was asked to do nothing. The message is meant for the user."""
 
 
+class AlreadySet(NotSent):
+    """Because it gets the album anyway."""
+
+
+@dataclass(frozen=True)
+class _Request:
+    """One that is being carried out."""
+
+    number: int
+    offer: Offer
+    before: str | None  # The state of the last request for the same album.
+
+
 @dataclass(frozen=True)
 class _Trouble:
     message: str
     since: datetime
     lasts: timedelta = TRY_AGAIN_AFTER
+    is_usual: bool = False  # Nothing that the user has to know.
 
     @property
     def until(self) -> datetime:
@@ -177,6 +196,7 @@ class Albums:
         self._failed: dict[str, _Trouble] = {}  # It stops one artist, by MusicBrainz ID.
         self._search_trouble: _Trouble | None = None  # With MusicBrainz.
         self._search_failures = 0  # In a row.
+        self._turned_away = 0  # In a row, because MusicBrainz was busy.
         self._unanswered: dict[tuple[str, str], _Trouble] = {}  # It stops one song, as in _Known.
         self._tried: dict[str, datetime] = {}  # Only for the thread that asks.
         self._searched: dict[tuple[_Holder, str], datetime] = {}  # The same.
@@ -220,7 +240,7 @@ class Albums:
         with self._lock:
             self._trouble = self._search_trouble = None
             self._failed.clear()
-            self._search_failures = 0
+            self._search_failures = self._turned_away = 0
             self._unanswered.clear()
         self._wake.set()
 
@@ -339,6 +359,7 @@ class Albums:
         # As with the artists: those that were tried go last.
         wanted.sort(key=lambda one: ((at := self._searched.get(one)) is not None, at))
         artist, song = wanted[0]
+        tried_before = self._searched.get((artist, song))
         self._searched[artist, song] = now
 
         def still_wanted() -> bool:
@@ -364,6 +385,22 @@ class Albums:
                     self.ask_again(conn, artist.mbid)
         except NotWanted:
             return None
+        except Busy as error:
+            with self._lock:
+                self._turned_away = 1 if error.got_further else self._turned_away + 1
+                usual = self._turned_away < BUSY_IS_USUAL
+                # It stays the next one, as part of the answer may be there. But not for ever.
+                if usual and tried_before:
+                    self._searched[artist, song] = tried_before
+                elif usual:
+                    del self._searched[artist, song]
+                self._search_trouble = _Trouble(
+                    str(error),
+                    self._clock.now(),
+                    error.wait if usual else max(error.wait, BUSY_FOR_LONG),
+                    is_usual=usual,
+                )
+            return None
         except MusicBrainzError as error:
             log.warning("Could not look for %s by %s: %s", song, artist.name, error)
             failure, only_this = str(error), isinstance(error, NoAnswerForSong)
@@ -374,6 +411,7 @@ class Albums:
             if failure and not still_wanted():
                 return None
             self._search_trouble = None
+            self._turned_away = 0
             self._unanswered.pop((artist.mbid, song), None)
             if not failure or only_this:
                 self._search_failures = 0
@@ -415,7 +453,7 @@ class Albums:
         message = trouble.message if trouble else None
         if stuck and not message:
             message = f"{failed[stuck[0].mbid].message} This was about {stuck[0].name}."
-        if search_trouble and search_trouble.is_over(now):
+        if search_trouble and (search_trouble.is_usual or search_trouble.is_over(now)):
             search_trouble = None
         searches = not search_trouble and any(
             (artist.mbid, song) not in unanswered for artist, song in to_search
@@ -454,72 +492,163 @@ class Albums:
 
     def request(
         self,
-        song: MissingSong,
-        offer: Offer,
+        wanted: list[tuple[MissingSong, Offer]],
         confirm: Callable[[sqlite3.Connection], None],
+        everything: Collection[str] = (),
     ) -> None:
-        """Sets Lidarr to get the album, and has it search. An album that Lidarr doesn't have is
-        added first, with its artist if need be. The user must have confirmed exactly this album.
-        `confirm` raises if they may not do this any more.
+        """Sets Lidarr to get these albums, and has it search. An album that Lidarr doesn't have
+        is added first, with its artist if need be. The user must have confirmed exactly these
+        albums, each only once here. `confirm` raises if they may not do this any more.
+        `everything` has the MusicBrainz IDs of new artists by whom Lidarr should get all albums.
 
-        Raises NotSent if nothing was asked of Lidarr. What goes wrong later is kept with the
-        request. Does nothing if the same album is being asked for at this moment.
+        A single album is asked for at once, and this raises NotSent if nothing was asked of
+        Lidarr. Several take a while, so that happens in the background, and what goes wrong is
+        kept with each request. Leaves out an album that is being asked for at this moment.
         """
         with self._database.write() as conn:
+            confirm(conn)
             connection = self._lidarr.in_use(conn)
             if not connection:
                 raise NotSent("Lidarr is turned off, so nothing was sent.")
             # Taken before Lidarr is asked, so that a second click can't get the same answer.
-            taken = conn.execute(
-                "INSERT INTO album_requests (asked_at, artist_mbid, artist_name, song,"
-                " album_mbid, album_title, address, state)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, 'sending')"
-                " ON CONFLICT DO NOTHING",
-                [
-                    self._clock.now().isoformat(),
-                    song.artist_mbid,
-                    song.artist,
-                    song.title,
-                    offer.album_mbid,
-                    offer.title,
-                    connection.address,
-                ],
-            )
-            if not taken.rowcount:
-                return
-            number = taken.lastrowid
-            earlier = conn.execute(
-                "SELECT state FROM album_requests WHERE album_mbid = ? AND address = ?"
-                " AND id < ? ORDER BY id DESC LIMIT 1",
-                [offer.album_mbid, connection.address, number],
-            ).fetchone()
-        try:
-            album, new = self._look_at(connection, offer)
-            state = earlier and earlier["state"]
-            with self._database.write() as conn:
-                confirm(conn)
-                if self._lidarr.in_use(conn) != connection:
-                    raise NotSent("The Lidarr settings were changed just now, so nothing was sent.")
-                if not album and not new:
-                    self.ask_again(conn, offer.artist_mbid)
-                elif album and album.monitored:
-                    _is_set(conn, album.mbid)
-            if not album and not new:
-                raise NotSent(f"Lidarr doesn't have {offer.title} any more, so nothing was sent.")
-            if album and album.monitored and state != "unfinished":
-                if state != "searching":
-                    raise NotSent(
-                        f"Lidarr is already set to get {offer.title}, so nothing was sent."
+            taken = [
+                _Request(number, offer, self._before(conn, connection, number, offer))
+                for song, offer in wanted
+                if (number := self._take(conn, connection, song, offer))
+            ]
+        if len(wanted) == 1:
+            for one in taken:
+                try:
+                    self._carry_out(
+                        connection, one, [], confirm, one.offer.artist_mbid in everything
                     )
-                self._forget(number)  # The same request came twice.
-                return
-        except BaseException:
-            self._forget(number)
-            raise
-        self._send(connection, number, offer, album, new)
+                except BaseException:
+                    self._forget(one.number)
+                    raise
+        elif taken:
+            threading.Thread(
+                target=self._carry_out_all,
+                args=[connection, taken, confirm, set(everything)],
+                name="albums",
+                daemon=True,
+            ).start()
+
+    def _take(
+        self, conn: sqlite3.Connection, connection: Connection, song: MissingSong, offer: Offer
+    ) -> int | None:
+        """Notes the request. None if the same album is being asked for at this moment."""
+        taken = conn.execute(
+            "INSERT INTO album_requests (asked_at, artist_mbid, artist_name, song,"
+            " album_mbid, album_title, address, state)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, 'sending')"
+            " ON CONFLICT DO NOTHING",
+            [
+                self._clock.now().isoformat(),
+                song.artist_mbid,
+                song.artist,
+                song.title,
+                offer.album_mbid,
+                offer.title,
+                connection.address,
+            ],
+        )
+        return taken.lastrowid if taken.rowcount else None
+
+    @staticmethod
+    def _before(
+        conn: sqlite3.Connection, connection: Connection, number: int, offer: Offer
+    ) -> str | None:
+        """The state of the last request for the same album."""
+        row = conn.execute(
+            "SELECT state FROM album_requests WHERE album_mbid = ? AND address = ?"
+            " AND id < ? ORDER BY id DESC LIMIT 1",
+            [offer.album_mbid, connection.address, number],
+        ).fetchone()
+        return row["state"] if row else None
+
+    def _carry_out_all(
+        self,
+        connection: Connection,
+        taken: list[_Request],
+        confirm: Callable[[sqlite3.Connection], None],
+        everything: set[str],  # Loses those that Lidarr was told of.
+    ) -> None:
+        along: set[str] = set()  # The albums that Lidarr was told of along with a new artist.
+        for at, one in enumerate(taken):
+            # Not those that went wrong, as the user is told that nothing was sent for them.
+            others = [
+                other.offer.album_mbid
+                for other in taken[at + 1 :]
+                if other.offer.artist_mbid == one.offer.artist_mbid
+            ]
+            try:
+                artist = one.offer.artist_mbid
+                if self._carry_out(connection, one, others, confirm, artist in everything):
+                    along.update(others)
+                    everything.discard(artist)
+                continue
+            except AlreadySet:  # The user got what they want.
+                self._forget(one.number)
+                continue
+            except Refused:
+                problem, reason = "You were signed out, so nothing was sent.", ""
+            except NotSent as error:
+                problem, reason = str(error), str(error.__cause__ or "")
+            except Exception:
+                log.exception("The request for %s failed", one.offer.title)
+                problem = reason = "Something went wrong."
+            if one.offer.album_mbid in along:
+                problem = f"Lidarr was told of it along with its artist, but not more. {reason}"
+            with self._database.write() as conn:
+                conn.execute(
+                    "UPDATE album_requests SET state = 'unfinished', problem = ? WHERE id = ?",
+                    [redact(problem.strip()), one.number],
+                )
+            self._wake.set()
+
+    def _carry_out(
+        self,
+        connection: Connection,
+        one: _Request,
+        others: list[str],
+        confirm: Callable[[sqlite3.Connection], None],
+        everything: bool,
+    ) -> bool:
+        """Raises NotSent if nothing was asked of Lidarr. What goes wrong later is kept with the
+        request. `others` are further albums by this artist that are still to be asked for. Says
+        whether Lidarr was told of them too, which happens along with a new artist."""
+
+        def check(conn: sqlite3.Connection) -> None:
+            confirm(conn)
+            if self._lidarr.in_use(conn) != connection:
+                raise NotSent("The Lidarr settings were changed just now, so nothing was sent.")
+
+        offer = one.offer
+        with self._database.read() as conn:
+            check(conn)  # With several albums, some time has passed.
+        album, new = self._look_at(connection, offer, others, everything)
+        with self._database.write() as conn:
+            check(conn)
+            if not album and not new:
+                self.ask_again(conn, offer.artist_mbid)
+            elif album and album.monitored:
+                _is_set(conn, album.mbid)
+        if not album and not new:
+            raise NotSent(f"Lidarr doesn't have {offer.title} any more, so nothing was sent.")
+        if album and album.monitored and one.before != "unfinished":
+            if one.before != "searching":
+                raise AlreadySet(
+                    f"Lidarr is already set to get {offer.title}, so nothing was sent."
+                )
+            self._forget(one.number)  # The same request came twice.
+            return False
+        is_set = self._send(connection, one.number, offer, album, new)
+        if not new or new["artist"].get("id"):
+            return False
+        return is_set or self._has_artist(connection, offer)
 
     def _look_at(
-        self, connection: Connection, offer: Offer
+        self, connection: Connection, offer: Offer, others: list[str], everything: bool
     ) -> tuple[Album | None, dict[str, Any] | None]:
         """The album as it is in Lidarr now, or else what to send to add it. Neither if it was
         there, but is gone."""
@@ -530,11 +659,17 @@ class Albums:
                     return None, None
             else:
                 album = self._lidarr.album_by_mbid(connection, offer.album_mbid)
+            if album and everything:
+                self._too_late_for_everything(offer)
             if not album or not album.monitored:
-                self._lidarr.check_settled(connection, offer.artist_mbid)
+                self._lidarr.check_settled(connection, offer.artist_mbid, offer.album_mbid)
             if album:
                 return album, None
-            new = self._lidarr.prepare(connection, offer.album_mbid, offer.artist_mbid)
+            new = self._lidarr.prepare(
+                connection, offer.album_mbid, offer.artist_mbid, others, everything=everything
+            )
+            if new["artist"].get("id") and everything:
+                self._too_late_for_everything(offer)
             if new["artist"].get("id") or offer.artist_monitored is None:
                 return None, new
             # The user was asked about an album only, not about its artist.
@@ -548,11 +683,36 @@ class Albums:
         except LidarrError as error:
             raise NotSent(f"{error} Nothing was sent.") from error
 
+    def _too_late_for_everything(self, offer: Offer) -> NoReturn:
+        """That is possible only while adding the artist."""
+        with self._database.write() as conn:
+            self.ask_again(conn, offer.artist_mbid)
+        raise NotSent(
+            f"Lidarr has {offer.artist} by now, so Tourtape can't have it get everything by them."
+            " Nothing was sent."
+        )
+
     def _forget(self, number: int) -> None:
         """Nothing was sent, so it was no request."""
         with self._database.write() as conn:
             conn.execute("DELETE FROM album_requests WHERE id = ?", [number])
         self._wake.set()
+
+    def _has_artist(self, connection: Connection, offer: Offer) -> bool:
+        """Whether a new artist got there, although Lidarr didn't confirm the album."""
+        try:
+            return self._lidarr.artist(connection, offer.artist_mbid) is not None
+        except LidarrError:
+            return False  # If they did, the next album finds out.
+
+    def _got(self, connection: Connection, offer: Offer) -> bool:
+        """Whether Lidarr has the album after all. Right after it added an artist, it can add their
+        other albums itself, just before it is asked to."""
+        try:
+            album = self._lidarr.album_by_mbid(connection, offer.album_mbid)
+        except LidarrError:
+            return False
+        return album is not None and album.monitored
 
     def _send(
         self,
@@ -561,7 +721,8 @@ class Albums:
         offer: Offer,
         album: Album | None,
         new: dict[str, Any] | None,
-    ) -> None:
+    ) -> bool:
+        """Says whether Lidarr is set to get the album now, as far as it told."""
         is_set, problem = album is not None and album.monitored, None
         try:
             if album:
@@ -573,14 +734,17 @@ class Albums:
                 self._lidarr.add(connection, new)
                 is_set = True
         except Exception as error:
-            if isinstance(error, LidarrError):
+            if new and self._got(connection, offer):
+                is_set = True
+            elif isinstance(error, LidarrError):
                 log.warning("Lidarr didn't accept the request for %s: %s", offer.title, error)
                 reason = str(error)
             else:
                 log.exception("The request for %s failed", offer.title)
                 reason = "Something went wrong."
-            missed = "the search" if is_set else "the request"
-            problem = f"Lidarr didn't confirm {missed}. {reason}"
+            if not (new and is_set):
+                missed = "the search" if is_set else "the request"
+                problem = f"Lidarr didn't confirm {missed}. {reason}"
         else:
             log.info("Lidarr searches for %s by %s", offer.title, offer.artist)
         with self._database.write() as conn:
@@ -589,15 +753,16 @@ class Albums:
                 ["unfinished" if problem else "searching", problem and redact(problem), number],
             )
             conn.execute(
-                "DELETE FROM album_requests WHERE state != 'sending' AND id NOT IN"
+                "DELETE FROM album_requests WHERE state != 'sending' AND asked_at < ? AND id NOT IN"
                 " (SELECT id FROM album_requests ORDER BY id DESC LIMIT ?)",
-                [KEPT],
+                [(self._clock.now() - timedelta(days=1)).isoformat(), KEPT],
             )
             if is_set:
                 _is_set(conn, offer.album_mbid)
             # Also because it may have done it, even if its answer didn't arrive.
             self.ask_again(conn, offer.artist_mbid)
         self._wake.set()
+        return is_set
 
 
 @dataclass(frozen=True)

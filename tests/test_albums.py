@@ -27,6 +27,7 @@ from tests.steps import (
 
 MONITOR = "PUT /api/v1/album/monitor"
 SEARCH = "POST /api/v1/command"
+ADD_ONE = "Add albums"
 
 
 @pytest.fixture
@@ -102,7 +103,14 @@ def confirmation(browser, title: str = "Missing Song"):
 
 
 def add(browser, title: str = "Missing Song"):
-    return browser.submit(confirmation(browser, title), "Add the whole album")
+    return browser.submit(confirmation(browser, title), ADD_ONE)
+
+
+def ticked(page) -> dict[str, bool]:
+    """The albums to choose from, and whether each is ticked."""
+    return {
+        row.strong.get_text(): row.input.has_attr("checked") for row in page.all(".add-albums li")
+    }
 
 
 def requests(page) -> list[str]:
@@ -223,8 +231,8 @@ def test_an_album_that_lidarr_already_gets_or_has_needs_no_button(browser, track
     }
     # Not by typing the address either.
     row = page.all(".missing-song")[0]["id"]
-    assert browser.open(f"/missing/{row}/album").path == "/missing"
-    browser.post(f"/missing/{row}/album", album=lidarr.albums[0].mbid)
+    assert browser.open(f"/missing/add?song={row}").path == "/missing"
+    browser.post("/missing/add", album=lidarr.albums[0].mbid)
     assert lidarr.sent == []
 
 
@@ -239,12 +247,12 @@ def test_an_album_is_added_after_the_user_confirmed(browser, track_all, lidarr, 
 
     page = confirmation(browser)
 
-    assert "Add On Stage?" in page.title
-    assert "whole album" in page.text
+    assert ticked(page) == {"On Stage": True, "Unrelated": False}
+    assert "whole albums" in page.text
     assert "Album, Live" in page.text  # So that this is no surprise.
     assert lidarr.sent == []
 
-    page = browser.submit(page, "Add the whole album")
+    page = browser.submit(page, ADD_ONE)
 
     assert page.path == "/missing"
     assert (lidarr.monitored, lidarr.searches) == (["On Stage"], [["On Stage"]])
@@ -281,7 +289,7 @@ def test_pressing_twice_sends_once(browser, other_browser, plex_tv, tourtape, on
     before = len(lidarr.requests)
     lidarr.gate.clear()
     clicks = [
-        Thread(target=visitor.submit, args=[page, "Add the whole album"], daemon=True)
+        Thread(target=visitor.submit, args=[page, ADD_ONE], daemon=True)
         for visitor, page in ((browser, first), (other_browser, second))
     ]
     for click in clicks:
@@ -297,7 +305,7 @@ def test_pressing_twice_sends_once(browser, other_browser, plex_tv, tourtape, on
     assert [visitor.pages[-1].path for visitor in (browser, other_browser)] == ["/missing"] * 2
 
     # And once more, with the page that was open before.
-    page = browser.submit(first, "Add the whole album")
+    page = browser.submit(first, ADD_ONE)
 
     assert page.path == "/missing"
     assert lidarr.searches == [["Sample Album"]]
@@ -315,7 +323,7 @@ def test_lidarr_is_looked_at_again_before_anything_is_sent(
         "replaced": "doesn't have Sample Album any more",
         "down": "can't reach Lidarr",
         "refused": "refused this key",
-        "off": "can't ask Lidarr for this album any more",
+        "off": "can't ask Lidarr for albums any more",
     }[change]
     if change == "monitored":
         one_album.monitored = True
@@ -330,7 +338,7 @@ def test_lidarr_is_looked_at_again_before_anything_is_sent(
     else:
         browser.submit(browser.open(LIDARR_MODE), "Save", mode="off")
 
-    page = browser.submit(page, "Add the whole album")
+    page = browser.submit(page, ADD_ONE)
 
     assert says in page.one(".problem").get_text()
     assert "othing was sent" in page.text
@@ -344,7 +352,7 @@ def test_nothing_is_sent_if_lidarr_has_the_song_by_now(browser, one_album, lidar
     check_now(browser)
     missing_page(browser)
 
-    page = browser.submit(page, "Add the whole album")
+    page = browser.submit(page, ADD_ONE)
 
     assert "already has this song" in page.one(".problem").get_text()
     assert lidarr.sent == []
@@ -356,10 +364,10 @@ def test_only_the_album_that_was_confirmed_is_added(browser, one_album, lidarr):
     check_now(browser)
     assert "On Even Earlier" in albums(missing_page(browser))["Missing Song"]
 
-    page = browser.submit(page, "Add the whole album")
+    page = browser.submit(page, ADD_ONE)
 
     assert "another album" in page.one(".problem").get_text()
-    assert "Add Even Earlier?" in page.title
+    assert ticked(page) == {"Even Earlier": False}
     assert lidarr.sent == []
 
 
@@ -374,7 +382,7 @@ def test_nothing_is_sent_if_the_session_ended_meanwhile(
     page = confirmation(other_browser)
     before = len(lidarr.requests)
     lidarr.gate.clear()
-    slow = Thread(target=other_browser.submit, args=[page, "Add the whole album"], daemon=True)
+    slow = Thread(target=other_browser.submit, args=[page, ADD_ONE], daemon=True)
     slow.start()
     deadline = time.monotonic() + 8
     while len(lidarr.requests) == before:
@@ -402,7 +410,7 @@ def test_a_search_that_fails_can_be_started_again(browser, one_album, lidarr):
     assert "Failed" in entry
 
     lidarr.errors.clear()
-    browser.submit(confirmation(browser), "Search again")
+    browser.submit(confirmation(browser), ADD_ONE)
 
     assert lidarr.sent == [MONITOR, SEARCH, SEARCH]
     assert "Requested" in albums(missing_page(browser))["Missing Song"]
@@ -433,7 +441,7 @@ def test_a_stop_during_a_request_does_not_block_the_next_one(browser, tourtape, 
 
     def press():
         with suppress(httpx2.HTTPError):  # The connection breaks.
-            browser.submit(page, "Add the whole album")
+            browser.submit(page, ADD_ONE)
 
     click = Thread(target=press, daemon=True)
     click.start()
@@ -463,7 +471,7 @@ def test_a_stop_after_the_album_was_set_is_noticed(browser, tourtape, one_album,
 
     lidarr.handle = stop_after_monitoring
     with suppress(httpx2.HTTPError):
-        browser.submit(page, "Add the whole album")
+        browser.submit(page, ADD_ONE)
     lidarr.handle = answer
     tourtape.restart()
 
@@ -478,10 +486,133 @@ def test_an_artist_that_lidarr_does_not_monitor_is_pointed_out(browser, one_albu
 
     page = confirmation(browser)
     assert "Sample Band isn't monitored in Lidarr" in page.text
-    browser.submit(page, "Add the whole album")
+    browser.submit(page, ADD_ONE)
 
     assert lidarr.searches == [["Sample Album"]]
     assert not one_album.artist.monitored  # That is up to the user.
+
+
+# Asking for several albums
+
+
+@pytest.fixture
+def several(track_all, lidarr, band, other):
+    """Two artists with missing songs. One of them has two albums to add."""
+    known = lidarr.add_artist(band)
+    lidarr.add_album(known, "First", ["One", "Same"])
+    lidarr.add_album(known, "Second", ["Two"])
+    lidarr.add_album(known, "Awaited", ["Three"], monitored=True)
+    lidarr.add_album(lidarr.add_artist(other), "Third", ["Four"])
+    return track_all((band, ["One", "Same", "Two", "Three", "Nowhere"]), (other, ["Four"]))
+
+
+def submit_ticked(browser, page, *mbids: str):
+    """Adds these albums. A browser sends each as a field of the same name."""
+    form = page.one("form.add-albums")
+    fields = {field["name"]: field["value"] for field in form.select("input[type=hidden]")}
+    return browser.post(form["action"], **fields, album=list(mbids))
+
+
+def test_an_artists_other_albums_can_be_ticked_too(browser, several, lidarr):
+    page = confirmation(browser, "Two")
+
+    assert ticked(page) == {"Second": True, "First": False}
+    assert "Sample Band · Album, 1997 · 2 songs" in page.text  # So that it is worth more.
+
+    submit_ticked(browser, page, *(album.mbid for album in lidarr.albums[:2]))
+    page = missing_page(browser)
+
+    assert sorted(lidarr.searches) == [["First"], ["Second"]]
+    assert "Requested" in albums(page)["One"]
+    assert "Requested" in albums(page)["Two"]
+    assert "Add album" in albums(page)["Four"]
+    assert len(requests(browser.open("/activity"))) == 2
+
+
+def test_add_all_ticks_everything_that_can_be_added(browser, several, band, lidarr):
+    [everything] = several.all("#add-all")
+    [theirs] = several.all(f"#add-all-{band.mbid}")
+    # The other artist has only one album, which has its own button.
+    assert len(several.all("a[id^=add-all]")) == 2
+
+    assert ticked(browser.open(theirs["href"])) == {"First": True, "Second": True}
+    page = browser.open(everything["href"])
+    assert ticked(page) == {"First": True, "Second": True, "Third": True}
+    assert lidarr.sent == []
+
+
+def test_what_goes_wrong_with_one_of_several_stays_with_it(browser, several, lidarr):
+    page = browser.open("/missing/add")
+    first, second, _, third = lidarr.albums
+    lidarr.albums.remove(second)
+    lidarr.errors[f"GET /album/{first.id}"] = FAILED
+
+    submit_ticked(browser, page, first.mbid, second.mbid, third.mbid)
+    page = missing_page(browser)
+
+    assert lidarr.searches == [["Third"]]
+    assert "Requested" in albums(page)["Four"]
+    assert "error 500" in albums(page)["One"]
+    assert "Add album" in albums(page)["One"]
+    said = " ".join(requests(browser.open("/activity")))
+    assert "Lidarr doesn't have Second any more, so nothing was sent" in said
+
+
+@pytest.fixture
+def interrupt(browser, several, lidarr):
+    """Does something while Lidarr is asked for the first of three albums."""
+
+    def interrupt(act) -> None:
+        page = browser.open("/missing/add")
+        wanted = [album.mbid for album in lidarr.albums if not album.monitored]
+        lidarr.gate.clear()
+        before = len(lidarr.requests)
+        submit_ticked(browser, page, *wanted)
+        while len(lidarr.requests) == before:
+            time.sleep(0.01)
+        act()
+        lidarr.gate.set()
+
+    return interrupt
+
+
+def test_the_rest_stays_unsent_once_lidarr_is_off(browser, interrupt, lidarr):
+    interrupt(lambda: browser.submit(browser.open(LIDARR_MODE), "Save", mode="off"))
+
+    page = browser.wait_for("/activity", lambda page: page.text.count("nothing was sent") == 3)
+
+    assert len(requests(page)) == 3
+    assert lidarr.sent == []
+
+
+def test_the_rest_stays_unsent_once_the_user_signs_out(
+    browser, other_browser, plex_tv, interrupt, lidarr
+):
+    sign_in_with_plex(other_browser, plex_tv)
+    interrupt(lambda: browser.post("/sign-out"))
+
+    page = other_browser.wait_for(
+        "/activity", lambda page: page.text.count("You were signed out") == 3
+    )
+
+    assert len(requests(page)) == 3
+    assert lidarr.sent == []
+
+
+def test_nothing_ticked_sends_nothing(browser, several, lidarr):
+    page = submit_ticked(browser, browser.open("/missing/add"))
+
+    assert "Tick at least one album" in page.one(".problem").get_text()
+    assert lidarr.sent == []
+
+
+def test_the_pop_up_gets_only_its_own_part(browser, several, lidarr):
+    part = browser.open("/missing/add", headers={"HX-Request": "true"})
+
+    assert part.all("nav") == []
+    assert part.one("h2").get_text() == "Add to Lidarr"
+    gone = browser.open("/missing/add?song=unknown", headers={"HX-Request": "true"})
+    assert gone.response.headers["HX-Redirect"] == "/missing"
 
 
 # Keeping the answers fresh

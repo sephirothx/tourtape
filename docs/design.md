@@ -82,9 +82,25 @@ Chosen by Stefano on 2026-12-30 from mockups. He wants it to look clean: little 
 - **A card for each artist,** in the order of their most-played song. Within a card, the most-played song comes first.
 - **A row for each song** has the same columns everywhere: song, album, share of the shows with a bar, and one button. A narrow screen has the album below the song. What doesn't fit ends in "…".
 - **Tapping a song** shows the rest: whose cover it is, details of the album or why none was found, the question who an unclear original artist is, Choose from my library, and Ignore.
-- **Ignore** is there for every song, and once for all songs of an artist without an album. **Undo** takes it back at once. Later, Settings, Your choices does.
+- **Ignore** is there for every song. **Undo** brings the song back at once. Neither changes a playlist, so nothing is rebuilt. Later, Settings, Your choices does.
+- **Add All and Ignore All** are at the top for the whole list, and next to each artist for theirs.
+- **A spinning icon** next to the artist's name says that Tourtape still checks what they miss.
+- **Adding albums** opens a pop-up, not another page. It lists the artist's albums that can be added, with a Select All. From a song, only its album is ticked. From Add All, all are. The explanation is only that Lidarr downloads whole albums.
+- **Everything by a new artist:** a checkbox below their album has Lidarr get all their albums.
+- **Already have this song? Browse library** in the pop-up leads to the tracks of the library.
 
-Not decided by him: the small arrow that says a song can be tapped. If only some songs of an artist have no album, the button that ignores those is below the songs, not next to the artist's name. Songs whose lookup only failed aren't among them. Undo lets Tourtape decide again, so a track that was chosen before and is gone from the library isn't remembered.
+Not decided by him:
+
+- An artist whose songs were never looked for has a card without songs, "Not checked yet". More than three of them share one. The icon is left out while something is wrong, as the page says so then.
+- A song leaves the list as soon as its track is chosen, before the playlist is rebuilt.
+- The small arrow says that a song can be tapped.
+- Add All is there only for two albums or more, and Ignore All for two songs or more. With one artist on the page, the buttons at the top are left out.
+- Ignore All leaves out songs whose album Lidarr gets or has already. It asks nothing first, as there is Undo.
+- The pop-up also says if an artist isn't monitored in Lidarr, as Lidarr searches only once then.
+- Everything by a new artist is never ticked beforehand, not by Select All or Add All either, as that can be a lot. It is what their metadata profile allows, now and in future. If Lidarr has the artist by then, nothing is sent and the page says so.
+- On a phone the pop-up slides up from the bottom. Without scripts, or in a new tab, the same choice is a page.
+- Several albums are asked for in the background, one after the other. What goes wrong with one is shown at its songs and in Activity. If Lidarr is turned off or the user signs out in between, the rest isn't sent, and Activity says so.
+- Undo lets Tourtape decide again, so a track that was chosen before and is gone from the library isn't remembered.
 
 ## Albums for covers and for unlisted songs
 
@@ -103,9 +119,9 @@ Not decided by him:
 - The usual order holds, so a single comes before a compilation.
 - Only official albums credited to that artist alone count.
 - An answer without an album is asked for again after a week. An album that was found stays, unless Lidarr turns out not to know it. It then doesn't count for a week, so the next best one gets a chance.
-- MusicBrainz gets at most one request a second. When it is busy, Tourtape tries at most three times more for a song. After that, or if it refuses to answer at all, no song is asked about for a while: longer each time, up to 15 minutes. It is told the address of this repository, as it wants a contact from every app.
+- MusicBrainz gets at most one request a second. It often turns most requests away, whoever asks. Tourtape then tries again every two seconds, keeps what was answered so far, and does other work in between. After 60 refusals in a row it says so on the page and tries once a minute, with another song each time. If MusicBrainz can't be reached or refuses to answer at all, the wait grows up to 15 minutes. It is told the address of this repository, as it wants a contact from every app.
 - If the user wasn't told that the artist is new in Lidarr, because they were removed there just now, nothing is sent.
-- While Lidarr is still adding an artist, no other album by them can be asked for, because Lidarr would drop it. Nothing is sent and the page says to try again in a few minutes.
+- Two albums by the same new artist can be asked for together. But while Lidarr is still adding an artist, no further album by them can be, because Lidarr would drop it. That is different if it gets everything by them. Nothing is sent and the page says to try again in a few minutes.
 - Lidarr's default folder is its first usable root folder with default profiles. Without one, nothing is sent and the page says so.
 - A cover by an original artist without a MusicBrainz ID, as Plex couldn't match them, is looked for only among the albums of the artist on tour.
 

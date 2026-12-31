@@ -2,13 +2,12 @@
 {% block title %}Missing{% endblock %}
 {% block scripts %}<script src="/static/missing.js" defer></script>{% endblock %}
 {% block main %}
-<h1>Missing</h1>
 {% include "missing_part.html" %}
+<dialog id="pop-up" aria-labelledby="add-albums"></dialog>
 {% if ignored %}
 <form class="undo" method="post" action="/missing/ignore">
   <p role="status">{% if ignored.songs|length == 1 %}{{ ignored.songs[0].title }} is ignored{% else %}{{ ignored.songs|length }} songs are ignored{% endif %}</p>
-  <input type="hidden" name="artist" value="{{ ignored.artist }}">
-  <input type="hidden" name="songs" value="{{ ignored.songs|map(attribute="key")|join(",") }}">
+  <input type="hidden" name="songs" value="{{ ignored.named }}">
   <button name="answer" value="undo">Undo</button>
 </form>
 {% endif %}
