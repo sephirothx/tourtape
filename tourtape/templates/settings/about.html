@@ -2,11 +2,11 @@
 {% from "setting.html" import choices, setting %}
 {% block tab %}
 {% if saved %}<p role="status"><span class="chip good">Saved</span></p>{% endif %}
-<p id="installed">This is Tourtape {{ installed }}{% if commit %} <span class="dim">(commit {{ commit }})</span>{% endif %}. <a href="{{ notes_url }}" target="_blank" rel="noopener">What's new in it</a></p>
+<p id="installed">This is Tourtape {% if installed.changes %}<strong>edge</strong>, {{ installed.changes }} change{{ "" if installed.changes == 1 else "s" }} after {% endif %}{{ installed.number }}{% if installed.commit %} <span class="dim">(commit {{ installed.commit }})</span>{% endif %}. <a href="{{ installed.notes_url }}" target="_blank" rel="noopener">What's new in it</a></p>
 {% if newer_version %}
 <p id="newer"><strong>Tourtape {{ newer_version }} is out.</strong> <a href="{{ newer_url }}" target="_blank" rel="noopener">What's new</a> · <a href="https://github.com/sephirothx/tourtape/blob/main/docs/getting-started.md#1-install" target="_blank" rel="noopener">How to update</a></p>
 {% elif looks and not failed %}
-<p>You have the newest version.</p>
+<p>{{ "There is no newer release." if installed.changes else "You have the newest version." }}</p>
 {% endif %}
 {% if failed %}<p class="problem">Tourtape couldn't ask GitHub for new versions. It tries again in an hour.</p>{% endif %}
 <form method="post" action="/settings/about">

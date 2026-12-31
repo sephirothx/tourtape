@@ -14,7 +14,7 @@ def test_a_first_visit_leads_to_the_setup_wizard(browser):
 def test_the_sidebar_offers_only_pages_that_exist(browser, plex_tv, plex):
     page = connect_plex(browser, plex_tv)
 
-    links = page.all("nav a")
+    links = page.all("nav > a")
     assert [link.get_text(strip=True) for link in links] == [
         "Artists",
         "Tours",

@@ -45,7 +45,9 @@ def main() -> None:
         service_urls=options["service_urls"],
         setlistfm_requests_a_day=options["setlistfm_requests_a_day"],
         host_names=options["host_names"],
+        version=options["version"],
         commit=options["commit"],
+        changes=options["changes"],
     )
     if options["migrations_dir"]:
         runtime.migrations_dir = Path(options["migrations_dir"])

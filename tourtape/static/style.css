@@ -14,6 +14,7 @@
   --line: light-dark(#ddd5df, #3b3443);
   --text: light-dark(#211a26, #f6f2f7);
   --dim: light-dark(#695e70, #b3a8ba);
+  --faint: light-dark(#73687a, #8c8293); /* Only just readable on --side. */
   --accent: light-dark(#c92f47, #ff7183);
   --on-accent: light-dark(#ffffff, #2a0810);
   --good: light-dark(#0b7a5c, #5fd6b0);
@@ -78,7 +79,18 @@ main:focus, #found:focus, #choices:focus { outline: none; } /* Not controls: the
 }
 .sidebar a:hover, .sidebar button:hover { background: var(--card); }
 .sidebar a[aria-current] { background: var(--card); border-color: var(--line); color: var(--accent); font-weight: 600; }
+.sidebar .version { display: inline-block; min-height: 0; margin-left: -7px; padding: 3px 4px; border: 0; color: var(--faint); font-size: 12px; font-weight: 300; line-height: 1.5; }
+.sidebar .version:hover { background: none; color: var(--text); text-decoration: underline; }
+.sidebar .version:focus-visible { outline-offset: -1px; }
+.sidebar .on-edge .version:focus-visible { outline-offset: 2px; }
 .sidebar button { width: 100%; color: var(--dim); cursor: pointer; }
+/* On edge the link has the word next to the name and the number below it, so it goes around the name. */
+.on-edge { display: grid; grid-template-columns: auto auto 1fr; column-gap: 10px; row-gap: 0; }
+.on-edge img { grid-area: 1 / 1 / 3 / 2; }
+.on-edge .label { grid-area: 1 / 2; z-index: 1; line-height: 1.2; }
+.sidebar .on-edge .version { grid-area: 1 / 2 / 3 / 4; display: grid; grid-template: subgrid / subgrid; gap: 0 10px; margin: 0; padding: 0; }
+.on-edge .version span:last-child { grid-area: 2 / 1 / 3 / 3; }
+.on-edge .edge { grid-area: 1 / 2; justify-self: start; align-self: center; margin-left: -3px; padding: 0 5px 2px; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); font-size: 11.5px; font-weight: 600; line-height: 1.22; } /* The font sits low in its line. */
 .sidebar form { display: block; margin-top: auto; }
 .sidebar :focus-visible { outline-offset: -3px; } /* Inside, as the sidebar cuts off the rest. */
 .sidebar .part { min-height: 36px; margin-left: 34px; font-size: 15px; }
@@ -347,6 +359,7 @@ tr:has(:checked), .opened { background: var(--card); }
 @media (min-width: 761px) {
   .collapsed body { grid-template-columns: 68px minmax(0, 1fr); }
   .collapsed .sidebar .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .collapsed .sidebar .version { display: none; }
   .collapsed .sidebar .icon { margin: 0 auto; }
   .collapsed .sidebar a { position: relative; }
   .collapsed .sidebar .part { display: none; }
@@ -360,12 +373,12 @@ tr:has(:checked), .opened { background: var(--card); }
 @media (max-width: 760px) {
   body { display: block; }
   .sidebar { position: static; height: auto; flex-direction: row; gap: 2px; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .sidebar .brand { padding: 4px 2px; }
+  .sidebar .brand { display: flex; padding: 4px 2px; }
   .sidebar a { gap: 6px; padding: 0 6px; } /* So that the number of missing songs is in sight. */
   .sidebar .part { display: none; }
   .part-tabs { display: flex; }
   .sidebar form { margin-top: 0; }
-  .sidebar .brand .label, .sidebar .collapse { display: none; }
+  .sidebar .brand .label, .sidebar .brand .version, .sidebar .collapse { display: none; }
   #missing-count, .sidebar .news { margin-left: 0; }
   #missing-count:empty { display: none; }
   .setting { grid-template-columns: minmax(0, 1fr); }

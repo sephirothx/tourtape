@@ -90,6 +90,16 @@ _Avoid_: Covered artist, composer
 A song that belongs in the tour playlist but has no match.
 _Avoid_: Unmatched track, wanted track
 
+## Versions
+
+**Release**:
+A version of Tourtape with a number of its own, such as 0.1.0.
+_Avoid_: Stable version
+
+**Edge**:
+Tourtape with every change since the last release, before the next one. Its version is that release and the number of changes since, such as 0.1.0+12.
+_Avoid_: Nightly, beta, development version
+
 ## Connections
 
 **Media server**:

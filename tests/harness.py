@@ -15,6 +15,8 @@ from urllib.parse import urljoin, urlsplit
 import httpx2
 from bs4 import BeautifulSoup, Tag
 
+from tourtape import __version__
+
 ROOT = Path(__file__).parent.parent
 
 
@@ -48,7 +50,9 @@ class Tourtape:
         self.timeout_seconds = 10.0  # Long, as a busy computer makes the fakes slow.
         self.setlistfm_requests_a_day = 1440
         self.host_names: list[str] = []
+        self.version = __version__
         self.commit = ""
+        self.changes = 0
         self.time_zone = "UTC"
         self.process: subprocess.Popen | None = None
         self.url = ""
@@ -61,7 +65,9 @@ class Tourtape:
             "timeout_seconds": self.timeout_seconds,
             "setlistfm_requests_a_day": self.setlistfm_requests_a_day,
             "host_names": self.host_names,
+            "version": self.version,
             "commit": self.commit,
+            "changes": self.changes,
             "migrations_dir": str(self.migrations_dir) if self.migrations_dir else None,
         }
         with self.log_file.open("a") as log:

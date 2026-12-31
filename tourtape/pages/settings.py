@@ -15,7 +15,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import __version__, look, playlist_choices, song_choices
+from tourtape import look, playlist_choices, song_choices
 from tourtape.pages import SidebarEntry, log_changed, render, services, takes_form
 from tourtape.releases import notes_url
 from tourtape.schedule import Schedule
@@ -234,9 +234,6 @@ def show_about(request: Request) -> Response:
     return render_tab(
         request,
         "about",
-        installed=__version__,
-        commit=releases.commit[:7],
-        notes_url=notes_url(__version__),
         newer_url=notes_url(newer) if newer else None,
         looks=looks,
         failed=failed,

@@ -233,7 +233,7 @@ Not decided by him: no PNG for the browser tab, so Safari before version 26 show
 
 ## Versions
 
-Decided by Stefano on 2026-12-29 for [#49](https://github.com/sephirothx/tourtape/issues/49).
+Decided by Stefano on 2026-12-29 for [#49](https://github.com/sephirothx/tourtape/issues/49). What the sidebar shows is in the [next section](#the-version-in-the-sidebar).
 
 - **Numbers** have three parts and start at 0.1.0.
 - **A release** is made by merging a pull request that changes the number. The image that was tested is the one released.
@@ -245,6 +245,20 @@ Decided by Stefano on 2026-12-29 for [#49](https://github.com/sephirothx/tourtap
 Told to him, without objection: `sha-` images stay, GitHub is asked once a day, and fixes of Python and Debian reach users of `latest` only with a release.
 
 Not decided by him: no check enforces that a release has a pull request of its own. Asking at once when the switch is turned on, and again after an hour if that fails. Tags in Git start with `v`. A number counts as released once it has a tag, so merging the change that brought all this releases 0.1.0. Below 1.0, the middle number also goes up if users have to do something. About shows the commit too, because `edge` has the number of the last release.
+
+### The version in the sidebar
+
+Decided by Stefano on 2026-12-31 for [#75](https://github.com/sephirothx/tourtape/issues/75), from mockups.
+
+- **A release** shows its number next to the name Tourtape, small and pale.
+- **`edge`** shows "edge" in a small frame there, slightly more visible. Below the name, in the style of a release, is `0.1.0+12 (748a2f2)`: the last release, the number of changes since, and the commit.
+- **No `v`** before a number.
+- **Not shown** on a phone or while the sidebar is collapsed.
+- **Clicking it** opens Settings, About.
+
+Told to him, without objection: an image can't know the name it was pulled by, only that it was built after a release. So a release that was pulled as `edge` looks like any release. Someone who is signed out doesn't see the version. The mark for a newer version stays next to Settings, on `edge` too. There, About names the number of changes, links to the changelog of that build, and says "There is no newer release" instead of "You have the newest version". A run from source looks like a release. The pictures of the README always show 0.1.0.
+
+Not decided by him: the workflow counts the changes, as one for each merge since the tag of the number. A number without a tag has none, because that build becomes the release. An image that someone builds without this count looks like a release, as before.
 
 ## How it runs
 
