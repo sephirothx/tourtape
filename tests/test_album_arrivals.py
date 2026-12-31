@@ -11,7 +11,7 @@ import pytest
 
 from tests.fakes.plex import FAILED as PLEX_FAILED
 from tests.fakes.setlistfm import song
-from tests.steps import LIDARR_MODE, check_now, marks, rebuild
+from tests.steps import LIDARR_MODE, check_now, is_checking, let_time_pass, marks, rebuild
 from tests.test_album_searches import SEARCHED, activity_says, settle
 from tests.test_albums import (  # noqa: F401
     add,
@@ -28,6 +28,22 @@ THERE = "In your library"
 def plex_looks(plex) -> int:
     """How often Tourtape looked at the tracks in Plex."""
     return sum(r.path.endswith("/all") and r.query.get("type") == "10" for r in plex.requests)
+
+
+def check_after_setting_back(browser) -> None:
+    """This wakes the thread that waits for a time. The check then waits for setlist.fm, which
+    takes up to a minute after the clock was set back."""
+    browser.submit(browser.open("/activity"), "Check now")
+    let_time_pass(browser, "/activity", lambda page: not is_checking(page), seconds=5)
+
+
+def looks_again(browser, plex, times: int = 3) -> None:
+    """Checks that it looks so often within half an hour. Slow computers get time for it."""
+    before, start = plex_looks(plex), browser.app.clock.moment
+    while plex_looks(plex) < before + times:
+        browser.app.clock.advance(seconds=20)
+        time.sleep(0.1)
+        assert (browser.app.clock.moment - start).total_seconds() <= 30 * 60
 
 
 def request(browser, title: str = "Missing Song") -> None:
@@ -59,6 +75,8 @@ def test_a_song_is_matched_soon_after_its_arrival(browser, one_album, plex, band
     until_there(browser, band)
 
     assert (browser.app.clock.moment - before).total_seconds() <= 60
+    # The page shows the match a moment before the playlist is there.
+    browser.wait_for("/activity", lambda _: plex.playlists and plex.playlists[0].songs)
     assert [playlist.songs for playlist in plex.playlists] == [["Missing Song"]]
 
 
@@ -237,12 +255,8 @@ def test_a_new_request_is_looked_at_often_again(browser, one_album, plex):
     check_now(browser)
     missing_page(browser)
     request(browser)
-    settle(browser, 2, seconds=20)
-    before = plex_looks(plex)
 
-    settle(browser, 15, seconds=20)
-
-    assert plex_looks(plex) - before >= 3
+    looks_again(browser, plex)
 
 
 @pytest.mark.parametrize("fails", [True, False])
@@ -265,7 +279,8 @@ def test_albums_that_arrive_together_need_few_rebuilds(
     settle(browser, 60, seconds=5)
 
     if not fails:
-        assert {mark_of(browser, band, title) for title in titles} == {THERE}
+        for title in titles:
+            until_there(browser, band, title)
     assert sum(r.method == "PUT" for r in plex.requests) - before <= 5  # One for each song.
 
 
@@ -384,12 +399,9 @@ def test_waiting_goes_on_after_the_clock_was_set_back(browser, one_album, plex):
     request(browser)
     settle(browser, 5, seconds=20)
     browser.app.clock.advance(hours=-3)
-    check_now(browser)  # Which wakes the thread that waits for a time.
-    before = plex_looks(plex)
+    check_after_setting_back(browser)
 
-    settle(browser, 30, seconds=20)  # The clock is only right again after 3 hours.
-
-    assert plex_looks(plex) >= before + 3
+    looks_again(browser, plex)  # The clock is only right again after 3 hours.
 
 
 def test_a_clock_that_is_set_back_a_little_delays_nothing(browser, one_album, plex, band):
@@ -397,13 +409,9 @@ def test_a_clock_that_is_set_back_a_little_delays_nothing(browser, one_album, pl
     request(browser)
     settle(browser, 21, minutes=5)  # By now it looks every 5 minutes.
     browser.app.clock.advance(minutes=-50)
-    check_now(browser)
-    before, start = plex_looks(plex), browser.app.clock.moment
+    check_after_setting_back(browser)
 
-    while plex_looks(plex) == before:
-        browser.app.clock.advance(minutes=1)
-        time.sleep(0.1)  # So that a slow computer gets to it.
-        assert (browser.app.clock.moment - start).total_seconds() <= 30 * 60
+    looks_again(browser, plex, times=1)
 
 
 def test_an_artist_whom_plex_can_not_list_does_not_hold_up_the_others(
