@@ -48,7 +48,8 @@ jobs:
           sed -i 's/^\( *\)listener = socket.create_server.*/&\n\1listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)/' tests/serve.py
           grep -c TCP_NODELAY tests/serve.py
       - if: matrix.fix == 'step25'
-        run: sed -i 's/seconds. float = 0.5/seconds: float = 0.25/' tests/steps.py && grep -c "= 0.25" tests/steps.py
+        run: |
+          sed -i 's/seconds. float = 0.5/seconds: float = 0.25/' tests/steps.py && grep -c "= 0.25" tests/steps.py
       - if: matrix.fix == 'freeze'
         run: echo FREEZE=1 >> "$GITHUB_ENV"
       - if: contains(matrix.fix, 'quickstop')
