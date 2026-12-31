@@ -506,7 +506,8 @@ def test_a_scan_that_goes_on_is_not_followed_track_by_track(browser, one_album, 
 
     plex.handle = handle
     newest = plex.add_track(band, "Track", album="Newer")
-    browser.app.clock.advance(seconds=20)
+    browser.app.clock.advance(minutes=1)
+    browser.wait_for("/activity", lambda _: listings() > before)
 
     for number in range(60):
         time.sleep(0.05)

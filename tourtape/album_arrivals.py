@@ -101,13 +101,15 @@ class AlbumArrivals:
         with self._database.read() as conn:  # A change can have started the times again.
             query = "SELECT * FROM album_arrivals"
             current = {one["album_mbid"]: one for one in conn.execute(query)}
+        ended = self._clock.now()
+        self._last_time = max(now, ended)  # As the times to look again count from here.
         for one in (current.get(one["album_mbid"], one) for one in together):
             pause = _pause(one, now, len(rows))
             if failed:
                 pause = max(pause, TRY_AGAIN_AFTER)
                 if one["album_artist_mbid"] == artist:
                     pause += EACH  # It may be about this artist, so others go first.
-            self._look_at[_key(one)] = self._clock.now() + pause
+            self._look_at[_key(one)] = ended + pause
         return None
 
     def _look(self, rows: list[sqlite3.Row]) -> None:
