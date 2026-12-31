@@ -63,6 +63,8 @@ def test_a_song_is_matched_soon_after_its_arrival(browser, one_album, plex, band
     until_there(browser, band)
 
     assert (browser.app.clock.moment - before).total_seconds() <= 120
+    # The page shows the match a moment before the playlist is there.
+    browser.wait_for("/activity", lambda _: plex.playlists and plex.playlists[0].songs)
     assert [playlist.songs for playlist in plex.playlists] == [["Missing Song"]]
 
 
