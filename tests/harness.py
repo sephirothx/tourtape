@@ -9,7 +9,7 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from functools import cache
+from functools import cache, cached_property
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -39,6 +39,17 @@ class Clock:
 
     def advance(self, **duration: float) -> None:
         self.set(self.moment + timedelta(**duration))
+
+    def app_is_done(self, patience_seconds: float) -> bool:
+        """Waits until Tourtape has done in the background all that is due at this time. It never
+        is if it waits for a service that hangs."""
+        deadline = time.monotonic() + patience_seconds
+        done = self.path.with_suffix(".done")
+        while not (done.exists() and done.read_text() == self.path.read_text()):
+            if time.monotonic() > deadline:
+                return False
+            time.sleep(0.002)
+        return True
 
 
 @cache
@@ -101,21 +112,24 @@ class Tourtape:
             "changes": self.changes,
             "migrations_dir": str(self.migrations_dir) if self.migrations_dir else None,
         }
+        self.clock.path.with_suffix(".done").unlink(missing_ok=True)  # That was the last one.
         started = _ask("start", options)
         assert started["port"], f"Tourtape did not start:\n{self.log}"
         self.pid = started["pid"]
         self.url = f"http://127.0.0.1:{started['port']}"
 
     def stop(self) -> None:
-        if self.pid:
-            _ask("stop", self.pid, 5)
-            self.pid = None
+        self._end("stop")
 
     def kill(self) -> None:
         """Ends it at once, as when the power fails."""
-        if self.pid:
-            _ask("kill", self.pid)
-            self.pid = None
+        self._end("kill")
+
+    def _end(self, how: str) -> None:
+        # Forgotten first, as a test may restart the app while a fake's thread still ends it.
+        pid, self.pid = self.pid, None
+        if pid:
+            _ask(how, pid)
 
     def restart(self) -> None:
         self.stop()
@@ -150,7 +164,11 @@ class Page:
         self.status = response.status_code
         self.url = str(response.url)
         self.path = urlsplit(self.url).path
-        self.html = BeautifulSoup(response.text, "html.parser")
+
+    @cached_property
+    def html(self) -> BeautifulSoup:
+        """Only read when a test looks at it, as that takes longer than getting the page."""
+        return BeautifulSoup(self.response.text, "html.parser")
 
     @property
     def text(self) -> str:

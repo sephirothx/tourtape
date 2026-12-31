@@ -53,14 +53,14 @@ def activity_says(browser, words: str, **step: float) -> str:
             return said
         assert time.monotonic() < deadline, said
         browser.app.clock.advance(**(step or {"seconds": 5}))
-        time.sleep(0.02)
+        browser.app.clock.app_is_done(1)
 
 
 def settle(browser, times: int = 20, **step: float) -> None:
     """Gives Tourtape the chance to do more than it should."""
     for _ in range(times):
         browser.app.clock.advance(**(step or {"seconds": 30}))
-        time.sleep(0.03)
+        assert browser.app.clock.app_is_done(20)
 
 
 @pytest.fixture

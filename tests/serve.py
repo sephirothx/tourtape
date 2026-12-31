@@ -15,7 +15,7 @@ import time
 import traceback
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Event
+from threading import Event, current_thread
 
 from tourtape import pages
 from tourtape.app import create_app
@@ -24,18 +24,27 @@ from tourtape.server import serve
 
 
 class FileClock:
-    """Reads the time from a file that the test writes."""
+    """Reads the time from a file that the test writes, and writes down when the thread of the
+    checks has nothing more to do at that time."""
 
     def __init__(self, path: str):
         self.path = Path(path)
+        self.done = self.path.with_suffix(".done")
 
     def now(self) -> datetime:
         return datetime.fromtimestamp(float(self.path.read_text()), UTC)
 
     def wait_until(self, moment: datetime, wake: Event | None = None) -> None:
         wake = wake or Event()
-        while self.now() < moment and not wake.wait(0.01):
-            pass
+        checks, told = current_thread().name == "checks", None
+        while (now := self.path.read_text()) and float(now) < moment.timestamp():
+            if checks and now != told and not wake.is_set():
+                new = self.done.with_suffix(".new-done")
+                new.write_text(now)
+                new.replace(self.done)
+                told = now
+            if wake.wait(0.01):
+                return
 
 
 class TestRuntime(Runtime):
@@ -65,6 +74,7 @@ def run(options: dict) -> None:
         runtime.migrations_dir = Path(options["migrations_dir"])
     app = create_app(runtime)
     listener = socket.create_server(("127.0.0.1", 0))
+    listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     print(listener.getsockname()[1], flush=True)
     serve(app, listener)
 
@@ -95,10 +105,10 @@ def start(options: dict) -> dict:
     return {"pid": pid, "port": int(port or 0)}
 
 
-def stop(pid: int, patience_seconds: float) -> None:
+def stop(pid: int) -> None:
     """Asks the app to end, and ends it if it doesn't."""
     os.kill(pid, signal.SIGTERM)
-    deadline = time.monotonic() + patience_seconds
+    deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         if os.waitpid(pid, os.WNOHANG)[0]:
             return
