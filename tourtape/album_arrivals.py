@@ -98,7 +98,10 @@ class AlbumArrivals:
             together = rows  # The others would wait in vain too.
         except Exception:
             log.exception("Could not see whether %s arrived", row["album_title"])
-        for one in together:
+        with self._database.read() as conn:  # A change can have started the times again.
+            query = "SELECT * FROM album_arrivals"
+            current = {one["album_mbid"]: one for one in conn.execute(query)}
+        for one in (current.get(one["album_mbid"], one) for one in together):
             pause = _pause(one, now, len(rows))
             if failed:
                 pause = max(pause, TRY_AGAIN_AFTER)

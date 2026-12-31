@@ -193,7 +193,7 @@ Not decided by him:
 - It starts once Lidarr has searched, as shown there.
 - Tourtape compares all tracks of the album's artist with its last look. Each change asks for a rebuild, also the first look, as the scan can be over by then. So it doesn't matter how the media server spells the album, or that it adds an album in parts. One look serves all albums by the same artist.
 - A change also starts the times above again, as more of the album can follow.
-- For an artist who isn't in the library yet, each look reads all artists. After that, Tourtape reads them for no such artist again until ten times as long as it took has passed.
+- For an artist who isn't in the library yet, each look reads all artists. After that, Tourtape reads them for no such artist again until ten times as long as it took has passed, or until its copy is 5 minutes old.
 - Nothing is asked while none of the songs that Tourtape would get from the album is missing, so it goes on if the user takes back that they ignore one. It doesn't notice if the album is removed from Lidarr, or if Lidarr is off.
 - If the media server is away, it is asked once a minute at most.
 - An album whose search was confirmed before the first version waits for the next check.

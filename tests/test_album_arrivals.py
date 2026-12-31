@@ -164,7 +164,7 @@ def test_the_playlist_is_not_rebuilt_while_nothing_changes(browser, one_album, p
 
     settle(browser, 10, seconds=60)
 
-    assert "every 60s" in browser.open("/missing").one("#missing")["hx-trigger"]
+    browser.wait_for("/missing", lambda page: "every 60s" in page.one("#missing")["hx-trigger"])
     assert plex_looks(plex) - before <= 11
 
 
@@ -476,3 +476,56 @@ def test_reading_all_artists_leaves_plex_time_to_rest(browser, track_all, lidarr
 
     # Without a rest, about ten would fit.
     assert 1 <= len(readings) <= 2 + (time.monotonic() - started) / 3
+
+
+def test_a_scan_that_goes_on_is_not_followed_track_by_track(browser, one_album, plex, band):
+    plex.add_track(band, "Old", album="Older")
+    request(browser)
+    settle(browser, 3, seconds=20)
+
+    def listings() -> int:
+        """Unlike `plex_looks`, this counts a long listing once, and not each of its pages."""
+        return sum(
+            r.query.get("type") == "10" and r.headers["x-plex-container-start"] == "0"
+            for r in plex.requests
+        )
+
+    before, answer = listings(), plex.handle
+
+    def handle(asked):
+        time.sleep(0.05)  # So that each look finds something new.
+        return answer(asked)
+
+    plex.handle = handle
+    newest = plex.add_track(band, "Track", album="Newer")
+    browser.app.clock.advance(seconds=20)
+
+    for number in range(60):
+        time.sleep(0.05)
+        browser.app.clock.advance(seconds=0.05)  # Less than the pause between two looks.
+        added = plex.add_track(band, f"Track {number}", album="Newer")
+        plex.remove_track(newest)  # Only to keep the listing short.
+        newest = added
+
+    assert 1 <= listings() - before <= 4  # Two for a look and the rebuild after it.
+
+
+def test_a_new_artist_is_found_although_the_token_of_plex_changed(
+    browser, track_all, lidarr, plex, plex_tv, band
+):
+    borrowed = song("Borrowed", cover="First Singer")
+    singer = plex.add_artist("First Singer", borrowed["cover"]["mbid"])
+    plex.sections["1"].artists.remove(singer)
+    lidarr.add_album(lidarr.add_artist(singer), "Firsts", ["Borrowed"])
+    track_all((band, [borrowed]))
+    request(browser, "Borrowed")
+    rebuild(browser, band)  # Which reads the artists.
+
+    plex.token = "another-made-up-token"
+    plex_tv.offer(plex)
+    plex.sections["1"].artists.append(singer)
+    plex.add_track(singer, "Borrowed", album="Firsts")
+    before = browser.app.clock.moment
+    until_there(browser, band, "Borrowed")
+
+    assert (browser.app.clock.moment - before).total_seconds() <= 120

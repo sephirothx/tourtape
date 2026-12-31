@@ -85,7 +85,7 @@ class Library:
         self._reading = False
         self._read_once_more = False
         self._tried_at: datetime | None = None
-        self._rest_until = 0.0  # Only for the thread of the checks.
+        self._rest_until = 0.0  # For `tracks_now`.
         self._problem: Problem | None = None
 
     @property
@@ -196,7 +196,9 @@ class Library:
         connection = chosen.connection
         if not at_known_address:
             connection = self._media_server.reconnect(connection)
+        started = monotonic()
         artists = self._media_server.artists(connection, chosen.library.id)
+        self._rest_until = monotonic() + REST * (monotonic() - started)
         with self._database.write() as conn:
             if _chosen(conn) != chosen:
                 return None  # The user chose something else meanwhile, which is read next.
@@ -262,12 +264,10 @@ class Library:
         elif monotonic() < self._rest_until:
             return []  # As of a moment ago.
         else:
-            started = monotonic()
             try:
                 chosen = self._read(at_known_address=True)
-            except Unreachable:  # The server may have another address by now.
+            except Unreachable, SignInNeeded:  # The server may have another address or token.
                 chosen = self._read()
-            self._rest_until = monotonic() + REST * (monotonic() - started)
         return self.tracks(chosen, artist) if chosen else []
 
     def track(self, chosen: Chosen, track_id: str) -> Track | None:
