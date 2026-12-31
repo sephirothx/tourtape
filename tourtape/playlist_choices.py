@@ -30,14 +30,11 @@ def chosen(conn: sqlite3.Connection) -> dict[str, str]:
     }
 
 
-def choose(conn: sqlite3.Connection, wanted: Mapping[str, object]) -> bool:
-    """Saves the choices that are in there, and returns whether that changed any. What isn't a
-    choice is ignored."""
-    before = chosen(conn)
+def choose(conn: sqlite3.Connection, wanted: Mapping[str, object]) -> None:
+    """Saves the choices that are in there. What isn't a choice is ignored."""
     for id, options in CHOICES.items():
         if wanted.get(id) in options:
             settings.put(conn, f"playlists.{id}", wanted[id])
-    return chosen(conn) != before
 
 
 # The name of new playlists

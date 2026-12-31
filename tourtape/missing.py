@@ -119,6 +119,10 @@ def songs(conn: sqlite3.Connection) -> list[MissingSong]:
     ]
 
 
+def is_missing(conn: sqlite3.Connection, mbid: str, song: SongId) -> bool:
+    return any((s.artist_mbid, s.song) == (mbid, song) for s in songs(conn))
+
+
 def _id(row: sqlite3.Row) -> str:
     song = row["mbid"], row["title"], row["original_artist"], row["original_artist_mbid"]
     return f"missing-{sha256(repr(song).encode()).hexdigest()[:16]}"

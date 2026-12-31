@@ -90,6 +90,12 @@ def count_better(conn: sqlite3.Connection) -> int:
     return number
 
 
+def with_track(conn: sqlite3.Connection) -> list[str]:
+    """The artists, by MusicBrainz ID, for whose songs the user chose a track."""
+    rows = conn.execute("SELECT DISTINCT artist_mbid FROM song_choices WHERE ignored = 0")
+    return [row["artist_mbid"] for row in rows]
+
+
 def count_ignored(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT count(*) FROM song_choices WHERE ignored = 1").fetchone()[0]
 

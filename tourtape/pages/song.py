@@ -8,7 +8,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from tourtape import entries, originals, song_choices
+from tourtape import entries, missing, originals, song_choices
 from tourtape.access import Refused
 from tourtape.library import Chosen
 from tourtape.media_server import MediaServerError, SignInNeeded, Track
@@ -107,7 +107,7 @@ def decide(request: Request, form: FormData) -> Response:
     artist, song = found
     library, playlists = services(request).library, services(request).playlists
     access, session = services(request).access, request.state.session
-    answer, track = form.get("answer"), None
+    answer, track, needs_rebuild = form.get("answer"), None, True
     if answer == "track":
         try:
             track = _track(request, str(form.get("track", "")))
@@ -128,13 +128,17 @@ def decide(request: Request, form: FormData) -> Response:
                 key = library.key_of(track.artist_id)
                 song_choices.choose(conn, mbid, artist, song, track, key)
             elif answer == "ignore":
+                # No playlist has a missing song, so ignoring it changes none.
+                needs_rebuild = not missing.is_missing(conn, mbid, song)
                 song_choices.ignore(conn, mbid, artist, song)
             else:
                 song_choices.let_tourtape_decide(conn, mbid, song)
-            playlists.ask(conn, mbid)
+            if needs_rebuild:
+                playlists.ask(conn, mbid)
     except Refused:
         return RedirectResponse("/sign-in", 303)
-    playlists.go_on(mbid)
+    if needs_rebuild:
+        playlists.go_on(mbid)
     return RedirectResponse(_back(request, song, artist)[0], 303)
 
 

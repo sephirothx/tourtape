@@ -11,6 +11,7 @@ from tests.steps import (
     choose_look,
     connect_plex,
     enter_key,
+    is_building,
     marks,
     rebuild,
     track,
@@ -135,6 +136,74 @@ def test_with_several_artists_of_that_name_the_user_chooses(
     assert questions(page) == {"Tune": offered}
     assert answer(page) == NONE
     assert playlist.songs == ["One"]
+
+
+def test_none_of_these_needs_no_rebuild_while_nobody_is_used(browser, play, plex, band, namesakes):
+    page = play(TUNE)
+    [none] = [button for button in questions(page)["Tune"] if button == NONE]
+    plex.requests.clear()
+
+    page = browser.submit(page, none)
+
+    assert answer(page) == NONE
+    assert not is_building(page)
+    assert plex.requests == []
+
+    choose(browser, band, "First Album")
+    assert plex.playlists[0].songs == ["Tune"]
+    # Now it takes a song out, so it does need one.
+    assert marks(choose(browser, band, NONE)) == {"Tune": "Missing"}
+
+
+@pytest.fixture
+def read_library_again(browser, plex, setlistfm):
+    """Reads the library artists again without a rebuild for the band."""
+    other = plex.add_artist("Other Band")
+    setlistfm.add_show(other, "2026-06-01", ["One"])
+
+    def run():
+        track(browser, other)
+        rebuild(browser, other)
+
+    return run
+
+
+def test_the_one_who_is_left_can_be_chosen(
+    browser, read_library_again, play, plex, band, namesakes
+):
+    play(TUNE)
+    plex.sections["1"].artists.remove(namesakes[1])
+    read_library_again()
+
+    assert marks(choose(browser, band, "First Album")) == {"Tune": "In your library"}
+
+
+def test_none_of_these_counts_after_the_chosen_one_left(
+    browser, read_library_again, play, plex, band, namesakes
+):
+    play(TUNE)
+    choose(browser, band, "First Album")
+    plex.sections["1"].artists.remove(namesakes[0])
+    read_library_again()
+
+    assert marks(choose(browser, band, NONE)) == {"Tune": "Missing"}
+
+
+def test_none_of_these_counts_where_the_only_one_was_still_used(
+    browser, play, plex, setlistfm, band
+):
+    plex.add_track(plex.add_artist("The Original"), "Tune")
+    other = plex.add_artist("Other Band")
+    setlistfm.add_show(other, "2026-06-01", [TUNE])
+    play(TUNE)
+    track(browser, other)
+    assert marks(built_page(browser, other)) == {"Tune": "In your library"}
+    plex.add_artist("The Original")
+    rebuild(browser, band)
+
+    choose(browser, band, NONE)
+
+    assert marks(built_page(browser, other)) == {"Tune": "Missing"}
 
 
 def test_the_choice_counts_on_every_tour(browser, play, plex, setlistfm, band, namesakes):

@@ -65,6 +65,8 @@ def choose_original(request: Request, form: FormData) -> Response:
     library, playlists = services(request).library, services(request).playlists
     name, artist = str(form.get("name", "")), str(form.get("artist", ""))
     with services(request).database.write() as conn:
+        # "None of these" changes no match while nobody was used.
+        changes_matches = artist != originals.NONE or originals.is_used(conn, name)
         changed = originals.choose(conn, name, artist)
         if changed:
             # It counts for the name on every tour, so this is about the artist whose page it is.
@@ -73,10 +75,11 @@ def choose_original(request: Request, form: FormData) -> Response:
             message = originals.in_words(conn, name, artist)
             now = services(request).clock.now()
             entries.by_user(conn, now, message, mbid if title else None, title)
+        if changed and changes_matches:
             library.ask(conn)
             for mbid in originals.played_by(conn, name):
                 playlists.ask(conn, mbid)
-    if changed:
+    if changed and changes_matches:
         playlists.go_on()
     # Back to the same song, as the page can be long.
     page, at = _address(request), str(form.get("at", ""))
