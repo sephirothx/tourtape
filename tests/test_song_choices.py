@@ -12,6 +12,7 @@ from tests.steps import (
     connect_lidarr,
     connect_plex,
     enter_key,
+    is_building,
     let_time_pass,
     marks,
     rebuild,
@@ -628,6 +629,34 @@ def test_ignored_songs_are_left_alone(browser, play, plex, band, setting):
 
     assert marks(built_page(browser, band))["Tune"] == "Ignored"
     assert better(browser) == []
+
+
+def test_ignoring_a_missing_song_on_its_page_needs_no_rebuild(browser, play, plex, band):
+    plex.add_track(band, "One")
+    page = song_page(browser, play("One", "Tune"), "Tune")
+    plex.requests.clear()
+
+    browser.submit(page, "Ignore this song")
+
+    assert missing(browser) == []
+    assert not is_building(browser.open(f"/artists/{band.mbid}"))
+    assert plex.requests == []
+
+
+def test_the_setting_rebuilds_only_for_artists_with_a_chosen_track(
+    browser, other, mine, plex, setlistfm, band
+):
+    setlistfm.add_show(other, "2026-06-01", ["One"])
+    track(browser, other)
+    built_page(browser, other)
+    plex.gate.clear()  # So a rebuild can't end before it is seen.
+
+    set_better(browser, "use")
+
+    assert is_building(browser.open(f"/artists/{band.mbid}"))
+    assert not is_building(browser.open(f"/artists/{other.mbid}"))
+    plex.gate.set()
+    built_page(browser, band)
 
 
 # The lists

@@ -65,7 +65,7 @@ Decided by Stefano on 2026-12-29. It is for songs that the library has under ano
   - Ignored songs are left alone.
 - **To do** in the sidebar has two parts, Missing and Better matches. Its number is what waits for the user in both. The chosen and ignored songs are listed in Settings, Your choices.
 
-Assumed, and told to Stefano, who didn't object: a choice rebuilds the tour playlist at once. If neither the chosen track nor its title is there any more, the song is missing, and the choice is kept. An ignored song still counts for how many songs a show usually has. Solos that are left out can't be chosen.
+Assumed, and told to Stefano, who didn't object: a choice rebuilds the tour playlist at once, unless it only ignores a missing song. If neither the chosen track nor its title is there any more, the song is missing, and the choice is kept. An ignored song still counts for how many songs a show usually has. Solos that are left out can't be chosen.
 
 Not decided by him: looking on the same album first, because Plex can give a recording a new ID. Using a better match ends the choice, so Tourtape decides from then on. A track that only got a new ID in Plex, with the same title on the same album, isn't a better match.
 

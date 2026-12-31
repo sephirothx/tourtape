@@ -190,6 +190,18 @@ def choose(conn: sqlite3.Connection, name: str, choice: str) -> bool:
     return True
 
 
+def is_used(conn: sqlite3.Connection, name: str) -> bool:
+    """Whether the user chose an artist for this name, or a latest tour has a match by one. The
+    library may have changed since that match was found, so this doesn't look there."""
+    if _choice(_row(conn, comparable(name))) not in (None, NONE):
+        return True  # A rebuild may still be on its way with that artist.
+    rows = conn.execute(
+        "SELECT DISTINCT original_artist FROM matches JOIN tours ON tours.id = matches.tour_id"
+        " WHERE latest = 1 AND by_original_artist = 1 AND original_artist_mbid = ''"
+    )
+    return comparable(name) in {comparable(row["original_artist"]) for row in rows}
+
+
 def in_words(conn: sqlite3.Connection, name: str, choice: str) -> str:
     """What the user chose for this name."""
     if choice == NONE:
