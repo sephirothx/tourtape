@@ -12,20 +12,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { on: ubuntu-24.04, code: base, n: 4, part: 1/3 }
-          - { on: ubuntu-24.04, code: base, n: 2, part: 1/3 }
-          - { on: ubuntu-24.04, code: base, n: 6, part: 1/3 }
-          - { on: ubuntu-24.04, code: fork, n: 4, part: 1/3 }
-          - { on: ubuntu-24.04, code: kill, n: 4, part: 1/3 }
-          - { on: ubuntu-24.04, code: kill, n: 6, part: 1/3 }
-          - { on: ubuntu-24.04, code: kill, n: 8, part: 1/3 }
-          - { on: ubuntu-24.04-arm, code: base, n: 4, part: 1/3 }
-          - { on: ubuntu-24.04-arm, code: kill, n: 4, part: 1/3 }
-          - { on: ubuntu-24.04-arm, code: kill, n: 6, part: 1/3 }
-          - { on: ubuntu-24.04-arm, code: kill, n: 8, part: 1/3 }
-          - { on: ubuntu-24.04, code: kill, n: 4, part: 1/1 }
-          - { on: ubuntu-24.04-arm, code: kill, n: 4, part: 1/1 }
-    name: ${{ matrix.on }} ${{ matrix.code }} n${{ matrix.n }} ${{ matrix.part }}
+          - { on: ubuntu-24.04, code: base, fix: "", n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: base, fix: "fakes", n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: base, fix: "app", n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: base, fix: "fakes app", n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: base, fix: "fakes app", n: 4, part: 2/3 }
+          - { on: ubuntu-24.04, code: base, fix: "fakes app", n: 4, part: 3/3 }
+          - { on: ubuntu-24.04, code: base, fix: "fakes app quickstop", n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: kill, fix: "fakes app", n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: kill, fix: "fakes app", n: 4, part: 2/3 }
+          - { on: ubuntu-24.04, code: kill, fix: "fakes app", n: 4, part: 3/3 }
+          - { on: ubuntu-24.04, code: fork, fix: "fakes app", n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: kill, fix: "fakes app", n: 6, part: 1/3 }
+          - { on: ubuntu-24.04, code: kill, fix: "fakes app", n: 4, part: 1/1 }
+          - { on: ubuntu-24.04-arm, code: kill, fix: "fakes app", n: 4, part: 1/1 }
+          - { on: ubuntu-24.04, code: kill, fix: "fakes app", n: 6, part: 1/1 }
+    name: ${{ matrix.on }} ${{ matrix.code }} [${{ matrix.fix }}] n${{ matrix.n }} ${{ matrix.part }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
@@ -39,6 +41,18 @@ jobs:
       - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
       - if: matrix.code == 'base'
         run: git checkout 50f6a52 -- tests
+      - if: contains(matrix.fix, 'fakes')
+        run: |
+          sed -i 's/^\( *\)protocol_version = "HTTP\/1.1"/&\n\1disable_nagle_algorithm = True/' tests/fakes/base.py
+          grep -c disable_nagle tests/fakes/base.py
+      - if: contains(matrix.fix, 'app')
+        run: |
+          sed -i 's/^\( *\)listener = socket.create_server.*/&\n\1listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)/' tests/serve.py
+          grep -c TCP_NODELAY tests/serve.py
+      - if: contains(matrix.fix, 'quickstop')
+        run: |
+          sed -i 's/^\( *\)app.stop()/\1app.process.kill()\n\1app.stop()/' tests/conftest.py
+          grep -c process.kill tests/conftest.py
       - if: matrix.code == 'kill'
         run: echo KILL=1 >> "$GITHUB_ENV"
       - run: |
