@@ -409,7 +409,7 @@ def test_an_artist_whom_plex_can_not_list_does_not_hold_up_the_others(
 
     plex.handle = handle
     first.files = {"Alpha"}
-    settle(browser, 3, seconds=20)
+    browser.wait_for("/activity", lambda _: settle(browser, 1, seconds=20) or failed)
     second.files = {"Beta"}
     settle(browser, 9, seconds=20)
     plex.add_track(other, "Beta", album="Album B")
@@ -417,7 +417,6 @@ def test_an_artist_whom_plex_can_not_list_does_not_hold_up_the_others(
 
     until_there(browser, other, "Beta")
 
-    assert failed
     assert (browser.app.clock.moment - before).total_seconds() <= 180
 
 
