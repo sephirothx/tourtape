@@ -1,16 +1,22 @@
 {% from "tour_words.html" import count, cover, share_bar %}
 {% from "original_artist.html" import original_artist %}
-{# A button that ignores songs of one artist. #}
-{% macro ignore(songs, id, label) %}
+{# A button that ignores songs. #}
+{% macro ignore(named, id, label) %}
 <form method="post" action="/missing/ignore">
-  <input type="hidden" name="artist" value="{{ songs[0].artist_mbid }}">
-  <input type="hidden" name="songs" value="{{ songs|map(attribute="key")|join(",") }}">
+  <input type="hidden" name="songs" value="{{ named }}">
   <button id="{{ id }}">{{ label }}</button>
 </form>
 {% endmacro %}
-{% macro ignore_all(card) %}
-{% set number = card.without_album|length %}
-<div class="act">{{ ignore(card.without_album, "ignore-all-" ~ card.artist.mbid, "Ignore<span class=\"wide\">&nbsp;all</span>&nbsp;"|safe ~ number ~ "<span class=\"unseen\"> songs without an album</span>"|safe) }}</div>
+{# Turns while this can still change. #}
+{% macro spinner() %}<span class="spinner" role="img" aria-label="Checking" title="Checking"></span>{% endmacro %}
+{# The buttons for several songs. A single one has its own. `whose` tells them apart when read out. #}
+{% macro all_buttons(together, query, id, whose) %}
+{% if together.albums > 1 or together.songs|length > 1 %}
+<div class="together">
+  {% if together.albums > 1 %}<a class="button" id="add-all{{ id }}" href="/missing/add{{ query }}" data-pop-up>Add All<span class="unseen"> albums {{ whose }}</span></a>{% endif %}
+  {% if together.songs|length > 1 %}{{ ignore(together.named, "ignore-all" ~ id, "Ignore All<span class=\"unseen\"> songs "|safe ~ whose ~ "</span>"|safe) }}{% endif %}
+</div>
+{% endif %}
 {% endmacro %}
 {# How things stand with the album of a song. #}
 {% macro album(song, offer) %}
@@ -44,7 +50,7 @@
   </label>
   <div class="played">{{ share_bar(song, {"shows": song.tour_shows}) }}</div>
   {% if offer and offer.can_ask %}
-  <a class="button main act" id="{{ song.id }}-add" href="/missing/{{ song.id }}/album">{% if offer.state == "unsearched" %}Search<span class="wide">&nbsp;again</span>{% else %}Add<span class="wide">&nbsp;album</span>{% endif %}<span class="unseen"> {{ offer.title }}</span></a>
+  <a class="button main act" id="{{ song.id }}-add" href="/missing/add?song={{ song.id }}" data-pop-up>{% if offer.state == "unsearched" %}Search<span class="wide">&nbsp;again</span>{% else %}Add<span class="wide">&nbsp;album</span>{% endif %}<span class="unseen"> {{ offer.title }}</span></a>
   {% elif offer %}
   <span class="act state">{{ {"searching": "Requested", "sending": "Asking"}.get(offer.state, "In Lidarr") }}</span>
   {% elif asks_now %}
@@ -61,19 +67,18 @@
     {% if question %}{{ original_artist(song.id ~ "-original", song.original_artist, question, "/artists/" ~ song.artist_mbid ~ "/original-artist?from=missing") }}{% endif %}
     <div class="actions">
       {% if offer or asks_now %}<a class="button" id="{{ song.id }}-choose" href="{{ to_library }}">Choose from my library<span class="unseen"> for {{ song.title }}</span></a>{% endif %}
-      {{ ignore([song], song.id ~ "-ignore", "Ignore<span class=\"unseen\"> "|safe ~ song.title ~ "</span>"|safe) }}
+      {{ ignore(song.artist_mbid ~ ":" ~ song.key, song.id ~ "-ignore", "Ignore<span class=\"unseen\"> "|safe ~ song.title ~ "</span>"|safe) }}
     </div>
   </div>
 </li>
 {% endmacro %}
 <div id="missing" class="block" hx-get="/missing/list?seen={{ version }}" hx-swap="outerHTML"
      hx-trigger="every {{ '3s' if waiting or sending or lidarr.waiting else '60s' }}">
-  {% if waiting %}
-  <div class="notice">
-    <p>Tourtape still has to check {% if waiting|length > 3 %}{{ count(waiting|length, "artist") }}{% else %}
-      {%- for artist in waiting %}<a id="waiting-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>{{ ", " if loop.revindex > 2 else " and " if loop.revindex == 2 }}{% endfor %}{% endif %}, so this list can still change.</p>
+  <div class="title-row">
+    <h1>Missing</h1>
+    {# With one artist, their own buttons do the same. #}
+    {% if cards|length > 1 %}{{ all_buttons(together, "", "", "of all artists") }}{% endif %}
   </div>
-  {% endif %}
   {% if better %}
   <p><a id="to-better" href="/better-matches">{{ count(better, "better match", "better matches") }}</a> {{ "waits" if better == 1 else "wait" }} for your answer.</p>
   {% endif %}
@@ -109,24 +114,38 @@
   {% endif %}
   {% for card in cards %}
   {% set artist = card.artist %}
-  {% set none_has_album = card.without_album|length == card.songs|length %}
   <section class="missing-card" id="artist-{{ artist.mbid }}" aria-labelledby="name-{{ artist.mbid }}">
     <header>
       <div class="picture small">{% include "artist_picture.html" %}</div>
       <div class="row-text">
-        <h2 id="name-{{ artist.mbid }}"><a class="artist" id="to-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a></h2>
+        <h2 id="name-{{ artist.mbid }}"><a class="artist" id="to-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>{% if artist.mbid in checking %}{{ spinner() }}{% endif %}</h2>
         <p class="dim tour">{{ card.tour_label }}</p>
       </div>
-      {% if none_has_album and card.songs|length > 1 %}{{ ignore_all(card) }}{% endif %}
+      {{ all_buttons(card.together, "?artist=" ~ artist.mbid, "-" ~ artist.mbid, "for " ~ artist.name) }}
     </header>
     <ul class="missing-songs">
       {% for song in card.songs %}{{ row(song, card.without_album) }}{% endfor %}
-      {% if card.without_album|length > 1 and not none_has_album %}
-      <li class="without-album"><span class="dim">{{ card.without_album|length }} songs without an album</span>{{ ignore_all(card) }}</li>
-      {% endif %}
     </ul>
   </section>
   {% endfor %}
+  {% endif %}
+  {% for artist in unknown %}
+  <section class="missing-card" id="artist-{{ artist.mbid }}" aria-labelledby="name-{{ artist.mbid }}">
+    <header>
+      <div class="picture small">{% include "artist_picture.html" %}</div>
+      <div class="row-text">
+        <h2 id="name-{{ artist.mbid }}"><a class="artist" id="to-{{ artist.mbid }}" href="/artists/{{ artist.mbid }}">{{ artist.name }}</a>{% if artist.mbid in checking %}{{ spinner() }}{% endif %}</h2>
+        <p class="dim tour">Not checked yet</p>
+      </div>
+    </header>
+  </section>
+  {% endfor %}
+  {% if many_unknown %}
+  <section class="missing-card" id="not-checked">
+    <header><div class="row-text"><h2><span class="artist">{{ many_unknown }} artists</span>{% if checking %}{{ spinner() }}{% endif %}</h2><p class="dim tour">Not checked yet</p></div></header>
+  </section>
+  {% endif %}
+  {% if songs %}
   <p class="dim">Setlists come from <a id="credit" href="https://www.setlist.fm/" target="_blank" rel="noopener">setlist.fm</a>.</p>
   {% elif waiting %}
   <p>No missing songs so far.</p>

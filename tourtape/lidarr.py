@@ -3,7 +3,7 @@
 import logging
 import sqlite3
 import ssl
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -200,22 +200,36 @@ class Lidarr:
 
     # Asking for an album
 
-    def check_settled(self, connection: Connection, artist_mbid: str) -> None:
-        """Raises NotAddable while Lidarr is still adding this artist.
+    def check_settled(self, connection: Connection, artist_mbid: str, album_mbid: str) -> None:
+        """Raises NotAddable while Lidarr is still adding this artist without this album.
 
         When it is done, it sets the artist's albums to what was asked for along with the artist.
-        An album that was asked for in between would be dropped then.
+        Another album that was asked for in between would be dropped then.
         """
         rows = self._get(connection, "/artist", mbId=artist_mbid)
         with _understanding():
-            if any(row.get("addOptions") for row in rows):
+            for options in (row["addOptions"] for row in rows if row.get("addOptions")):
+                mbids = options.get("albumsToMonitor")
+                # Lidarr looks at `monitor` only if no albums are listed.
+                if album_mbid in mbids if mbids else options.get("monitor") == "all":
+                    continue
                 raise NotAddable("Lidarr is still adding this artist. Try again in a few minutes.")
 
-    def prepare(self, connection: Connection, album_mbid: str, artist_mbid: str) -> dict[str, Any]:
-        """What to send to `add` for an album that Lidarr doesn't have. This only reads.
+    def prepare(
+        self,
+        connection: Connection,
+        album_mbid: str,
+        artist_mbid: str,
+        others: Sequence[str] = (),
+        *,
+        everything: bool = False,
+    ) -> dict[str, Any]:
+        """What to send to `add` for an album that Lidarr doesn't have. This only reads. `others`
+        are the artist's albums that the user asked for together with this one.
 
         An artist that Lidarr doesn't have either comes with the album. They get the defaults of
-        Lidarr's first folder, and nothing but this album is monitored.
+        Lidarr's first folder, and nothing but these albums is monitored. With `everything` it is
+        all that their metadata profile allows, now and in future.
         """
         found = self._get(connection, "/album/lookup", term=f"lidarr:{album_mbid}")
         artists = self._get(connection, "/artist", mbId=artist_mbid)
@@ -249,9 +263,17 @@ class Lidarr:
                     "metadataProfileId": usable[0]["defaultMetadataProfileId"],
                     "tags": usable[0].get("defaultTags") or [],
                     "monitored": True,  # Otherwise Lidarr wouldn't go on looking for the album.
-                    "monitorNewItems": "none",
+                    "monitorNewItems": "all" if everything else "none",
                     # Lidarr searches for what is monitored, once it has read the artist's albums.
-                    "addOptions": {"albumsToMonitor": [album_mbid], "searchForMissingAlbums": True},
+                    # It ignores `monitor` if there are `albumsToMonitor`.
+                    "addOptions": {
+                        **(
+                            {"monitor": "all", "albumsToMonitor": []}
+                            if everything
+                            else {"albumsToMonitor": [album_mbid, *others]}
+                        ),
+                        "searchForMissingAlbums": True,
+                    },
                 }
             return album | {
                 "artist": artist,

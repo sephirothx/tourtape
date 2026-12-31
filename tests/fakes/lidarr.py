@@ -22,6 +22,7 @@ class Artist:
     name: str
     monitored: bool
     is_new: bool = False  # Lidarr is still reading what albums they have.
+    add_options: dict = field(default_factory=lambda: {"monitor": "none"})  # Used once it did.
 
     def row(self) -> dict:
         row = {
@@ -35,7 +36,7 @@ class Artist:
             "qualityProfileId": 1,
         }
         if self.is_new:
-            row["addOptions"] = {"monitor": "all", "searchForMissingAlbums": True}
+            row["addOptions"] = self.add_options
         return row
 
 
@@ -248,7 +249,7 @@ class FakeLidarr(FakeService):
         return _not_found()
 
     def _add(self, body: dict) -> Response:
-        """As the real one: nothing but what was asked for gets monitored."""
+        """As the real one, but it never gets to the artist's other albums."""
         if any(album.mbid == body["foreignAlbumId"] for album in self.albums):
             return Response.json([{"errorMessage": "This album has already been added."}], 400)
         self.added.append(body)

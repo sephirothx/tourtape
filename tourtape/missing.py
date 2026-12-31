@@ -65,14 +65,22 @@ class Waiting:
     mbid: str
     name: str
     for_shows: bool  # To be read. Otherwise the songs still have to be looked for.
+    is_unknown: bool  # No song was looked for yet, so nothing is known about what is missing.
 
 
 def waiting(conn: sqlite3.Connection) -> list[Waiting]:
     rows = conn.execute(
-        "SELECT mbid, name, read_at IS NULL AS for_shows FROM tracked_artists"
+        "SELECT mbid, name, read_at IS NULL AS for_shows, NOT EXISTS (SELECT 1 FROM matches"
+        " JOIN tours ON tours.id = tour_id WHERE artist_mbid = mbid AND latest = 1)"
+        " AND NOT EXISTS (SELECT 1 FROM song_choices WHERE artist_mbid = mbid AND ignored = 1)"
+        " AS is_unknown"
+        " FROM tracked_artists"
         " WHERE read_at IS NULL OR rebuild_request IS NOT NULL ORDER BY tracked_at, mbid"
     )
-    return [Waiting(row["mbid"], row["name"], bool(row["for_shows"])) for row in rows]
+    return [
+        Waiting(row["mbid"], row["name"], bool(row["for_shows"]), bool(row["is_unknown"]))
+        for row in rows
+    ]
 
 
 def songs(conn: sqlite3.Connection) -> list[MissingSong]:

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{# For a browser without scripts, and if a link is opened in a new tab. Usually it is a pop-up on the
+   Missing page. #}
+{% block title %}Add to Lidarr{% endblock %}
+{% block scripts %}<script src="/static/missing.js" defer></script>{% endblock %}
+{% block main %}
+<div class="narrow">{% include "add_albums_part.html" %}</div>
+{% endblock %}
