@@ -79,11 +79,15 @@ def choose_playlists(request: Request, form: FormData) -> Response:
         problem = playlist_choices.problem_with(name)
         if not problem:
             playlist_choices.choose_name(conn, name)
-            if playlist_choices.choose(conn, form):
-                library.ask(conn)
-                playlists.ask(conn)
+            playlist_choices.choose(conn, form)
         chosen = playlist_choices.chosen(conn)
         changed = [id for id, value in _playlist_settings(conn).items() if value != before[id]]
+        if set(changed) & chosen.keys() - {"better-matches"}:
+            library.ask(conn)
+            playlists.ask(conn)
+        elif "better-matches" in changed:  # This is only about songs with a chosen track.
+            for mbid in song_choices.with_track(conn):
+                playlists.ask(conn, mbid)
     if problem:
         entered = {id: str(form.get(id, value)) for id, value in chosen.items()}
         return _playlists_tab(request, status=422, problem=problem, chosen=entered, name=name)

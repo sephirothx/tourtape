@@ -9,6 +9,7 @@
 - Add All and Ignore All under To do, Missing do the same for a whole tour, or for all artists. A pop-up lists the albums first, to tick those that Lidarr should get.
 - To do says why a song has no Add album button, and asks who an unclear original artist is.
 - Covers are marked in the same words everywhere, such as "Bob Seger cover · Garage Inc."
+- Some choices no longer rebuild tour playlists that stay the same: ignoring a missing song on its own page, None of these for an original artist, and the Better matches setting.
 
 ## 0.1.0
 
