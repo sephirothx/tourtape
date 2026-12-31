@@ -70,6 +70,13 @@ def earliest(songs: Iterable[str], tracks: list[Track]) -> dict[str, Track | Non
     return {song: _best(Title(song), titled, album_first=True) for song in songs}
 
 
+def earliest_solo(title: str, tracks: list[Track]) -> Track | None:
+    """The track on the best album among those with exactly this title (see solos.py)."""
+    wanted = Title(title)
+    exact = [(wanted, track) for track in tracks if track.title == title]
+    return _best(wanted, exact, album_first=True)
+
+
 def is_about(song: str, title: str) -> bool:
     """Whether a track with this title can be the song."""
     return Title(song).likeness(Title(title)) is not None

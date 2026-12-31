@@ -54,7 +54,7 @@ Decided by Stefano on 2026-12-27 in [#32](https://github.com/sephirothx/tourtape
 
 Decided by Stefano on 2026-12-29. It is for songs that the library has under another title, such as "200 по встречной" by t.A.T.u.
 
-- **Choose from my library:** every missing song has this button on the tour page. On the Missing page it is below the song's title, or is the main button of a song without an album. On the tour page, one **Fix matches** button adds a link next to every other song, to change its match. The confirmation of an album request asks whether the song is there under another title.
+- **Choose from my library:** on the tour page, the button **Missing** next to a song leads there (since [#64](https://github.com/sephirothx/tourtape/issues/64)). On the Missing page it is below the song's title, or is the main button of a song without an album. On the tour page, one **Fix matches** button adds a link next to every other song, to change its match. The confirmation of an album request asks whether the song is there under another title.
 - **The page for choosing** first suggests a few likely tracks of the artist and, for a cover, of the original artist. It can show all of their tracks, and search the whole library. For sorting the suggestions only, Cyrillic is compared by its sound. Nothing is matched by itself through that.
 - **A choice** is about a song by the artist on tour, and counts on all of their tours. It doesn't count when another artist plays that song. The user can take it back with **Let Tourtape decide**.
 - **What it remembers:** the exact track, and its title and artist. That recording is used while it exists, whatever the Version and Covers settings say. If it is gone, Tourtape looks for that title by that artist, first on the same album and then with the usual rules.
@@ -68,6 +68,35 @@ Decided by Stefano on 2026-12-29. It is for songs that the library has under ano
 Assumed, and told to Stefano, who didn't object: a choice rebuilds the tour playlist at once, unless it only ignores a missing song. If neither the chosen track nor its title is there any more, the song is missing, and the choice is kept. An ignored song still counts for how many songs a show usually has. Solos that are left out can't be chosen.
 
 Not decided by him: looking on the same album first, because Plex can give a recording a new ID. Using a better match ends the choice, so Tourtape decides from then on. A track that only got a new ID in Plex, with the same title on the same album, isn't a better match.
+
+## The page of a tour
+
+Decided by Stefano on 2026-12-31 for [#64](https://github.com/sephirothx/tourtape/issues/64), from mockups.
+
+- **The header** has the artist, the tour and the dates as three separate elements. The state, such as "On tour", comes after the dates and doesn't take a line of its own.
+- **The buttons** are a round one for Play and icons with a label for the rest. They keep together at every width.
+- **What Plexamp needs** is shown only when Play doesn't work, as a toast.
+- **A missing song** has one small button that says Missing, next to its share of the shows. It replaces the label and the button Choose from my library.
+- **"Based on X shows with a setlist"** isn't at the top.
+
+Told to Stefano, who didn't object: on a phone Tourtape can't see whether Plexamp started, so what it needs stays there in small print at the bottom. "Based on X shows" is next to the credit of setlist.fm. The dates are short. The title of a missing song is paler, without a line through it. The choice between sheet and table is one joined control.
+
+Not decided by him: while a rebuild runs, its button stays in place but can't be pressed. An artist who isn't tracked has the button Track in words.
+
+## Statistics of a tour
+
+Decided by Stefano on 2026-12-31 for [#65](https://github.com/sephirothx/tourtape/issues/65), from mockups.
+
+- **Under the songs** are four numbers (songs a show, different songs, played at every show, covers) and the songs by album: one strip with a piece for each album, and a list below it. Tapping an album shows its songs.
+- **Different songs** are counted, not how often they were played.
+- **A song counts for** the earliest studio album in the library that has it, also if it is left out of the playlist. A missing song counts for the album that Tourtape offers to add.
+- **Songs without such an album** are in two rows, Covers and Other.
+
+Told to Stefano, who didn't object: "songs a show" is the length of the typical set. The eight albums with the most songs have a colour, and the others share one. Ignored songs count.
+
+Not decided by him: a song that is on no studio album counts for the single, compilation or live album that has it. A track that he chose for a song changes its album only if it has another title, if the song's title fits several songs, or if the track is by someone else. In the last case the song is under Covers or Other. After Stop tracking, or if the user ignores it, a song that isn't in the library is under Other (a cover under Covers), as Tourtape looks for no album then. An album that Tourtape offers counts as the one in the library with the same title, and one by the original artist leaves the song under Covers. Two albums with the same title are told apart by the year. A missing song outside the typical set that is left out of the playlist is under Other, because Tourtape doesn't look for its album.
+
+Nothing more is asked of setlist.fm. The table `song_albums` holds the titles of the songs once more, next to their albums.
 
 ## Missing songs and Lidarr
 

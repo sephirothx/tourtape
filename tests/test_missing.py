@@ -136,7 +136,7 @@ def test_the_count_can_be_asked_for_by_itself(browser, new_browser, track_all, s
     assert asks["hx-get"].startswith("/missing/count")
     assert browser.open(asks["hx-get"]).status == 204  # Nothing new.
 
-    browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
 
     part = browser.open(asks["hx-get"])
     assert part.one("#missing-count").get_text(strip=True) == ""
@@ -173,7 +173,7 @@ def test_the_songs_of_an_artist_leave_with_them(browser, track_all, setlistfm, b
     setlistfm.add_show(other, "2026-06-01", ["Two"])
     track_all(band, other)
 
-    browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
 
     page = browser.open("/missing")
     assert missing_songs(page) == ["Two"]
@@ -186,7 +186,7 @@ def test_only_the_latest_tour_counts(browser, track_all, setlistfm, band):
     assert missing_songs(page) == ["Old", "Both"]
 
     setlistfm.add_show(band, "2026-06-01", ["New", "Both"], tour="Summer Tour")
-    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
     browser.submit(page, "Track Sample Band")
     let_time_pass(browser, page.path, lambda page: "Summer Tour" in page.text)
     built_page(browser, band)
@@ -356,7 +356,7 @@ def test_an_answer_during_a_rebuild_stays(browser, track_all, plex, setlistfm, b
     if answer == "undo":
         browser.post("/missing/ignore", **fields)
     plex.handle = answer_meanwhile
-    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild now")
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild")
     built_page(browser, band)
 
     assert answered
@@ -464,7 +464,7 @@ def test_songs_that_were_not_looked_for_are_not_missing(
     assert not_checked(page) == ["Sample Band"]
     assert page.all(".spinner") == []  # It is stuck, and the page says why.
 
-    browser.submit(browser.open(f"/artists/{other.mbid}"), "Stop tracking")
+    browser.submit(browser.open(f"/artists/{other.mbid}"), "Tracking")
     page = browser.open("/missing")
     assert entries(page) == []
     assert "Nothing is missing" not in page.text
@@ -542,7 +542,7 @@ def test_the_card_shows_that_an_artist_is_being_checked(
     assert (missing_songs(page), not_checked(page), page.all(".spinner")) == (["One"], [], [])
 
     slow_plex.clear()
-    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild now")
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild")
     page = browser.open("/missing")
     assert missing_songs(page) == ["One"]
     assert len(page.all(f"#artist-{band.mbid} .spinner")) == 1
@@ -582,7 +582,7 @@ def during_a_rebuild(browser, plex, band, act):
         return handle(request)
 
     plex.handle = act_once
-    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild now")
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild")
     built_page(browser, band)
     assert done
 
@@ -626,6 +626,6 @@ def test_an_artist_whose_songs_are_all_ignored_was_checked(
     browser.submit(track_all(band), "Ignore All songs for Sample Band")
     slow_plex.clear()
 
-    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild now")
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild")
 
     assert not_checked(browser.open("/missing")) == []

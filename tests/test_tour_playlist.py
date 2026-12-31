@@ -237,6 +237,46 @@ def test_the_links_open_this_playlist(browser, built, band):
     assert "made-up" not in page.response.text  # No token.
 
 
+def test_what_plexamp_needs_is_said_only_where_the_page_cannot_tell(browser, built, band):
+    page = built_page(browser, band)
+
+    [note] = [p for p in page.all("p") if "needs the Plexamp app" in p.get_text()]
+    assert "for-phone" in note["class"]
+    assert "Remote Control" not in page.text  # The script says that if Plexamp doesn't answer.
+    # The page replaces #tour now and then, which must not take the message away.
+    assert page.one("#plexamp-says[role=status]").find_parent(id="tour") is None
+
+
+def test_the_buttons_say_what_they_do(browser, built, band):
+    page = built_page(browser, band)
+
+    tools = page.one(".tools")
+    assert [b.get_text(" ", strip=True) for b in tools.select("a, button")] == [
+        "Open in Plex",
+        "Fix matches",
+        "Rebuild",
+        "Tracking",
+    ]
+    tracking = page.one("#track")
+    assert (tracking["role"], tracking["aria-checked"]) == ("switch", "true")
+
+    fixing = browser.open(page.one("#fix-matches")["href"])
+    assert fixing.one("#fix-matches").get_text(strip=True) == "Done"
+
+
+def test_a_missing_song_has_one_button_unless_the_artist_is_not_tracked(browser, built, band):
+    for view in ("Song table", "Setlist sheet"):
+        page = choose_look(browser, f"/artists/{band.mbid}", view)
+        [button] = page.all("a[id^=choose-]")
+        assert " ".join(button.get_text(" ").split()) == "Missing : choose a track for Three"
+        assert "Choose from my library" not in page.text
+
+    page = browser.submit(page, "Tracking")
+
+    assert marks(page)["Three"] == "Missing"
+    assert page.all("a[id^=choose-]") == []
+
+
 # Rebuilding
 
 
@@ -354,19 +394,22 @@ def test_rebuild_now_returns_at_once_and_two_never_overlap(browser, built, plex,
     page = browser.open(path)
     plex.gate.clear()
 
-    page = browser.submit(page, "Rebuild now")
+    page = browser.submit(page, "Rebuild")
     assert is_building(page)
+    assert page.one("#rebuild").has_attr("disabled")
     browser.post(f"{path}/rebuild")
 
     plex.gate.set()
-    assert not built_page(browser, band).all(".problem")
+    page = built_page(browser, band)
+    assert not page.all(".problem")
+    assert not page.one("#rebuild").has_attr("disabled")
     assert built.songs == ["One", "Two", "Three"]
 
 
 def test_only_a_tracked_artist_can_be_rebuilt(browser, built, plex, band):
     plex.add_track(band, "Three")
-    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
-    assert "Rebuild now" not in page.text
+    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
+    assert "Rebuild" not in page.text
 
     assert browser.post(f"{page.path}/rebuild").status == 200
 
@@ -446,7 +489,7 @@ def test_another_show_changes_the_playlist(browser, built, plex, setlistfm, band
 
 
 def test_untracking_leaves_the_playlist_in_place(browser, tourtape, built, plex, band):
-    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    page = browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
     plex.add_track(band, "Three")
     tourtape.restart()
 
@@ -587,7 +630,7 @@ def test_a_playlist_whose_creation_was_never_confirmed_is_not_made_twice(
     if restarts:
         tourtape.restart()
     else:
-        browser.submit(page, "Rebuild now")
+        browser.submit(page, "Rebuild")
     page = built_page(browser, band)
 
     assert page.all(".problem") == []
@@ -629,7 +672,7 @@ def test_a_playlist_left_unfinished_is_finished_even_if_it_is_not_the_latest_any
         check_now(browser)
         plex.outage = None
     else:
-        browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+        browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
     plex.loses_answers_to, plex.changes_left = set(), {}
     if restarts:
         tourtape.restart()

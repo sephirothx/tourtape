@@ -107,6 +107,7 @@ class Library:
         if before and before.place != chosen.place:
             conn.execute("DELETE FROM library_artists")
             conn.execute("DELETE FROM matches")
+            conn.execute("DELETE FROM song_albums")
             originals.forget_library(conn)
             song_choices.forget_library(conn)
             settings.remove(conn, "library_read_at")

@@ -1,0 +1,34 @@
+{% macro tool(icon, label) %}{% include "icons/" ~ icon ~ ".svg" %}<span>{{ label }}</span>{% endmacro %}
+{% set looked_for = tour and playlist.in_library %}
+<div class="tour-buttons">
+  {% if tour %}
+  {% for link in playlist.links if link.device %}
+  <a id="open-playlist-{{ link.device }}" class="button main play for-{{ link.device }}" href="{{ link.url }}" target="_blank" rel="noopener" title="{{ link.label }}">{% include "icons/play.svg" %}<span class="unseen">{{ link.label }}</span></a>
+  {% endfor %}
+  {% endif %}
+  <div class="tools">
+    {% if tour %}
+    {% for link in playlist.links if not link.device %}
+    <a id="open-playlist-{{ loop.index }}" class="button" href="{{ link.url }}" target="_blank" rel="noopener">{{ tool("open", link.label) }}</a>
+    {% endfor %}
+    {% if status.tracked and looked_for %}
+    <a id="fix-matches" class="button" href="/artists/{{ artist.mbid }}{{ fix_or_stop }}">{{ tool("check" if fixing else "fix", "Done" if fixing else "Fix matches") }}</a>
+    {% endif %}
+    {% if status.tracked %}
+    <form method="post" action="/artists/{{ artist.mbid }}/rebuild{{ asked }}"><button id="rebuild"{% if playlist.waiting and not playlist.trouble %} disabled{% endif %}>{{ tool("rebuild", "Rebuild") }}</button></form>
+    {% endif %}
+    {% endif %}
+    {% if status.tracked %}
+    <form method="post" action="/artists/{{ artist.mbid }}/tracking{{ asked }}">
+      <input type="hidden" name="tracked" value="no">
+      <button id="track" role="switch" aria-checked="true" title="Stop tracking {{ artist.name }}">{{ tool("check", "Tracking") }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if not status.tracked and in_library %}
+  <form method="post" action="/artists/{{ artist.mbid }}/tracking{{ asked }}">
+    <input type="hidden" name="tracked" value="yes">
+    <button id="track" class="main">Track {{ artist.name }}</button>
+  </form>
+  {% endif %}
+</div>

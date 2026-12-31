@@ -13,7 +13,7 @@ from tests.steps import (
     track,
 )
 
-CHOOSE = "Choose from my library for"
+CHOOSE = ": choose a track for"
 
 
 @pytest.fixture

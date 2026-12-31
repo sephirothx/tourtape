@@ -1,3 +1,14 @@
+{# The same choice in little room: one control with an icon for each option. An option shows only the
+   last word of its label. #}
+{% macro joined_choice(name, label, options, chosen, back) %}
+<form class="joined" method="post" action="/settings/look" role="group" aria-label="{{ label }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% for option in options %}
+  {% set first, last = option.label.rsplit(" ", 1) %}
+  <button id="look-{{ name }}-{{ option.value }}" name="{{ name }}" value="{{ option.value }}" aria-pressed="{{ 'true' if option.value == chosen else 'false' }}">{% include "icons/" ~ option.value ~ ".svg" %}<span><span class="unseen">{{ first }} </span><span class="capital">{{ last }}</span></span></button>
+  {% endfor %}
+</form>
+{% endmacro %}
 {# A row of buttons for one choice about how pages look. Choosing leads to `back`. #}
 {% macro look_choice(name, label, options, chosen, back) %}
 <form class="segments" method="post" action="/settings/look" role="group" aria-label="{{ label }}">

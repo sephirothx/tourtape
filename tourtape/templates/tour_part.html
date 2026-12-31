@@ -1,6 +1,6 @@
-{% from "look_choice.html" import look_choice %}
+{% from "look_choice.html" import joined_choice %}
 {% from "original_artist.html" import original_artist %}
-{% from "tour_words.html" import cover, dates, mark, share, source %}
+{% from "tour_words.html" import count, cover, mark, share, short_dates, source %}
 {% macro song_list(part, songs) %}
 <ol class="{{ part }}">
   {% for song in songs %}
@@ -8,22 +8,32 @@
   {% set ignored = song.id in playlist.ignored %}
   <li id="song-{{ song.id.key }}"{% if ignored or in_library is false %} class="{{ 'ignored' if ignored else 'missing' }}"{% endif %}>
     <span class="title"><span class="song">{{ song.title }}</span>{% set whose = cover(song) %}{% set recording = source(playlist.recordings.get(song.id), after=whose) %}{% if whose or recording %} <span class="source">{{ whose }}{{ " · " if whose and recording }}{{ recording }}</span>{% endif %}</span>
-    <span class="about">{{ mark(in_library, ignored) }}{% if ignored or in_library is false %} · {% endif %}{% if song.encore and not song.typical %}<span>Encore</span> · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
+    <span class="about">{{ state(song) }}{% if ignored or (in_library is false and not status.tracked) %} · {% endif %}{% if song.encore and not song.typical %}<span>Encore</span> · {% endif %}<span class="share">{{ share(song, status.tour) }}</span></span>
     {{ choice(song) }}
   </li>
   {% endfor %}
 </ol>
 {% endmacro %}
 {% set tour = status.tour %}
-{# After "Stop tracking" no rebuild would follow an answer. #}
+{% macro song_page(song) %}/artists/{{ artist.mbid }}/songs/{{ song.id.key }}{{ "?from=fix" if fixing }}{% endmacro %}
+{# Whether a song is in the library. For a missing one it is also the way to choose a track. #}
+{% macro state(song) %}
+{% set in_library = playlist.in_library.get(song.id) %}
+{% set ignored = song.id in playlist.ignored %}
+{% if status.tracked and in_library is false and not ignored %}
+<a class="find-track" id="choose-{{ song.id.key }}" href="{{ song_page(song) }}">{% include "icons/find.svg" %}{{ mark(in_library) }}<span class="unseen">: choose a track for {{ song.title }}</span></a>
+{% else %}
+{{ mark(in_library, ignored) }}
+{% endif %}
+{% endmacro %}
+{# When an artist isn't tracked, no rebuild would follow an answer. #}
 {% macro choice(song) %}
 {% set ignored = song.id in playlist.ignored %}
-{% set missing = playlist.in_library.get(song.id) is false and not ignored %}
 {% if status.tracked and song.id in playlist.originals and not ignored %}
 {{ original_artist("original-" ~ tour.songs.index(song), song.original_artist, playlist.originals[song.id], "/artists/" ~ artist.mbid ~ "/original-artist" ~ asked) }}
 {% endif %}
-{% if status.tracked and (missing or ignored or (fixing and song.id in playlist.in_library)) %}
-<p class="choose-track"><a id="choose-{{ song.id.key }}"{% if missing %} class="button"{% endif %} href="/artists/{{ artist.mbid }}/songs/{{ song.id.key }}{{ "?from=fix" if fixing }}">{{ "Choose from my library" if missing else "Change" }}<span class="unseen"> for {{ song.title }}</span></a></p>
+{% if status.tracked and (ignored or (fixing and song.id in playlist.recordings)) %}
+<p class="choose-track"><a id="choose-{{ song.id.key }}" href="{{ song_page(song) }}">Change<span class="unseen"> for {{ song.title }}</span></a></p>
 {% endif %}
 {% endmacro %}
 <div id="tour" hx-get="/artists/{{ artist.mbid }}/tour{{ asked ~ "&" if asked else "?" }}seen={{ version }}" hx-swap="outerHTML"
@@ -32,12 +42,11 @@
   <header class="tour-header">
     <div class="picture">{% include "artist_picture.html" %}</div>
     <div class="about-tour">
-      {% include "state_chip.html" %}
       <h1>{{ artist.name }}</h1>
-      {% if tour %}
-      <p><strong>{{ tour.label }}</strong>, <span class="dates">{{ dates(tour) }}</span></p>
-      <p class="dim">Based on {{ tour.shows }} show{% if tour.shows != 1 %}s{% endif %} with a setlist.</p>
-      {% endif %}
+      {% if tour %}<p class="tour-name">{{ tour.label }}</p>{% endif %}
+      <div class="tour-when">{% if tour %}<span class="tour-dates">{{ short_dates(tour) }}</span>{% endif %}{% include "state_chip.html" %}</div>
+    </div>
+    <div class="tour-doing">
       {% if not status.tracked and tour %}
       <p>These songs are from when you last tracked {{ artist.name }}.</p>
       {% elif not status.tracked %}
@@ -47,14 +56,7 @@
       {% elif status.waiting and not tour and not trouble %}
       <p role="status">Tourtape is about to read their shows from setlist.fm. This can take a minute.</p>
       {% endif %}
-      <form method="post" action="/artists/{{ artist.mbid }}/tracking{{ asked }}">
-        <input type="hidden" name="tracked" value="{{ 'no' if status.tracked else 'yes' }}">
-        {% if status.tracked %}
-        <button id="track">Stop tracking</button>
-        {% elif in_library %}
-        <button id="track" class="main">Track {{ artist.name }}</button>
-        {% endif %}
-      </form>
+      {% include "tour_buttons.html" %}
     </div>
   </header>
   {% if trouble %}
@@ -68,7 +70,6 @@
   {% set typical = tour.songs|selectattr("typical")|list %}
   {% set encore = typical|selectattr("encore")|list %}
   {% set other = tour.songs|rejectattr("typical")|list %}
-  {{ look_choice("tour", "View", settings["tour-view"].options, view, "/artists/" ~ artist.mbid ~ asked) }}
   {% if view == "table" %}
   {% include "song_table.html" %}
   {% else %}
@@ -88,5 +89,12 @@
   </article>
   {% endif %}
   {% endif %}
-  <p class="dim">Setlists come from <a id="credit" href="{{ tour.credit_url if tour else 'https://www.setlist.fm/' }}" target="_blank" rel="noopener">setlist.fm</a>.</p>
+  {% if statistics %}{% include "tour_statistics.html" %}{% endif %}
+  <footer class="tour-notes">
+    {# On a computer, plexamp.js tells what is wrong. On a phone, the page can't know. #}
+    {% for link in playlist.links if link.hint %}
+    <p class="dim{% if link.device %} for-{{ link.device }}{% endif %}">{{ link.hint }}</p>
+    {% endfor %}
+    <p class="dim">{% if tour %}Based on {{ count(tour.shows, "show") }} with a setlist. {% endif %}Setlists come from <a id="credit" href="{{ tour.credit_url if tour else 'https://www.setlist.fm/' }}" target="_blank" rel="noopener">setlist.fm</a>.</p>
+  </footer>
 </div>
