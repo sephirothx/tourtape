@@ -9,7 +9,7 @@ license-files = ["LICENSE"]
 [tool.pytest]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = ["-n", "4"]
+addopts = ["-n", "6"]
 strict = true
 
 [tool.ruff]

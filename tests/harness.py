@@ -60,7 +60,7 @@ def _starter() -> subprocess.Popen:
         cwd=ROOT,
         # Reading the certificates of all authorities takes longer than the rest of a start, and
         # no fake has one. So tests trust none.
-        env={"PATH": os.environ["PATH"], "SSL_CERT_DIR": str(ROOT)},
+        env={"PATH": os.environ["PATH"], "SSL_CERT_DIR": str(ROOT), "NO_PROXY": "*"},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,

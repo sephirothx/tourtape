@@ -7,77 +7,12 @@ permissions:
   contents: read
 
 jobs:
-  measure:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/3, i: 0 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 2/3, i: 1 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 3/3, i: 2 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 6, part: 1/3, i: 3 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 6, part: 2/3, i: 4 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 6, part: 3/3, i: 5 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 8, part: 1/3, i: 6 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/4, i: 7 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 2/4, i: 8 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 3/4, i: 9 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 4/4, i: 10 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/1, i: 11 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 6, part: 1/1, i: 12 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 1/2, i: 13 }
-          - { on: ubuntu-24.04, code: new, fix: "", n: 4, part: 2/2, i: 14 }
-    name: ${{ matrix.on }} ${{ matrix.code }} [${{ matrix.fix }}] n${{ matrix.n }} ${{ matrix.part }} (${{ matrix.i }})
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: .python-version
-      - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
-      - if: matrix.code == 'base'
-        run: git checkout 50f6a52 -- tests
-      - if: contains(matrix.fix, 'fakes')
-        run: |
-          sed -i 's/^\( *\)protocol_version = "HTTP\/1.1"/&\n\1disable_nagle_algorithm = True/' tests/fakes/base.py
-          grep -c disable_nagle tests/fakes/base.py
-      - if: contains(matrix.fix, 'app')
-        run: |
-          sed -i 's/^\( *\)listener = socket.create_server.*/&\n\1listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)/' tests/serve.py
-          grep -c TCP_NODELAY tests/serve.py
-      - if: matrix.fix == 'step25'
-        run: |
-          sed -i 's/seconds. float = 0.5/seconds: float = 0.25/' tests/steps.py && grep -c "= 0.25" tests/steps.py
-      - if: matrix.fix == 'freeze'
-        run: echo FREEZE=1 >> "$GITHUB_ENV"
-      - if: contains(matrix.fix, 'quickstop')
-        run: |
-          sed -i 's/^\( *\)app.stop()/\1app.process.kill()\n\1app.stop()/' tests/conftest.py
-          grep -c process.kill tests/conftest.py
-      - if: matrix.code == 'new'
-        run: echo KILL=1 >> "$GITHUB_ENV"
-      - run: |
-          python -c "import time; a = time.perf_counter(); sum(i * i % 7 for i in range(20_000_000)); print('RESULT bench median', round(time.perf_counter() - a, 2))"
-          lscpu | grep -E "Model name|Thread|^CPU\(s\)"
-          head -1 /proc/stat > before
-          pytest -p meter ${{ startsWith(matrix.fix, '-') && matrix.fix || '' }} -n ${{ matrix.n }} --part=${{ matrix.part }} --basetemp=/dev/shm/tests --durations=0 --durations-min=0 > out.txt || status=$?
-          head -1 /proc/stat > after
-          paste before after | awk '{print "RESULT cpu-seconds user", ($13-$2)/100, "sys", ($15-$4)/100, "idle", ($16-$5)/100, "steal", ($20-$9)/100}'
-          grep METER out.txt || true
-          grep -E "^FAILED|^E  |passed|failed" out.txt | sed 's/^/RESULT /' || true
-          grep -E "^[0-9.]+s (call|setup|teardown)" out.txt
-          exit ${status:-0}
-
   stress:
     strategy:
       fail-fast: false
       matrix:
         code: [new]
-        try: [1, 2, 3, 4]
+        try: [1, 2, 3, 4, 5, 6]
     name: stress ${{ matrix.code }} ${{ matrix.try }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -97,50 +32,7 @@ jobs:
           sed -i 's/^\( *\)protocol_version = "HTTP\/1.1"/&\n\1disable_nagle_algorithm = True/' tests/fakes/base.py
           sed -i 's/^\( *\)listener = socket.create_server.*/&\n\1listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)/' tests/serve.py
       - run: |
-          export KILL=1
-          for i in 1 2 3 4 5 6; do
-            pytest -q -n 12 --basetemp=/dev/shm/tests tests/test_album_arrivals.py tests/test_album_searches.py tests/test_albums.py tests/test_check.py > out.txt || true
+          for i in 1 2 3; do
+            pytest -q -n 12 --basetemp=/dev/shm/tests --part=$(( (${{ matrix.try }} - 1) % 3 + 1 ))/3 > out.txt || true
             grep -E "^FAILED|passed|failed" out.txt | sed 's/^/RESULT /'
           done
-
-  latency:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: .python-version
-      - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
-      - run: |
-          measure() {
-            python -m tourtape --data "$(mktemp -d)" --port 8799 > /dev/null 2>&1 & pid=$!
-            sleep 3
-            python - "$1" <<'P'
-          import statistics, sys, time, httpx2
-          with httpx2.Client() as c:
-              times = []
-              for _ in range(40):
-                  a = time.perf_counter(); c.get("http://127.0.0.1:8799/setup"); times.append(time.perf_counter() - a)
-          print("RESULT", sys.argv[1], "median ms", round(statistics.median(times) * 1000, 1))
-          P
-            kill $pid; wait $pid || true
-          }
-          measure "app as it is"
-          sed -i 's/^    # Always one process/    listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)\n&/' tourtape/server.py
-          measure "app with nodelay"
-
-  profile:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: .python-version
-      - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
-      - run: python profile_app.py
