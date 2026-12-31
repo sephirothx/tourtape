@@ -23,6 +23,7 @@ from tests.steps import (
     sign_in_with_password,
     sign_in_with_plex,
     track,
+    wait_for_searches,
 )
 
 MONITOR = "PUT /api/v1/album/monitor"
@@ -255,7 +256,8 @@ def test_an_album_is_added_after_the_user_confirmed(browser, track_all, lidarr, 
     page = browser.submit(page, ADD_ONE)
 
     assert page.path == "/missing"
-    assert (lidarr.monitored, lidarr.searches) == (["On Stage"], [["On Stage"]])
+    assert lidarr.monitored == ["On Stage"]
+    wait_for_searches(lidarr, [["On Stage"]])
     assert albums(missing_page(browser)) == {
         "Missing Song": "Lidarr is set to get On Stage Requested",
         "Same Album": "Lidarr is set to get On Stage Requested",
@@ -308,7 +310,7 @@ def test_pressing_twice_sends_once(browser, other_browser, plex_tv, tourtape, on
     page = browser.submit(first, ADD_ONE)
 
     assert page.path == "/missing"
-    assert lidarr.searches == [["Sample Album"]]
+    wait_for_searches(lidarr, [["Sample Album"]])
     assert len(requests(browser.open("/activity"))) == 1
 
 
@@ -401,6 +403,7 @@ def test_a_search_that_fails_can_be_started_again(browser, one_album, lidarr):
     lidarr.errors["POST /command"] = FAILED
 
     add(browser)
+    let_time_pass(browser, "/activity", lambda page: "Failed" in requests(page)[0], seconds=5)
 
     said = albums(missing_page(browser))["Missing Song"]
     assert "Lidarr is set to get Sample Album Lidarr didn't confirm the search" in said
@@ -412,7 +415,8 @@ def test_a_search_that_fails_can_be_started_again(browser, one_album, lidarr):
     lidarr.errors.clear()
     browser.submit(confirmation(browser), ADD_ONE)
 
-    assert lidarr.sent == [MONITOR, SEARCH, SEARCH]
+    wait_for_searches(lidarr, [["Sample Album"]])
+    assert lidarr.sent == [MONITOR, SEARCH, SEARCH, SEARCH]  # A failed one is tried once more.
     assert "Requested" in albums(missing_page(browser))["Missing Song"]
     assert len(requests(browser.open("/activity"))) == 2
 
@@ -456,7 +460,7 @@ def test_a_stop_during_a_request_does_not_block_the_next_one(browser, tourtape, 
 
     assert "Tourtape was stopped" in requests(browser.open("/activity"))[0]
     add(browser)
-    assert lidarr.searches == [["Sample Album"]]
+    wait_for_searches(lidarr, [["Sample Album"]])
 
 
 def test_a_stop_after_the_album_was_set_is_noticed(browser, tourtape, one_album, lidarr):
@@ -488,7 +492,7 @@ def test_an_artist_that_lidarr_does_not_monitor_is_pointed_out(browser, one_albu
     assert "Sample Band isn't monitored in Lidarr" in page.text
     browser.submit(page, ADD_ONE)
 
-    assert lidarr.searches == [["Sample Album"]]
+    wait_for_searches(lidarr, [["Sample Album"]])
     assert not one_album.artist.monitored  # That is up to the user.
 
 
@@ -522,7 +526,7 @@ def test_an_artists_other_albums_can_be_ticked_too(browser, several, lidarr):
     submit_ticked(browser, page, *(album.mbid for album in lidarr.albums[:2]))
     page = missing_page(browser)
 
-    assert sorted(lidarr.searches) == [["First"], ["Second"]]
+    wait_for_searches(lidarr, [["First"], ["Second"]])
     assert "Requested" in albums(page)["One"]
     assert "Requested" in albums(page)["Two"]
     assert "Add album" in albums(page)["Four"]
@@ -550,7 +554,7 @@ def test_what_goes_wrong_with_one_of_several_stays_with_it(browser, several, lid
     submit_ticked(browser, page, first.mbid, second.mbid, third.mbid)
     page = missing_page(browser)
 
-    assert lidarr.searches == [["Third"]]
+    wait_for_searches(lidarr, [["Third"]])
     assert "Requested" in albums(page)["Four"]
     assert "error 500" in albums(page)["One"]
     assert "Add album" in albums(page)["One"]

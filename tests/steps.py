@@ -1,5 +1,6 @@
 """Things a user does that many tests start with."""
 
+import time
 from collections.abc import Callable
 from urllib.parse import parse_qs, urlsplit
 
@@ -92,13 +93,16 @@ def track(browser: Browser, artist) -> str:
     return page.path
 
 
-def let_time_pass(browser: Browser, path: str, until: Callable[[Page], bool]) -> Page:
-    """Reopens a page while the clock runs. Tourtape waits between requests to setlist.fm."""
+def let_time_pass(
+    browser: Browser, path: str, until: Callable[[Page], bool], *, seconds: float = 0.25
+) -> Page:
+    """Reopens a page while the clock runs. Tourtape waits between requests to setlist.fm. Take
+    longer steps for what lasts minutes, as each one loads the page."""
 
     def done(page: Page) -> bool:
         if until(page):
             return True
-        browser.app.clock.advance(seconds=0.25)
+        browser.app.clock.advance(seconds=seconds)
         return False
 
     return browser.wait_for(path, done)
@@ -212,3 +216,11 @@ def finish_setup(browser: Browser, method: str = "media_server", password: str =
     sign_in = next_step(browser, lidarr)
     artists = next_step(browser, sign_in, method=method, password=password, again=password)
     return browser.submit(artists, "Finish setup")
+
+
+def wait_for_searches(lidarr, titles: list[list[str]]) -> None:
+    """Until Lidarr searched for these albums, in any order. Tourtape asks in the background."""
+    deadline = time.monotonic() + 20
+    while sorted(lidarr.searches) != sorted(titles):
+        assert time.monotonic() < deadline, f"searched for {lidarr.searches}"
+        time.sleep(0.02)

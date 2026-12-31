@@ -52,6 +52,9 @@ class Album:
     monitored: bool
     files: set[str] = field(default_factory=set)  # The songs that Lidarr has.
     mbid: str = ""
+    is_read: bool = True  # Whether Lidarr knows its editions. Without them it grabs nothing.
+    searched: str | None = None  # When indexers were last asked about it.
+    search_flag: bool = False  # Lidarr searches for it after the next scan of its artist.
 
     def row(self) -> dict:
         # What is null in Lidarr is left out.
@@ -66,8 +69,18 @@ class Album:
             "secondaryTypes": self.secondary,
             "duration": 3200000,
             "mediumCount": 1,
-            "releases": [{"id": self.id * 10, "albumId": self.id, "monitored": True}],
+            "releases": [{"id": self.id * 10, "albumId": self.id, "monitored": True}]
+            if self.is_read
+            else [],
+            "statistics": {
+                "trackFileCount": len(self.files),
+                "trackCount": len(self.songs),
+                "totalTrackCount": len(self.songs),
+                "sizeOnDisk": 0,
+            },
         }
+        if self.searched:
+            row["lastSearchTime"] = self.searched
         if self.released:
             row["releaseDate"] = f"{self.released}T00:00:00Z"
         return row
@@ -116,6 +129,11 @@ class FakeLidarr(FakeService):
             }
         ]
         self.added: list[dict] = []  # What was sent to add an album.
+        self.commands: list[dict] = []  # Its tasks of the last minutes, as it lists them.
+        self._as_read: dict[int, dict[int, bool]] = {}
+        self.indexers = 1  # How many are on for automatic searches.
+        self.read_lately = False  # Whether it read all its artists in the last hours.
+        self.is_slow = False  # Then what it has to do waits for `finish`.
         # What goes wrong, by the method and the end of the path, such as "PUT /album/monitor".
         self.errors: dict[str, Response] = {}
         self.loses_answers_to: set[str] = set()  # The same, but these are carried out.
@@ -168,6 +186,75 @@ class FakeLidarr(FakeService):
             "monitored": False,
             "artist": {"artistName": artist.name, "foreignArtistId": artist.mbid},
         }
+
+    def finish(self) -> None:
+        """Lidarr gets to the tasks that wait."""
+        for command in self.commands:
+            if command["status"] != "completed":
+                self._carry_out(command)
+
+    def finish_adding(self, artist: Artist) -> None:
+        """What Lidarr does once it has read a new artist and looked through the music folder. With
+        a large one, that is long after it was asked."""
+        options, artist.is_new = artist.add_options, False
+        theirs = [album for album in self.albums if album.artist is artist]
+        wanted = options.get("albumsToMonitor")
+        for album in theirs:
+            album.monitored = album.mbid in wanted if wanted else options.get("monitor") == "all"
+        if options.get("searchForMissingAlbums"):
+            found = [a for a in theirs if a.monitored and a.is_read and not a.files]
+            self._search(found)
+
+    def rescan(self, artist: Artist) -> None:
+        """A scan of this artist's folder, such as after a refresh days later."""
+        flagged = [a for a in self.albums if a.artist is artist and a.search_flag]
+        for album in flagged:
+            album.search_flag = False
+        self._search(flagged)
+
+    def _search(self, albums: list[Album]) -> None:
+        if not self.indexers:
+            return
+        for album in albums:
+            self.searches.append([album.title])
+            album.searched = f"2026-07-01T12:00:{len(self.searches):02}Z"
+
+    def _push(self, name: str, **body) -> dict:
+        """The same task isn't queued twice."""
+        for command in self.commands:
+            if (command["name"], command["body"]) == (name, body) and (
+                command["status"] != "completed"
+            ):
+                return command
+        command = {
+            "id": next(self._ids),
+            "name": name,
+            "commandName": name,
+            "status": "started",
+            "result": "unknown",
+            "trigger": "manual",
+            "body": body,
+        }
+        self.commands.append(command)
+        # It reads its albums now, and saves them whole at the end. A change in between is lost.
+        self._as_read[command["id"]] = {
+            album.id: album.monitored
+            for album in self.albums
+            if name == "RefreshArtist" and album.artist.id in body["artistIds"]
+        }
+        if not self.is_slow:
+            self._carry_out(command)
+        return command
+
+    def _carry_out(self, command: dict) -> None:
+        body = command["body"]
+        for album in self.albums:
+            album.monitored = self._as_read[command["id"]].get(album.id, album.monitored)
+            if album.artist.id in body.get("artistIds", ()) or album.id == body.get("albumId"):
+                album.is_read = True
+        if command["name"] == "AlbumSearch":
+            self._search([a for a in self.albums if a.id in body["albumIds"]])
+        command["status"] = "completed"
 
     def handle(self, request: Request) -> Response:
         if self.base and not request.path.startswith(f"{self.base}/"):
@@ -230,26 +317,21 @@ class FakeLidarr(FakeService):
                 for album in albums:
                     album.monitored = body["monitored"]
                 return Response.json([a.row() for a in albums], 202)
+            case "GET", ["command"]:
+                return Response.json(self.commands)
             case "POST", ["command"]:
                 body = self._body(request)
-                assert body["name"] == "AlbumSearch"
-                self.searches.append([a.title for a in self.albums if a.id in body["albumIds"]])
-                return Response.json(
-                    {
-                        "id": 900,
-                        "name": "AlbumSearch",
-                        "commandName": "Album Search",
-                        "status": "queued",
-                        "result": "unknown",
-                        "trigger": "manual",
-                        "body": {"albumIds": body["albumIds"]},
-                    },
-                    201,
-                )
+                name = body.pop("name")
+                assert name in ("AlbumSearch", "RefreshAlbum")
+                return Response.json(self._push(name, **body), 201)
         return _not_found()
 
     def _add(self, body: dict) -> Response:
-        """As the real one, but it never gets to the artist's other albums."""
+        """As the real one, but it never gets to the artist's other albums.
+
+        It searches for nothing now. For an artist that it has, `searchForNewAlbum` is only a flag
+        that waits for the next scan of this artist, and adding an album usually starts none.
+        """
         if any(album.mbid == body["foreignAlbumId"] for album in self.albums):
             return Response.json([{"errorMessage": "This album has already been added."}], 400)
         self.added.append(body)
@@ -261,10 +343,19 @@ class FakeLidarr(FakeService):
             assert wanted["qualityProfileId"]
             assert wanted["metadataProfileId"]
             artist = Artist(next(self._ids), mbid, wanted["artistName"], wanted["monitored"])
+            artist.is_new, artist.add_options = True, wanted["addOptions"]
             self.artists.append(artist)
         album = self.add_album(artist, body["title"], [], monitored=body["monitored"])
         album.mbid = body["foreignAlbumId"]
-        self.searches.append([album.title])
+        album.is_read = False
+        # With a new artist, Lidarr drops this flag if it is to search for all of theirs.
+        album.search_flag = body["addOptions"]["searchForNewAlbum"] and not (
+            "id" not in wanted and wanted["addOptions"]["searchForMissingAlbums"]
+        )
+        if self.read_lately and "id" in wanted:
+            self._push("RefreshAlbum", albumId=album.id, isNewAlbum=True)
+        else:
+            self._push("RefreshArtist", artistIds=[artist.id], isNewArtist=False)
         return Response.json(album.row(), 201)
 
     @staticmethod
