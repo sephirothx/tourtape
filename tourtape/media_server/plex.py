@@ -3,8 +3,9 @@
 import logging
 import re
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from functools import wraps
+from time import monotonic
 from typing import Any
 from unicodedata import normalize
 from urllib.parse import quote, urlencode, urlsplit
@@ -37,6 +38,7 @@ log = logging.getLogger(__name__)
 
 PAGE_SIZE = 200
 DETAILS_AT_ONCE = 50
+WAIT_FOR_BETTER = 1  # Seconds, once the server answered at one address.
 TRACKS_AT_ONCE = 100  # The IDs go into the address, which must not get too long.
 MBID = re.compile(r"mbid://([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})", re.IGNORECASE)
 # Of the formats and subformats of an album. The others count as a studio album.
@@ -174,7 +176,11 @@ class Plex:
         ]
 
     def _first_working(self, addresses: list[str], server_id: str, name: str) -> str:
-        """The first address in the list where the server answers. All are tried at once."""
+        """The first address in the list where the server answers. All are tried at once.
+
+        Once one answers, those before it get only a moment more. Plex also lists addresses that
+        nobody can reach from here, such as those of other Docker networks.
+        """
 
         def works(address: str) -> bool:
             try:
@@ -185,9 +191,22 @@ class Plex:
 
         pool = ThreadPoolExecutor(max_workers=max(1, len(addresses)))
         try:
-            for address, answer in zip(addresses, pool.map(works, addresses), strict=True):
-                if answer:
-                    return address
+            tries = [pool.submit(works, address) for address in addresses]
+            open_tries, deadline = set(tries), None
+            while True:
+                left = None if deadline is None else max(deadline - monotonic(), 0)
+                done, open_tries = wait(open_tries, left, FIRST_COMPLETED)
+                worked = [t.done() and not t.exception() and t.result() for t in tries]
+                working = worked.index(True) if True in worked else None
+                if working is None:
+                    if not open_tries:
+                        break
+                    continue
+                if not done or open_tries.isdisjoint(tries[:working]):
+                    return addresses[working]
+                deadline = deadline or monotonic() + WAIT_FOR_BETTER
+            for one in tries:
+                one.result()  # Raises what is more than a dead address.
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
         raise Unreachable(

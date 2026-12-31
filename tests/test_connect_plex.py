@@ -1,3 +1,6 @@
+import socket
+import time
+
 from tests.steps import (
     SETLISTFM_SETUP,
     SETUP,
@@ -117,6 +120,38 @@ def test_the_plain_address_is_not_used_when_the_server_requires_https(browser, p
 
     assert "can't reach the Plex server Sample Server" in page.text
     assert plex.requests == []
+
+
+def test_an_address_that_never_answers_is_not_waited_for(browser, plex_tv, plex):
+    """Such as that of another Docker network, which Plex lists as being at home."""
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        dead = f"http://127.0.0.1:{silent.getsockname()[1]}"
+        plex_tv.offer(plex, [dead, plex.url])
+        servers = sign_in_to_plex(browser, plex_tv)
+        started = time.monotonic()
+
+        page = browser.submit(servers, "Connect", server="sample-machine-1")
+
+        assert time.monotonic() - started < 4  # Its own time would be 5 seconds.
+    assert plex.url in page.text
+
+
+def test_a_better_address_that_is_a_little_slower_is_preferred(
+    browser, plex_tv, plex, add_plex_server
+):
+    slow = add_plex_server("Sample Server", plex.machine_id)
+    answer = slow.handle
+
+    def handle(asked):
+        time.sleep(0.3)
+        return answer(asked)
+
+    slow.handle = handle
+    plex_tv.offer(plex, [slow.url, plex.url])
+
+    page = browser.submit(sign_in_to_plex(browser, plex_tv), "Connect", server="sample-machine-1")
+
+    assert slow.url in page.text
 
 
 def test_an_address_that_plex_describes_only_partly_is_passed_over(browser, plex_tv, plex):
