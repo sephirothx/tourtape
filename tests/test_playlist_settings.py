@@ -168,7 +168,7 @@ def test_leaving_out_other_songs_never_empties_the_playlist(browser, with_rarity
 def test_the_playlist_that_an_untracked_artist_leaves_behind_is_described_as_it_is(
     browser, with_rarity, band
 ):
-    browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
 
     choose(browser, other_songs="leave_out")
 

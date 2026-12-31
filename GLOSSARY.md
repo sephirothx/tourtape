@@ -54,6 +54,10 @@ _Avoid_: Average setlist, standard set
 Songs played on the tour that are not in the typical set, most-played first.
 _Avoid_: Rarities, extras
 
+**Statistics**:
+A few numbers about a tour, and how many different songs of it come from each album. A song counts for the earliest studio album with it by the artist on tour, or else for another of their albums. A missing song counts for the album that Tourtape offers to add.
+_Avoid_: Stats, insights
+
 **Rebuild**:
 Replacing a tour playlist's contents with what the tour's setlists say now.
 _Avoid_: Sync, refresh

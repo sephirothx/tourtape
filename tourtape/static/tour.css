@@ -5,9 +5,31 @@
 }
 
 #tour { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-.tour-header { display: grid; grid-template-columns: minmax(96px, 200px) minmax(0, 1fr); gap: 24px; align-items: center; }
-.about-tour { display: grid; gap: 8px; overflow-wrap: anywhere; }
-.about-tour form { margin-top: 8px; }
+.tour-header { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 8px 24px; overflow-wrap: anywhere; }
+.tour-header .picture { grid-row: 1 / 3; align-self: center; }
+.about-tour { display: grid; gap: 4px; align-self: end; }
+.tour-name { font-size: 20px; font-weight: 600; line-height: 1.3; }
+.tour-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--dim); }
+.tour-doing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+
+/* What to do with the tour playlist: a round button to play it, and icons with their name below.
+   They stay together at any width. Only a phone shares its width between them. */
+.tour-buttons { display: flex; align-items: center; gap: 10px; }
+.play { flex: none; justify-content: center; width: 60px; height: 60px; padding: 0; border-radius: 50%; }
+.play .icon { width: 28px; height: 28px; fill: currentColor; stroke: none; }
+.play[aria-busy="true"] { opacity: 0.6; }
+.tour-buttons:has(> form) { flex-wrap: wrap; } /* The name of an artist can be long. */
+.tour-buttons > form { min-width: 0; }
+#track.main { overflow-wrap: anywhere; }
+.tools { display: flex; gap: 2px; min-width: 0; }
+.tour-buttons:not(:has(.play)) .tools { margin-left: -10px; }
+.tools:not(:has(*)) { display: none; }
+.tools :is(button, .button) { flex-direction: column; justify-content: center; gap: 4px; min-width: 84px; min-height: 60px; padding: 6px 8px; border-color: transparent; background: none; color: var(--dim); font-size: 13px; line-height: 1.5; text-align: center; }
+.tools :is(button, .button):hover:not(:disabled) { background: var(--card); color: var(--text); }
+.tools #track { color: var(--good); }
+.tools button:disabled { opacity: 0.6; cursor: default; }
+@media (prefers-reduced-motion: no-preference) { .tools button:disabled .icon { animation: turn 1.5s linear infinite; } }
+@keyframes turn { to { transform: rotate(1turn); } }
 
 /* The sheet is paper in both themes. */
 .sheet {
@@ -36,11 +58,22 @@
 .sheet .song { font-size: clamp(18px, 2.4vw, 24px); line-height: 1.45; }
 .sheet .about { flex: none; max-width: 45%; color: #5b5560; font-size: 14px; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 .sheet .source { display: block; margin-bottom: 4px; color: #5b5560; font-size: 14px; overflow-wrap: anywhere; }
-.sheet li.missing .song { color: #5b5560; text-decoration: line-through; text-decoration-thickness: 1px; }
-.sheet li.ignored .song { color: #5b5560; }
+.sheet li:is(.missing, .ignored) .song { color: #77707c; }
 .sheet .mark.missing { color: #a3283d; font-weight: 600; }
 
-/* Choosing a track, below the song */
+/* A missing song has one small button, which leads to choosing a track. */
+.find-track { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px 0 9px; border: 1px solid; border-radius: 15px; color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
+.find-track::after { content: ""; position: absolute; inset: -7px 0; } /* Easier to hit with a finger. */
+.find-track .icon { width: 15px; height: 15px; stroke-width: 2.2; }
+.find-track .mark.missing { color: inherit; font-size: inherit; }
+.find-track:hover { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.sheet .find-track { --accent: #a3283d; margin-right: 8px; }
+.sheet li:has(.find-track) { align-items: center; padding: 3px 0; }
+.sheet .about:has(.find-track) { max-width: 62%; }
+.song-table .find-track { margin-left: 6px; }
+.song-table .missing .song { color: var(--dim); }
+
+/* Choosing another track, below the song */
 .sheet li:has(.choose-track) { flex-wrap: wrap; row-gap: 2px; }
 .sheet li:has(.choose-track) .title { flex: 1 1 0; }
 .sheet .choose-track { flex: 1 1 100%; margin: 0 0 10px; }
@@ -52,11 +85,80 @@
 
 .song-table .source { width: 36%; }
 
-.tour-playlist { display: grid; gap: 10px; }
+.tour-playlist { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.tour-songs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.joined { display: flex; gap: 0; margin-left: auto; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.joined button { gap: 8px; min-height: 38px; padding: 0 14px; border: 0; border-radius: 7px; background: none; color: var(--dim); font-size: 15px; }
+.joined .icon { width: 20px; height: 20px; }
+.joined .capital { display: inline-block; }
+.joined .capital::first-letter { text-transform: uppercase; }
+.joined [aria-pressed="true"] { background: var(--page); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 1px 3px #0003; }
+.tour-notes { display: grid; gap: 4px; }
 
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 2; display: flex; align-items: center; gap: 12px; width: min(420px, calc(100vw - 32px)); padding: 10px 8px 10px 16px; border-radius: 10px; background: var(--text); color: var(--page); font-size: 15px; box-shadow: 0 10px 30px #0006; }
+.toast button { flex: none; padding: 0 12px; border: 0; background: none; color: inherit; }
+.toast :focus-visible { outline-color: currentColor; outline-offset: -3px; }
+
+/* Statistics */
+.statistics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 24px; border-top: 1px solid var(--line); }
+.statistics h3 { font-size: 16px; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px 20px; margin: 0; }
+.figures div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.figures dt { color: var(--dim); font-size: 14px; }
+.figures dd { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.2; }
+/* The strokes are the gaps between the albums. These colours differ enough for colour-blind eyes,
+   each from the next, on both pages. */
+.strip { display: block; width: 100%; height: 36px; border-radius: 8px; }
+.strip rect { stroke: var(--page); stroke-width: 2px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; }
+.album-1 { fill: light-dark(#257de0, #338ced); }
+.album-2 { fill: light-dark(#f47230, #e76624); }
+.album-3 { fill: light-dark(#00b894, #00a888); }
+.album-4 { fill: light-dark(#f2a600, #d28e05); }
+.album-5 { fill: light-dark(#ee7fac, #e24d8b); }
+.album-6 { fill: light-dark(#008a17, #0aac23); }
+.album-7 { fill: light-dark(#6a4ce2, #9887ef); }
+.album-8 { fill: light-dark(#ec4647, #eb6263); }
+.more-albums { fill: light-dark(#a89fae, #6d6476); }
+.covers { fill: var(--dim); }
+.others { fill: var(--line); }
+.albums-played { columns: 2 320px; column-gap: 48px; list-style: none; }
+.albums-played > li { break-inside: avoid; border-top: 1px solid var(--line); }
+.albums-played summary { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; cursor: pointer; list-style: none; }
+.albums-played summary::-webkit-details-marker { display: none; }
+.album-name { font-weight: 600; }
+.album-name::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 0 3px 10px; border: solid var(--dim); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.albums-played [open] .album-name::after { margin-bottom: 0; transform: rotate(-135deg); }
+.albums-played ul { padding: 0 0 10px 22px; list-style: none; font-size: 15px; }
+.albums-played ul li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.albums-played .dim { flex: none; }
+
+/* The sidebar and the big picture leave little room here. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .tour-header { grid-template-columns: 120px minmax(0, 1fr); }
+  .tools :is(button, .button) { justify-content: flex-start; min-width: 72px; padding: 6px 4px; }
+}
 @media (max-width: 760px) {
-  .tour-header { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .tour-header { grid-template-columns: 72px minmax(0, 1fr); gap: 14px 12px; }
+  .tour-header .picture { grid-row: 1; }
+  .about-tour { gap: 2px; align-self: center; }
+  .about-tour h1 { font-size: 26px; }
+  .tour-name { font-size: 17px; }
+  /* So that two dates with a year each leave room for the state. */
+  .tour-when { gap: 4px 6px; font-size: 13px; }
+  .tour-when .chip { padding: 0 6px; font-size: 12px; }
+  .tour-doing { grid-column: 1 / -1; }
+  .song-table .find-track { display: flex; width: fit-content; margin: 3px 0; }
+  .toast { right: 16px; bottom: 16px; }
   .sheet { padding: 40px 18px 24px; }
   .sheet::before { left: -8px; }
   .sheet::after { right: -8px; }
+}
+@media (max-width: 480px) {
+  .tour-buttons:has(.play):not(:has(> form)) .tools { flex: 1; }
+  .tour-buttons:has(.play):not(:has(> form)) .tools > * { flex: 1 1 0; }
+  .tools :is(button, .button) { justify-content: flex-start; width: 100%; min-width: 0; padding: 6px 2px; }
+  .tour-buttons:is(:has(> form), :not(:has(.play))) .tools :is(button, .button) { min-width: 72px; }
+  .joined { width: 100%; }
+  .joined button { flex: 1; justify-content: center; }
 }

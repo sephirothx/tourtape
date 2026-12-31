@@ -3,6 +3,11 @@
 {% macro dates(tour) %}
 {%- if tour.first_day == tour.last_day %}{{ day(tour.last_day) }}{% else %}{{ day(tour.first_day) }} to {{ day(tour.last_day) }}{% endif -%}
 {% endmacro %}
+{# The same in little room, such as "10 Jan to 16 Jun 2026". #}
+{% macro short_dates(tour) %}
+{%- set first, last = tour.first_day, tour.last_day -%}
+{%- if first != last %}{{ first.day }} {{ first.strftime("%b" if first.year == last.year else "%b %Y") }} to {% endif %}{{ last.day }} {{ last.strftime("%b %Y") }}
+{%- endmacro %}
 {% macro count(number, thing, things=none) %}{{ number }} {{ thing if number == 1 else things or thing ~ "s" }}{% endmacro %}
 {% macro share(song, tour) %}
 {%- set percent = 100 * song.shows / tour.shows -%}

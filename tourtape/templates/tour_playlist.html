@@ -3,9 +3,12 @@
 {% set checked = looked_for|length %}
 {% set found = looked_for|select("in", playlist.recordings)|list|length %}
 <section class="tour-playlist" aria-label="Tour playlist">
+  <div class="tour-songs">
   {% if checked %}
   <p>{{ found }} of {{ checked }} songs {% if playlist.other_songs_left_out %}of the typical set {% endif %}{{ "is" if found == 1 and checked == 1 else "are" }} in your library.</p>
   {% endif %}
+  {{ joined_choice("tour", "View", settings["tour-view"].options, view, "/artists/" ~ artist.mbid ~ asked) }}
+  </div>
   {% if playlist.waiting and not playlist.trouble %}
   <p role="status">Tourtape is working on the tour playlist.</p>
   {% elif checked and not found %}
@@ -14,23 +17,9 @@
   {% if playlist.links and not status.tracked %}
   <p>The tour playlist stays in {{ media_server_name }}, but is no longer updated.</p>
   {% endif %}
-  <div class="actions">
-    {% for link in playlist.links %}
-    <a id="open-playlist-{{ loop.index }}" class="button{% if loop.first or link.device %} main{% endif %}{% if link.device %} for-{{ link.device }}{% endif %}" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>
-    {% endfor %}
-    {% if status.tracked and (playlist.trouble or not playlist.waiting) %}
-    <form method="post" action="/artists/{{ artist.mbid }}/rebuild{{ asked }}"><button id="rebuild">Rebuild now</button></form>
-    {% endif %}
-    {% if status.tracked and checked %}
-    <a id="fix-matches" class="button" href="/artists/{{ artist.mbid }}{{ fix_or_stop }}">{{ "Done" if fixing else "Fix matches" }}</a>
-    {% endif %}
-  </div>
   {% if fixing %}
   <p role="status">Press Change next to a song to use another track for it, or to ignore it.</p>
   {% endif %}
-  {% for link in playlist.links if link.hint %}
-  <p class="dim{% if link.device %} for-{{ link.device }}{% endif %}"{% if link.device == "computer" %} role="status"{% endif %}>{{ link.hint }}</p>
-  {% endfor %}
 </section>
 {% if playlist.trouble %}
 <div class="problem" role="status">

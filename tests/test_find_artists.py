@@ -76,7 +76,7 @@ def test_artists_are_filtered_by_whether_they_are_tracked(browser, artists):
 def test_the_page_says_so_when_nothing_is_found(browser, artists):
     assert "No artist matches that search" in find(browser, search="zzz").text
 
-    browser.submit(browser.open(f"/artists/{artists['Sample Trio'].mbid}"), "Stop tracking")
+    browser.submit(browser.open(f"/artists/{artists['Sample Trio'].mbid}"), "Tracking")
     assert "You don't track any artists yet" in find(browser, show="tracked").text
 
 
@@ -144,8 +144,8 @@ def test_the_way_back_from_an_artist_leads_to_the_same_list(browser, artists, se
     page = browser.open(page.one(".card h2 a")["href"])
     page = browser.submit(page, "Song table")
     page = browser.open(page.one("#tour")["hx-get"].partition("seen=")[0])  # Replaces the page.
-    page = browser.submit(page, "Rebuild now")
-    page = browser.submit(page, "Stop tracking")
+    page = browser.submit(page, "Rebuild")
+    page = browser.submit(page, "Tracking")
 
     page = browser.open(page.one("#to-artists")["href"])
     assert page.one("#search")["value"] == "sample"

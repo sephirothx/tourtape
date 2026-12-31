@@ -764,7 +764,7 @@ def test_a_rebuild_does_not_wait_for_the_next_request(
     let_time_pass(browser, "/missing", lambda _: musicbrainz.requests)
 
     # The clock stands still from here on, so MusicBrainz can't be asked again.
-    page = browser.submit(browser.open(f"/artists/{other.mbid}"), "Rebuild now")
+    page = browser.submit(browser.open(f"/artists/{other.mbid}"), "Rebuild")
 
     browser.wait_for(page.path, lambda page: not is_building(page))
     assert "Tourtape is asking Lidarr and MusicBrainz" in browser.open("/missing").text

@@ -813,7 +813,7 @@ def test_an_artist_untracked_during_the_check_is_left_out(browser, four, setlist
     setlistfm.gate.clear()
     browser.submit(browser.open("/activity"), "Check now")
     for band in (four[0], four[3]):
-        browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
+        browser.submit(browser.open(f"/artists/{band.mbid}"), "Tracking")
     setlistfm.gate.set()
 
     [check] = activity(ended_check(browser))
