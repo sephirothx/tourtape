@@ -388,10 +388,13 @@ def test_rebuild_now_returns_at_once_and_two_never_overlap(browser, built, plex,
 
     page = browser.submit(page, "Rebuild")
     assert is_building(page)
+    assert page.one("#rebuild").has_attr("disabled")
     browser.post(f"{path}/rebuild")
 
     plex.gate.set()
-    assert not built_page(browser, band).all(".problem")
+    page = built_page(browser, band)
+    assert not page.all(".problem")
+    assert not page.one("#rebuild").has_attr("disabled")
     assert built.songs == ["One", "Two", "Three"]
 
 

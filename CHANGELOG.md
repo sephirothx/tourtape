@@ -10,7 +10,6 @@
 - To do says why a song has no Add album button, and asks who an unclear original artist is.
 - Covers are marked in the same words everywhere, such as "Bob Seger cover · Garage Inc."
 - Some choices no longer rebuild tour playlists that stay the same: ignoring a missing song on its own page, None of these for an original artist, and the Better matches setting.
-
 - Each tour has statistics: how many of its songs come from each album, and four numbers, such as how many songs were played at every show. After the update, Tourtape looks through your library once more for this.
 - The page of a tour has a smaller header and icon buttons. Play in Plexamp is the round one. If Plexamp doesn't answer, a message says what to do.
 - A missing song on a tour's page has one small button, Missing. It leads to choosing a track from your library.

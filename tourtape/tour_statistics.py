@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 
 from tourtape.albums import Offer
-from tourtape.matching import earliest, is_about
+from tourtape.matching import earliest, earliest_solo, is_about
 from tourtape.media_server import Track
 from tourtape.song_choices import Picked
 from tourtape.spelling import without_capitals
@@ -183,11 +183,10 @@ def look_up(
     found = earliest({title for wanted in titles.values() for title in wanted}, own_tracks)
     albums = {}
     for song, wanted in titles.items():
-        if song.is_solo:  # Only the exact title counts (see solos.py).
-            tracks = [track for track in own_tracks if track.title in wanted]
-        else:
-            tracks = [track for title in wanted if (track := found[title])]
-        if track := next((track for track in tracks if track.album), None):
+        tracks = [
+            earliest_solo(title, own_tracks) if song.is_solo else found[title] for title in wanted
+        ]
+        if track := next((track for track in tracks if track and track.album), None):
             albums[song] = Album(track.album, track.released)
     return albums
 

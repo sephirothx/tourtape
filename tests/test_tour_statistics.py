@@ -8,6 +8,7 @@ import pytest
 from tests.fakes.setlistfm import song
 from tests.steps import (
     built_page,
+    check_now,
     choose_look,
     connect_lidarr,
     connect_plex,
@@ -163,6 +164,29 @@ def test_a_solo_counts_for_the_album_with_exactly_that_title(browser, build, ple
 
     page = browser.wait_for(page.path, lambda page: "Live" in by_album(page))
     assert by_album(page) == {"Live": ["Drum Solo"], "Studio": ["One"]}
+
+
+def test_a_solo_on_several_albums_counts_for_the_earliest_studio_album(browser, build, plex, band):
+    plex.add_track(band, "Drum Solo", album="Live", released="1980-01-01", subformats=("Live",))
+    plex.add_track(band, "Drum Solo", album="Late", released="2010-01-01")
+    plex.add_track(band, "Drum Solo", album="Early", released="1990-01-01")
+
+    page = build(["One", "Drum Solo"])
+
+    page = browser.wait_for(page.path, lambda page: len(by_album(page)) == 2)
+    assert by_album(page) == {"Early": ["Drum Solo"], "Other": ["One"]}
+
+
+def test_a_better_match_that_is_used_automatically_tells_the_album(browser, build, plex, band):
+    mine = plex.add_track(band, "Mine", album="My Album")
+    build(["Tune"])
+    assert by_album(use(browser, band, "Tune", mine)) == {"My Album": ["Tune"]}
+    choose(browser, better_matches="use")
+    plex.add_track(band, "Tune", album="New Album")
+
+    check_now(browser)
+
+    assert by_album(built_page(browser, band)) == {"New Album": ["Tune"]}
 
 
 def test_albums_stay_when_every_song_is_ignored(browser, build, plex, band):

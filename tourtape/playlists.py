@@ -291,6 +291,11 @@ class Playlists:
                 self._clock.now(),
             )
             decided_now = song_choices.of(conn, mbid)
+            picks_now = {
+                song: choice.picked for song, choice in decided_now.items() if choice.picked
+            }
+            if picks_now != picks:  # Such as after a better match was used.
+                albums = tour_statistics.look_up(played, mbid, own_tracks, picks_now)
             by_choice |= _chosen_before(conn, tour["id"]) - decided_now.keys()
             # Chosen meanwhile, so another rebuild follows. Until then nothing was found for it.
             by_choice |= {

@@ -10,7 +10,7 @@
 .about-tour { display: grid; gap: 4px; align-self: end; }
 .tour-name { font-size: 20px; font-weight: 600; line-height: 1.3; }
 .tour-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--dim); }
-.tour-doing { display: grid; gap: 8px; align-content: start; }
+.tour-doing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
 
 /* What to do with the tour playlist: a round button to play it, and icons with their name below.
    They stay together at any width. Only a phone shares its width between them. */
@@ -19,7 +19,10 @@
 .play .icon { width: 28px; height: 28px; fill: currentColor; stroke: none; }
 .play[aria-busy="true"] { opacity: 0.6; }
 .tour-buttons:has(> form) { flex-wrap: wrap; } /* The name of an artist can be long. */
-.tools { display: flex; gap: 2px; }
+.tour-buttons > form { min-width: 0; }
+#track.main { overflow-wrap: anywhere; }
+.tools { display: flex; gap: 2px; min-width: 0; }
+.tools > * { flex: 0 1 auto; min-width: 0; }
 .tour-buttons:not(:has(.play)) .tools { margin-left: -10px; }
 .tools:not(:has(*)) { display: none; }
 .tools :is(button, .button) { flex-direction: column; justify-content: center; gap: 4px; min-width: 84px; min-height: 60px; padding: 6px 8px; border-color: transparent; background: none; color: var(--dim); font-size: 13px; line-height: 1.5; text-align: center; }
@@ -131,6 +134,11 @@
 .albums-played ul li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
 .albums-played .dim { flex: none; }
 
+/* The sidebar and the big picture leave little room here. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .tour-header { grid-template-columns: 120px minmax(0, 1fr); }
+  .tools :is(button, .button) { justify-content: flex-start; min-width: 72px; padding: 6px 4px; }
+}
 @media (max-width: 760px) {
   .tour-header { grid-template-columns: 72px minmax(0, 1fr); gap: 14px 12px; }
   .tour-header .picture { grid-row: 1; }
