@@ -1,8 +1,9 @@
 {% from "tour_words.html" import count, cover, share_bar %}
 {% from "original_artist.html" import original_artist %}
+{% from "undo.html" import in_place %}
 {# A button that ignores songs. #}
 {% macro ignore(named, id, label) %}
-<form method="post" action="/missing/ignore">
+<form method="post" action="/missing/ignore" {{ in_place }}>
   <input type="hidden" name="songs" value="{{ named }}">
   <button id="{{ id }}">{{ label }}</button>
 </form>
@@ -72,7 +73,7 @@
   </div>
 </li>
 {% endmacro %}
-<div id="missing" class="block" hx-get="/missing/list?seen={{ version }}" hx-swap="outerHTML"
+<div id="missing" class="block" hx-get="/missing/list?seen={{ version }}" hx-swap="outerHTML" hx-sync="this:drop"
      hx-trigger="every {{ '3s' if waiting or sending or lidarr.waiting else '60s' }}">
   <div class="title-row">
     <h1>Missing</h1>

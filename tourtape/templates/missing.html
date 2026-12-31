@@ -1,14 +1,19 @@
 {% extends "base.html" %}
+{% from "undo.html" import in_place %}
 {% block title %}Missing{% endblock %}
 {% block scripts %}<script src="/static/missing.js" defer></script>{% endblock %}
 {% block main %}
 {% include "missing_part.html" %}
 <dialog id="pop-up" aria-labelledby="add-albums"></dialog>
-{% if ignored %}
-<form class="undo" method="post" action="/missing/ignore">
-  <p role="status">{% if ignored.songs|length == 1 %}{{ ignored.songs[0].title }} is ignored{% else %}{{ ignored.songs|length }} songs are ignored{% endif %}</p>
+{# Always there, so that a screen reader says what comes into it. #}
+<div id="undo" aria-live="polite">
+{%- if ignored %}
+<form class="undo" method="post" action="/missing/ignore" {{ in_place }}>
+  <p>{% if ignored.songs|length == 1 %}<span>{{ ignored.songs[0].title }}</span> is ignored{% else %}{{ ignored.songs|length }} songs are ignored{% endif %}</p>
   <input type="hidden" name="songs" value="{{ ignored.named }}">
   <button name="answer" value="undo">Undo</button>
+  <a class="close" href="/missing" aria-label="Close" title="Close"><span aria-hidden="true">×</span></a>
 </form>
-{% endif %}
+{% endif -%}
+</div>
 {% endblock %}

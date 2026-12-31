@@ -13,6 +13,7 @@ from tourtape.access import Refused
 from tourtape.library import Chosen
 from tourtape.media_server import MediaServerError, SignInNeeded, Track
 from tourtape.pages import not_found, render, services, takes_form
+from tourtape.security import lead_to
 from tourtape.song_choices import Choice
 from tourtape.spelling import simple
 from tourtape.tours import SongId
@@ -136,7 +137,7 @@ def decide(request: Request, form: FormData) -> Response:
             if needs_rebuild:
                 playlists.ask(conn, mbid)
     except Refused:
-        return RedirectResponse("/sign-in", 303)
+        return lead_to(request, "/sign-in")
     if needs_rebuild:
         playlists.go_on(mbid)
     return RedirectResponse(_back(request, song, artist)[0], 303)
