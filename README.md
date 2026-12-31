@@ -30,5 +30,6 @@ Tourtape follows the tours of artists in your Plex library. It reads their setli
 | [Unraid](docs/unraid.md) | Install, update, backup, restore |
 | [Contributing](CONTRIBUTING.md) | How the code is laid out, tests, the image |
 | [Security](SECURITY.md) | Report a problem in private |
+| [How AI was used](AI-DECLARATION.md) | What AI did, and what I check myself |
 
 Licensed under the [GPL 3.0](LICENSE). What it includes keeps its own licences, see [credits](CONTRIBUTING.md#credits).
