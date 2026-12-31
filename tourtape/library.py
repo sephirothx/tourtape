@@ -183,23 +183,26 @@ class Library:
                     return
                 self._read_once_more = False
 
-    def _read(self) -> None:
+    def _read(self) -> Chosen | None:
+        """Returns the library that was read, at the address where its server answered."""
         with self._database.read() as conn:
             chosen, asked = _chosen(conn), settings.get(conn, ASKED)
         if not chosen:
-            return
+            return None
         connection = self._media_server.reconnect(chosen.connection)
         artists = self._media_server.artists(connection, chosen.library.id)
         with self._database.write() as conn:
             if _chosen(conn) != chosen:
-                return  # The user chose something else meanwhile, which is read next.
-            _save(conn, Chosen(connection, chosen.library))
+                return None  # The user chose something else meanwhile, which is read next.
+            read = Chosen(connection, chosen.library)
+            _save(conn, read)
             _replace_artists(conn, artists)
             settings.put(conn, "library_read_at", self._clock.now().isoformat())
             if settings.get(conn, ASKED) == asked:  # Otherwise it was asked for again meanwhile.
                 settings.remove(conn, ASKED)
         with self._lock:
             self._problem = None
+        return read
 
     def ask(self, conn: sqlite3.Connection) -> None:
         """Has the next `reach` read the artists again, however new the copy is. For a check and
@@ -216,11 +219,10 @@ class Library:
         """The chosen library, at the address where its server answers now. The copy of the
         artists is renewed first if it is old, or if that was asked for."""
         # Even right after a failure: nothing can be done without it.
-        if self.is_asked() or self._copy_is_old():
-            self._read()
+        read = self._read() if self.is_asked() or self._copy_is_old() else None
         chosen = self.chosen()
-        if not chosen:
-            return None
+        if not chosen or chosen == read:  # Its server answered just now.
+            return chosen
         return replace(chosen, connection=self._media_server.reconnect(chosen.connection))
 
     def tracks(self, chosen: Chosen, artist: str) -> list[Track]:

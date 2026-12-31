@@ -310,6 +310,14 @@ def test_a_rebuild_leaves_a_playlist_that_is_right_alone(browser, built, plex, b
     assert page.all(".problem") == []
 
 
+def test_a_rebuild_looks_for_the_server_once(browser, built, plex_tv, band):
+    plex_tv.requests.clear()
+
+    rebuild(browser, band)
+
+    assert [request.path for request in plex_tv.requests] == ["/api/v2/resources"]
+
+
 def test_a_rebuild_does_not_ask_setlistfm(browser, built, plex, setlistfm, band):
     setlistfm.outage = "down"
     plex.add_track(band, "Three")
