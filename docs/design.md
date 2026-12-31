@@ -156,6 +156,27 @@ Not decided by him:
 - Lidarr's default folder is its first usable root folder with default profiles. Without one, nothing is sent and the page says so.
 - A cover by an original artist without a MusicBrainz ID, as Plex couldn't match them, is looked for only among the albums of the artist on tour.
 
+## Whether Lidarr searches
+
+Decided by Stefano on 2026-12-31, after albums were monitored in Lidarr but not searched for: if Lidarr never shows a search, Tourtape tries once more by itself. If that fails too, it says so, and the user decides with Search again.
+
+What Lidarr does, by its source code (3.1.6 to 4.0.0):
+
+- "Search for new album" is only a flag. It counts at the next scan of that artist's folder. Adding an album to an artist that Lidarr read lately scans the folder without the artist, so nothing is searched.
+- For a new artist, the search comes after a scan of the whole music folder. If "Rescan Artist Folder after Refresh" isn't set to Always, it may never come.
+- A search before Lidarr has read the album's editions turns down releases, as it doesn't know how long the album is.
+
+Not decided by him:
+
+- Tourtape sets no such flag. It asks for the search itself, once Lidarr has read the album. If Lidarr missed the album while it read the artist, Tourtape has it read the album first.
+- A search counts once Lidarr has a new time for the last search of the album. It has none if no indexer was asked. New files count too, but only if Lidarr had none of the album before.
+- Lidarr can lose a change to an album while it reads the artist. Tourtape waits for that, for up to an hour, and sets the album again once if it was lost. It can't tell that from a user who stops monitoring the album in Lidarr in those first minutes.
+- A search that waits or runs in Lidarr is never started again. The second one comes a minute after the first at the earliest. In rare cases that can be a search too many: if Lidarr restarts during a search, or if its daily refresh of all artists reads this one at that very moment and loses the time of the search.
+- Everything by a new artist is left to Lidarr, as one search. If nothing shows after an hour, Tourtape asks for the chosen album once.
+- Otherwise nothing is searched if the album was removed or isn't monitored any more, or if a day has passed. After that, Tourtape says that it doesn't know. If it was off itself, it looks once more first.
+- With many albums at once, Tourtape looks at each less often, so that Lidarr isn't kept busy.
+- After the update, the last request for each album is looked at once. If Lidarr never searched for it, To do has Search again. Nothing is searched without the user.
+
 ## Activity
 
 Decided by Stefano on 2026-12-30 in [#44](https://github.com/sephirothx/tourtape/issues/44).

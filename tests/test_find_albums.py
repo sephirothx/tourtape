@@ -22,6 +22,7 @@ from tests.steps import (
     marks,
     rebuild,
     track,
+    wait_for_searches,
 )
 from tests.test_albums import (  # noqa: F401
     ADD_ONE,
@@ -79,7 +80,7 @@ def test_then_comes_one_by_the_original_artist(browser, track_all, lidarr, band,
     assert albums(page) == {"Lost": "On The Original by First Singer Add album The Original"}
     assert "The Original First Singer ·" in confirmation(browser, "Lost").text
     add(browser, "Lost")
-    assert lidarr.searches == [["The Original"]]
+    wait_for_searches(lidarr, [["The Original"]])
     assert "Requested" in albums(missing_page(browser))["Lost"]
 
 
@@ -208,7 +209,9 @@ def test_only_the_confirmed_album_is_added_with_its_artist(
     page = browser.submit(page, ADD_ONE)
 
     assert page.path == "/missing"
-    assert lidarr.sent == ["POST /api/v1/album"]
+    assert lidarr.sent[0] == "POST /api/v1/album"
+    wait_for_searches(lidarr, [["The Original"]])
+    assert lidarr.sent[1:] == ["POST /api/v1/command"]
     [sent] = lidarr.added
     assert (sent["foreignAlbumId"], sent["monitored"]) == (mbid, True)
     artist = sent["artist"]
@@ -216,7 +219,7 @@ def test_only_the_confirmed_album_is_added_with_its_artist(
     assert (artist["qualityProfileId"], artist["metadataProfileId"]) == (3, 4)
     assert artist["monitorNewItems"] == "none"
     # Lidarr takes these instead of a rule for all albums. "None" would undo the request.
-    assert artist["addOptions"] == {"albumsToMonitor": [mbid], "searchForMissingAlbums": True}
+    assert artist["addOptions"] == {"albumsToMonitor": [mbid], "searchForMissingAlbums": False}
     assert "Requested" in albums(missing_page(browser))["Lost"]
     [entry] = requests(browser.open("/activity"))
     assert "Lidarr accepted the album The Original" in entry
@@ -233,7 +236,7 @@ def test_an_artist_that_lidarr_has_stays_as_they_are(browser, track_all, lidarr,
 
     [sent] = lidarr.added
     assert sent["artist"] == known.row()
-    assert sent["addOptions"] == {"searchForNewAlbum": True}
+    assert sent["addOptions"] == {"searchForNewAlbum": False}  # Lidarr could forget it for days.
     assert not known.monitored
 
 
@@ -467,7 +470,7 @@ def test_an_album_that_arrived_in_lidarr_meanwhile_is_not_added_twice(
     browser.submit(page, ADD_ONE)
 
     assert lidarr.added == []
-    assert lidarr.searches == [["Garage"]]
+    wait_for_searches(lidarr, [["Garage"]])
 
 
 def test_an_album_whose_edition_in_lidarr_lacks_the_song_is_known_to_be_there(

@@ -1,5 +1,6 @@
 """Things a user does that many tests start with."""
 
+import time
 from collections.abc import Callable
 from urllib.parse import parse_qs, urlsplit
 
@@ -212,3 +213,11 @@ def finish_setup(browser: Browser, method: str = "media_server", password: str =
     sign_in = next_step(browser, lidarr)
     artists = next_step(browser, sign_in, method=method, password=password, again=password)
     return browser.submit(artists, "Finish setup")
+
+
+def wait_for_searches(lidarr, titles: list[list[str]]) -> None:
+    """Until Lidarr searched for these albums, in any order. Tourtape asks in the background."""
+    deadline = time.monotonic() + 20
+    while sorted(lidarr.searches) != sorted(titles):
+        assert time.monotonic() < deadline, f"searched for {lidarr.searches}"
+        time.sleep(0.02)

@@ -50,7 +50,7 @@
           <h2>{{ moment(check.asked_at, zone) }}</h2>
           <p class="dim">Album request by you</p>
         </div>
-        <p>{% if check.problem %}<span class="chip warning">Failed</span> {% endif %}<a id="request-{{ check.id }}" href="/artists/{{ check.artist_mbid }}">{{ check.artist }}</a>: {% if check.state == "searching" %}Lidarr accepted the album {{ check.album }}, for the song {{ check.song }}, and searches for it.{% elif check.problem %}the album {{ check.album }}, for the song {{ check.song }}. {{ check.problem }}{% else %}asking Lidarr for the album {{ check.album }}, for the song {{ check.song }}.{% endif %}</p>
+        <p>{% if check.problem %}<span class="chip warning">Failed</span> {% endif %}<a id="request-{{ check.id }}" href="/artists/{{ check.artist_mbid }}">{{ check.artist }}</a>: {% if check.state == "searching" %}Lidarr searched for the album {{ check.album }}, for the song {{ check.song }}.{% elif check.state == "accepted" %}Lidarr accepted the album {{ check.album }}, for the song {{ check.song }}. Its search isn't confirmed yet.{% elif check.problem %}the album {{ check.album }}, for the song {{ check.song }}. {{ check.problem }}{% else %}asking Lidarr for the album {{ check.album }}, for the song {{ check.song }}.{% endif %}</p>
       </div>
     </li>
     {% else %}

@@ -80,6 +80,7 @@ class Connection:
 class Artist:
     id: int
     monitored: bool
+    is_new: bool  # Whether Lidarr is still adding them.
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,10 @@ class Album:
     types: str  # What Lidarr calls it, such as "Album, Live".
     released: str | None  # A day, such as "1997-05-21".
     monitored: bool  # Whether Lidarr is set to get it.
+    artist_id: int
+    is_read: bool  # Whether Lidarr knows its editions. It doesn't right after adding it.
+    has_files: bool
+    searched: str | None  # When Lidarr last asked an indexer about it.
 
 
 @dataclass(frozen=True)
@@ -99,6 +104,33 @@ class Track:
     title: str
     album_id: int
     in_lidarr: bool  # Whether Lidarr has a file of it.
+
+
+@dataclass(frozen=True)
+class Command:
+    """A task of Lidarr. It lists those of the last minutes."""
+
+    id: int
+    name: str
+    ended: bool
+    about: dict[str, Any]
+
+    def reads(self, album: Album, *, with_all: bool = False) -> bool:
+        """Whether it reads from the metadata service what is on this album. `with_all` also counts
+        the daily one for all artists, which can take hours."""
+        if self.name == "RefreshAlbum":
+            return self.about.get("albumId") == album.id
+        if self.name not in ("RefreshArtist", "BulkRefreshArtist"):
+            return False
+        artists = self.about.get("artistIds")
+        return album.artist_id in artists if artists else with_all
+
+    def searches_for(self, album: Album) -> bool:
+        if self.name == "AlbumSearch":
+            return album.id in (self.about.get("albumIds") or [])
+        return self.name == "MissingAlbumSearch" and (
+            self.about.get("artistId") in (None, album.artist_id)
+        )
 
 
 class Lidarr:
@@ -162,7 +194,9 @@ class Lidarr:
         with _understanding():
             for row in rows:
                 if row["foreignArtistId"].lower() == mbid.lower():
-                    return Artist(_id(row["id"]), _flag(row["monitored"]))
+                    return Artist(
+                        _id(row["id"]), _flag(row["monitored"]), bool(row.get("addOptions"))
+                    )
         return None
 
     def albums(self, connection: Connection, artist: Artist) -> list[Album]:
@@ -264,7 +298,6 @@ class Lidarr:
                     "tags": usable[0].get("defaultTags") or [],
                     "monitored": True,  # Otherwise Lidarr wouldn't go on looking for the album.
                     "monitorNewItems": "all" if everything else "none",
-                    # Lidarr searches for what is monitored, once it has read the artist's albums.
                     # It ignores `monitor` if there are `albumsToMonitor`.
                     "addOptions": {
                         **(
@@ -272,18 +305,21 @@ class Lidarr:
                             if everything
                             else {"albumsToMonitor": [album_mbid, *others]}
                         ),
-                        "searchForMissingAlbums": True,
+                        # Tourtape asks for the search of single albums itself, as Lidarr first
+                        # looks through the whole music folder (see album_searches.py).
+                        "searchForMissingAlbums": everything,
                     },
                 }
             return album | {
                 "artist": artist,
                 "monitored": True,
-                "addOptions": {"searchForNewAlbum": True},
+                # Lidarr could forget that for days, and then search once more.
+                "addOptions": {"searchForNewAlbum": False},
             }
 
     def add(self, connection: Connection, prepared: dict[str, Any]) -> None:
-        """Adds an album, and has Lidarr search for it. Lidarr keeps it, whatever its metadata
-        profile says, because it was added by hand."""
+        """Adds an album. Lidarr keeps it, whatever its metadata profile says, because it was
+        added by hand."""
         self._ask(connection, "POST", "/album", json=prepared)
 
     def monitor(self, connection: Connection, album_id: int) -> None:
@@ -292,11 +328,33 @@ class Lidarr:
             connection, "PUT", "/album/monitor", json={"albumIds": [album_id], "monitored": True}
         )
 
-    def search(self, connection: Connection, album_id: int) -> None:
-        """Has Lidarr search for the album now. That says nothing about what it will find."""
-        self._ask(
-            connection, "POST", "/command", json={"name": "AlbumSearch", "albumIds": [album_id]}
-        )
+    def search(self, connection: Connection, album_id: int) -> int:
+        """Has Lidarr search for the album now, and returns the ID of that command. That says
+        nothing about what it will find."""
+        return self._command(connection, "AlbumSearch", albumIds=[album_id])
+
+    def read_album(self, connection: Connection, album_id: int) -> int:
+        """Has Lidarr read from its metadata service what is on the album."""
+        return self._command(connection, "RefreshAlbum", albumId=album_id)
+
+    def _command(self, connection: Connection, name: str, **about: Any) -> int:
+        response = self._ask(connection, "POST", "/command", json={"name": name, **about})
+        with _understanding():
+            return _id(response.json()["id"])
+
+    def commands(self, connection: Connection) -> list[Command]:
+        """What Lidarr does now, will do next, or did in the last minutes."""
+        rows = self._get(connection, "/command")
+        with _understanding():
+            return [
+                Command(
+                    _id(row["id"]),
+                    _text(row["name"]),
+                    row["status"] not in ("queued", "started"),
+                    row.get("body") or {},
+                )
+                for row in rows
+            ]
 
     # Requests
 
@@ -392,6 +450,10 @@ def _album(row: dict) -> Album:
         types=", ".join([_text(row.get("albumType") or "Unknown"), *secondary]),
         released=released if released > EARLIEST_YEAR else None,
         monitored=_flag(row["monitored"]),
+        artist_id=_id(row["artistId"]),
+        is_read=bool(row.get("releases")),
+        has_files=bool((row.get("statistics") or {}).get("trackFileCount")),
+        searched=row.get("lastSearchTime"),
     )
 
 

@@ -14,6 +14,7 @@ from starlette.staticfiles import StaticFiles
 
 from tourtape import logs, pages, settings
 from tourtape.access import Access
+from tourtape.album_searches import AlbumSearches
 from tourtape.albums import Albums
 from tourtape.checks import Checks
 from tourtape.database import Database
@@ -45,6 +46,7 @@ def create_app(runtime: Runtime) -> Starlette:
     tracking = Tracking(database, setlistfm, playlists, runtime.clock, wake)
     lidarr = Lidarr(runtime, database)
     albums = Albums(database, lidarr, MusicBrainz(runtime), runtime.clock, wake)
+    searches = AlbumSearches(database, lidarr, runtime.clock, albums.ask_again)
     releases = Releases(runtime, database)
     routes, sidebar = pages.discover()
     access = Access(database, runtime.clock)
@@ -71,6 +73,7 @@ def create_app(runtime: Runtime) -> Starlette:
             tracking,
             playlists,
             albums,
+            searches,
             releases,
             runtime.clock,
             time_zone,
