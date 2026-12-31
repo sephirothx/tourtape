@@ -1,15 +1,23 @@
 """Runs the real app for the tests, with a clock and service addresses they control.
 
+Every test gets a new process, but loading Python and the app takes longer than most tests do. So
+one process loads them once and then makes a copy of itself for each start, before anything ran.
+
 Nothing here can be reached from a normal start: `python -m tourtape` has no such options.
 """
 
 import json
+import os
+import signal
 import socket
 import sys
+import time
+import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 
+from tourtape import pages
 from tourtape.app import create_app
 from tourtape.runtime import Runtime
 from tourtape.server import serve
@@ -36,8 +44,12 @@ class TestRuntime(Runtime):
         return self.service_urls.get(name, "http://127.0.0.1:1")
 
 
-def main() -> None:
-    options = json.loads(sys.argv[1])
+def run(options: dict) -> None:
+    """The app itself, in its own process."""
+    log = os.open(options["log_file"], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    os.dup2(log, sys.stderr.fileno())
+    os.environ["TZ"] = options["time_zone"]
+    time.tzset()
     runtime = TestRuntime(
         data_dir=Path(options["data_dir"]),
         clock=FileClock(options["clock"]),
@@ -55,6 +67,63 @@ def main() -> None:
     listener = socket.create_server(("127.0.0.1", 0))
     print(listener.getsockname()[1], flush=True)
     serve(app, listener)
+
+
+def start(options: dict) -> dict:
+    """Port 0 means that the app ended before it listened."""
+    reading, writing = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        status = 1
+        try:
+            os.dup2(writing, sys.stdout.fileno())
+            os.close(writing)
+            os.close(reading)
+            os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+            run(options)
+            status = 0
+        except SystemExit as stopped:
+            status = stopped.code or 0
+        except BaseException:
+            traceback.print_exc()
+        finally:
+            sys.stderr.flush()
+            os._exit(status)
+    os.close(writing)
+    with os.fdopen(reading) as said:
+        port = said.readline().strip()
+    return {"pid": pid, "port": int(port or 0)}
+
+
+def stop(pid: int, patience_seconds: float) -> None:
+    """Asks the app to end, and ends it if it doesn't."""
+    os.kill(pid, signal.SIGTERM)
+    deadline = time.monotonic() + patience_seconds
+    while time.monotonic() < deadline:
+        if os.waitpid(pid, os.WNOHANG)[0]:
+            return
+        time.sleep(0.005)
+    kill(pid)
+
+
+def kill(pid: int) -> None:
+    os.kill(pid, signal.SIGKILL)
+    os.waitpid(pid, 0)
+
+
+def freeze(pid: int) -> None:
+    os.kill(pid, signal.SIGSTOP)
+    os.waitpid(pid, os.WUNTRACED)  # Until it really stands still.
+
+
+def main() -> None:
+    """Does what the harness asks for, one line each. Only this process can wait for the apps."""
+    for name in pages._templates.env.list_templates(extensions=["html"]):
+        pages._templates.env.get_template(name)
+    do = {"start": start, "stop": stop, "kill": kill, "freeze": freeze}
+    for line in sys.stdin:
+        name, *arguments = json.loads(line)
+        print(json.dumps(do[name](*arguments)), flush=True)
 
 
 if __name__ == "__main__":

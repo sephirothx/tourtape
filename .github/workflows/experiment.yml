@@ -1,0 +1,53 @@
+name: Experiment
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: ubuntu-24.04, code: base, n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: base, n: 2, part: 1/3 }
+          - { on: ubuntu-24.04, code: base, n: 6, part: 1/3 }
+          - { on: ubuntu-24.04, code: fork, n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: kill, n: 4, part: 1/3 }
+          - { on: ubuntu-24.04, code: kill, n: 6, part: 1/3 }
+          - { on: ubuntu-24.04, code: kill, n: 8, part: 1/3 }
+          - { on: ubuntu-24.04-arm, code: base, n: 4, part: 1/3 }
+          - { on: ubuntu-24.04-arm, code: kill, n: 4, part: 1/3 }
+          - { on: ubuntu-24.04-arm, code: kill, n: 6, part: 1/3 }
+          - { on: ubuntu-24.04-arm, code: kill, n: 8, part: 1/3 }
+          - { on: ubuntu-24.04, code: kill, n: 4, part: 1/1 }
+          - { on: ubuntu-24.04-arm, code: kill, n: 4, part: 1/1 }
+    name: ${{ matrix.on }} ${{ matrix.code }} n${{ matrix.n }} ${{ matrix.part }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.txt"
+      - if: matrix.code == 'base'
+        run: git checkout 50f6a52 -- tests
+      - if: matrix.code == 'kill'
+        run: echo KILL=1 >> "$GITHUB_ENV"
+      - run: |
+          lscpu | grep -E "Model name|Thread|^CPU\(s\)"
+          head -1 /proc/stat > before
+          pytest -p meter -n ${{ matrix.n }} --part=${{ matrix.part }} --basetemp=/dev/shm/tests --durations=0 --durations-min=0 > out.txt || status=$?
+          head -1 /proc/stat > after
+          paste before after | awk '{print "RESULT cpu-seconds user", ($13-$2)/100, "sys", ($15-$4)/100, "idle", ($16-$5)/100, "steal", ($20-$9)/100}'
+          grep METER out.txt || true
+          grep -E "^FAILED|^E  |passed|failed" out.txt | sed 's/^/RESULT /' || true
+          grep -E "^[0-9.]+s (call|setup|teardown)" out.txt
+          exit ${status:-0}

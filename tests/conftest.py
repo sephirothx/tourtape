@@ -1,4 +1,5 @@
 import importlib
+import os
 import pkgutil
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def tourtape(request, tmp_path, clock, service_urls):
         app.timeout_seconds = 2.0  # The test has to sit it out.
     app.start()
     yield app
-    app.stop()
+    app.kill() if os.environ.get("KILL") else app.stop()
 
 
 @pytest.fixture

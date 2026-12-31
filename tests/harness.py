@@ -9,7 +9,10 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
+from threading import Lock
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx2
@@ -38,6 +41,32 @@ class Clock:
         self.set(self.moment + timedelta(**duration))
 
 
+@cache
+def _starter() -> subprocess.Popen:
+    """Starts and stops the apps, see serve.py. It ends with this process, whose pipe it reads."""
+    return subprocess.Popen(
+        [sys.executable, "-m", "tests.serve"],
+        cwd=ROOT,
+        env={"PATH": os.environ["PATH"]},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+
+
+_asking = Lock()  # Fakes answer in threads of their own, and a test may stop the app from one.
+
+
+def _ask(*request: Any) -> Any:
+    with _asking:
+        starter = _starter()
+        starter.stdin.write(json.dumps(request) + "\n")
+        starter.stdin.flush()
+        answer = starter.stdout.readline()
+    assert answer, "What starts the apps has ended"
+    return json.loads(answer)
+
+
 class Tourtape:
     """The app in its own process, on its own port, with its own data folder."""
 
@@ -54,11 +83,13 @@ class Tourtape:
         self.commit = ""
         self.changes = 0
         self.time_zone = "UTC"
-        self.process: subprocess.Popen | None = None
+        self.pid: int | None = None
         self.url = ""
 
     def start(self) -> None:
         options = {
+            "log_file": str(self.log_file),
+            "time_zone": self.time_zone,
             "data_dir": str(self.data_dir),
             "clock": str(self.clock.path),
             "service_urls": self.service_urls,
@@ -70,29 +101,21 @@ class Tourtape:
             "changes": self.changes,
             "migrations_dir": str(self.migrations_dir) if self.migrations_dir else None,
         }
-        with self.log_file.open("a") as log:
-            self.process = subprocess.Popen(
-                [sys.executable, "-m", "tests.serve", json.dumps(options)],
-                cwd=ROOT,
-                env={"PATH": os.environ["PATH"], "TZ": self.time_zone},
-                stdout=subprocess.PIPE,
-                stderr=log,
-                text=True,
-            )
-        port = self.process.stdout.readline().strip()
-        assert port, f"Tourtape did not start:\n{self.log}"
-        self.url = f"http://127.0.0.1:{port}"
+        started = _ask("start", options)
+        assert started["port"], f"Tourtape did not start:\n{self.log}"
+        self.pid = started["pid"]
+        self.url = f"http://127.0.0.1:{started['port']}"
 
     def stop(self) -> None:
-        if self.process:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
-            self.process.stdout.close()
-            self.process = None
+        if self.pid:
+            _ask("stop", self.pid, 5)
+            self.pid = None
+
+    def kill(self) -> None:
+        """Ends it at once, as when the power fails."""
+        if self.pid:
+            _ask("kill", self.pid)
+            self.pid = None
 
     def restart(self) -> None:
         self.stop()
@@ -109,14 +132,12 @@ class Tourtape:
     def stored(self) -> bytes:
         """All that is in the data folder now. The app is frozen meanwhile, as the files next to
         the database come and go."""
-        pid = self.process.pid
-        os.kill(pid, signal.SIGSTOP)
+        _ask("freeze", self.pid)
         try:
-            os.waitpid(pid, os.WUNTRACED)  # Until it really stands still.
             files = [path for path in self.data_dir.rglob("*") if path.is_file()]
             return b"".join(path.read_bytes() for path in files)
         finally:
-            os.kill(pid, signal.SIGCONT)
+            os.kill(self.pid, signal.SIGCONT)
 
     @property
     def log(self) -> str:
