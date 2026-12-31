@@ -226,7 +226,7 @@ def test_the_links_open_this_playlist(browser, built, band):
     assert (app.scheme, app.netloc) == ("http", "127.0.0.1:32500")
     assert app.path == "/player/playback/playMedia"
     # A script asks Plexamp from the page, which the browser has to allow.
-    assert page.one('script[src="/static/plexamp.js"]')
+    assert page.one('script[src^="/static/plexamp.js?"]')
     policy = page.response.headers["Content-Security-Policy"].split("; ")
     assert f"connect-src 'self' {app.scheme}://{app.netloc}" in policy
     more = {"machineIdentifier": ["sample-machine-1"], "playlistID": [built.key], "shuffle": ["0"]}
