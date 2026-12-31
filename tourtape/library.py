@@ -247,6 +247,17 @@ class Library:
             )
         ]
 
+    def tracks_now(self, artist: str) -> list[Track]:
+        """The same, also right after the media server got to know the artist. To be asked often:
+        it looks for the server and reads the artists only if need be."""
+        if not self.is_asked() and not self._copy_is_old():
+            if tracks := self.ask_now(lambda chosen: self.tracks(chosen, artist)):
+                return tracks
+            with self._database.write() as conn:
+                self.ask(conn)
+        chosen = self.reach()
+        return self.tracks(chosen, artist) if chosen else []
+
     def track(self, chosen: Chosen, track_id: str) -> Track | None:
         """One track, as it is now, or None if the library doesn't have it any more."""
         return self._media_server.track(chosen.connection, chosen.library.id, track_id)

@@ -94,7 +94,7 @@ class Album:
     monitored: bool  # Whether Lidarr is set to get it.
     artist_id: int
     is_read: bool  # Whether Lidarr knows its editions. It doesn't right after adding it.
-    has_files: bool
+    files: int  # How many of its tracks Lidarr has.
     searched: str | None  # When Lidarr last asked an indexer about it.
 
 
@@ -452,7 +452,7 @@ def _album(row: dict) -> Album:
         monitored=_flag(row["monitored"]),
         artist_id=_id(row["artistId"]),
         is_read=bool(row.get("releases")),
-        has_files=bool((row.get("statistics") or {}).get("trackFileCount")),
+        files=(row.get("statistics") or {}).get("trackFileCount") or 0,
         searched=row.get("lastSearchTime"),
     )
 

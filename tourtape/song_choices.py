@@ -185,13 +185,19 @@ def let_tourtape_decide(conn: sqlite3.Connection, mbid: str, song: SongId) -> No
 
 def stop_ignoring(conn: sqlite3.Connection, mbid: str, song: SongId) -> None:
     """Forgets that the user ignored it, and lists it as missing again. This needs no rebuild: the
-    next check looks whether it still is."""
+    next check looks whether it still is, or album_arrivals.py if its album is on its way."""
     let_tourtape_decide(conn, mbid, song)
     conn.execute(
         "INSERT INTO matches (tour_id, title, original_artist, original_artist_mbid)"
         " SELECT id, ?, ?, ? FROM tours WHERE artist_mbid = ? AND latest = 1"
         " ON CONFLICT DO NOTHING",
         [*song, mbid],
+    )
+    # Its album can have arrived meanwhile, and the rebuild for that left the song out.
+    conn.execute(
+        "UPDATE album_arrivals SET seen = NULL WHERE EXISTS (SELECT 1 FROM json_each(songs)"
+        " WHERE json_extract(value, '$[0]') = ? AND json_extract(value, '$[1]') = ?)",
+        [mbid, song.title],
     )
 
 

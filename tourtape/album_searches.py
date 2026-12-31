@@ -17,6 +17,7 @@ import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
+from tourtape import album_arrivals
 from tourtape.database import Database
 from tourtape.lidarr import Album, Command, Connection, Lidarr, LidarrError, NotUsable
 from tourtape.redaction import redact
@@ -123,9 +124,9 @@ class AlbumSearches:
             # After a search, the user has their own reasons.
             self._finish(connection, row, None if searches else GONE)
         elif (album.searched and album.searched != row["searched_before"]) or (
-            searches and album.has_files and not row["had_files"]
+            searches and row["files_before"] is not None and album.files > row["files_before"]
         ):
-            self._finish(connection, row)
+            self._finish(connection, row, album=album)
         elif not _is_within(row["since"], now, GIVE_UP_AFTER):  # Such as if Tourtape was off.
             self._finish(connection, row, NOT_KNOWN)
         elif any(c.id == row["command_id"] or c.searches_for(album) for c in busy):
@@ -210,10 +211,21 @@ class AlbumSearches:
         with self._database.write() as conn:
             return self._lidarr.in_use(conn) == connection and self._set(conn, row, **values)
 
-    def _finish(self, connection: Connection, row: sqlite3.Row, problem: str | None = None) -> None:
+    def _finish(
+        self,
+        connection: Connection,
+        row: sqlite3.Row,
+        problem: str | None = None,
+        *,
+        album: Album | None = None,  # If Lidarr searched for it.
+    ) -> None:
         with self._database.write() as conn:
             if self._lidarr.in_use(conn) == connection:
                 self._end(conn, row, problem)
+                if album:
+                    before = row["files_before"]
+                    files = album.files if before is None else before
+                    album_arrivals.expect(conn, row, files, self._clock.now())
 
     def _end(self, conn: sqlite3.Connection, row: sqlite3.Row, problem: str | None) -> None:
         state = "unfinished" if problem else "searching"
