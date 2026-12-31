@@ -182,18 +182,24 @@ Not decided by him:
 Decided by Stefano on 2026-12-31:
 
 - Songs on an album that the user asked for should be matched as soon as possible, not only at the next check.
-- Tourtape polls, first Lidarr until it has the files, and then the media server. A webhook can come later: Lidarr's would only tell that Lidarr has the files.
-- It looks every 20 seconds for 5 minutes, every minute until 15 minutes, every 5 minutes until 2 hours, and every hour until 3 days. After that, only a check or a rebuild finds the songs. This starts again once Lidarr has the files.
+- Tourtape polls. A webhook can come later: Lidarr's would only tell that Lidarr has the files.
+- It asks only the media server, and no longer Lidarr first whether it has the files. That is simpler, and quicker by one round of waiting.
+- It looks every 5 seconds for 2 minutes, every 20 seconds until 5 minutes, every minute until 15 minutes, every 5 minutes until 2 hours, and every hour until 3 days. After that, only a check or a rebuild finds the songs.
+
+The first version took 29 to 70 seconds from the button to the tour playlist, for four songs on Stefano's server. About 15 of these were pauses of Tourtape. Most of the rest was Lidarr's search, which waits for the slowest indexer.
 
 Not decided by him:
 
-- It starts once Lidarr has searched, as shown there. If Lidarr had some tracks of the album before the request, only more of them count.
-- In the media server, Tourtape compares all tracks of the album's artist with its last look. Each change asks for a rebuild, also the first look, as the scan can be over by then. So it doesn't matter how the media server spells the album, or that it adds an album in parts. One look serves all albums by the same artist.
-- Nothing is asked while none of the songs that Tourtape would get from the album is missing, so it goes on if the user takes back that they ignore one. It ends early if the album is gone from Lidarr. While Lidarr is off, it isn't asked.
-- If Lidarr or the media server is away, it is asked once a minute at most.
-- An album whose search was confirmed before the update waits for the next check.
+- It starts once Lidarr has searched, as shown there.
+- Tourtape compares all tracks of the album's artist with its last look. Each change asks for a rebuild, also the first look, as the scan can be over by then. So it doesn't matter how the media server spells the album, or that it adds an album in parts. One look serves all albums by the same artist.
+- A change also starts the times above again, as more of the album can follow.
+- For an artist who isn't in the library yet, each look reads all artists. After that, Tourtape reads them for no such artist again until ten times as long as it took has passed.
+- Nothing is asked while none of the songs that Tourtape would get from the album is missing, so it goes on if the user takes back that they ignore one. It doesn't notice if the album is removed from Lidarr, or if Lidarr is off.
+- If the media server is away, it is asked once a minute at most.
+- An album whose search was confirmed before the first version waits for the next check.
 - With many albums at once, each is looked at less often. A rebuild that failed waits as usual.
 - A song by another artist on tour that is on the album too can still wait for the next check.
+- Plex lists every address of its server, also those that nobody can reach from Tourtape's container. Tourtape tries all at once and prefers those at home. Once one answers, the better ones get only one more second.
 
 ## Activity
 

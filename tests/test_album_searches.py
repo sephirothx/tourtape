@@ -38,7 +38,7 @@ NEW_COLUMNS = {
     "command_id",
     "command_at",
 }
-OLD_MIGRATIONS = ["071-album-searches", "072-album-arrivals"]
+OLD_MIGRATIONS = ["071-album-searches", "072-album-arrivals", "074-watch-only-the-library"]
 ACCEPTED = "Lidarr accepted the album"
 SEARCHED = "Lidarr searched for the album"
 NO_SEARCH = "Lidarr shows no search for it"
@@ -406,7 +406,7 @@ def test_requests_from_before_the_update_are_only_looked_at(
         old = {row[1] for row in conn.execute("PRAGMA table_info(album_requests)")}
         for column in old & NEW_COLUMNS:
             conn.execute(f"ALTER TABLE album_requests DROP COLUMN {column}")
-        conn.execute("DELETE FROM migrations WHERE name IN (?, ?)", OLD_MIGRATIONS)
+        conn.execute("DELETE FROM migrations WHERE name IN (?, ?, ?)", OLD_MIGRATIONS)
         conn.execute("DROP TABLE album_arrivals")
         conn.execute(  # It comes first, so that it isn't the newest on Activity.
             f"INSERT INTO album_requests (id, {columns}, address)"

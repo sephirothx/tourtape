@@ -126,7 +126,7 @@ class AlbumSearches:
         elif (album.searched and album.searched != row["searched_before"]) or (
             searches and row["files_before"] is not None and album.files > row["files_before"]
         ):
-            self._finish(connection, row, album=album)
+            self._finish(connection, row, searched=True)
         elif not _is_within(row["since"], now, GIVE_UP_AFTER):  # Such as if Tourtape was off.
             self._finish(connection, row, NOT_KNOWN)
         elif any(c.id == row["command_id"] or c.searches_for(album) for c in busy):
@@ -217,15 +217,13 @@ class AlbumSearches:
         row: sqlite3.Row,
         problem: str | None = None,
         *,
-        album: Album | None = None,  # If Lidarr searched for it.
+        searched: bool = False,
     ) -> None:
         with self._database.write() as conn:
             if self._lidarr.in_use(conn) == connection:
                 self._end(conn, row, problem)
-                if album:
-                    before = row["files_before"]
-                    files = album.files if before is None else before
-                    album_arrivals.expect(conn, row, files, self._clock.now())
+                if searched:
+                    album_arrivals.expect(conn, row, self._clock.now())
 
     def _end(self, conn: sqlite3.Connection, row: sqlite3.Row, problem: str | None) -> None:
         state = "unfinished" if problem else "searching"
@@ -259,7 +257,8 @@ def _pause(row: sqlite3.Row, now: datetime, waiting: int) -> timedelta:
 def _pause_for_one(row: sqlite3.Row, now: datetime) -> timedelta:
     waited = now - datetime.fromisoformat(row["since"])
     if waited < timedelta(minutes=2):
-        return timedelta(seconds=5)
+        # At first Lidarr reads the album, which is mostly over in a second or two.
+        return timedelta(seconds=2 if waited < timedelta(seconds=10) else 5)
     return timedelta(seconds=30) if waited < LONGEST_READING else LONGEST_PAUSE
 
 
