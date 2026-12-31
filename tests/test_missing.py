@@ -266,6 +266,60 @@ def test_all_songs_can_be_ignored_together(browser, track_all, setlistfm, band, 
     assert entries(browser.submit(page, "Undo")) == before
 
 
+def test_the_list_can_change_without_loading_the_page_again(browser, track_all, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    page = track_all(band)
+
+    ignore = page.form("Ignore One")
+    after = browser.submit(page, "Ignore One")
+    undo = after.form("Undo")
+
+    for form in (ignore, undo):
+        assert form["hx-post"] == form["action"]
+        parts = [form["hx-select"], form["hx-target"], form["hx-select-oob"].partition(":")[0]]
+        # Both pages have what is replaced, also when there is no message.
+        assert [len(p.all(part)) for p in (page, after) for part in parts] == [1] * 6
+    assert page.one("#undo").get_text(strip=True) == ""
+    # The list must not replace itself while a song is being ignored, or the next one gets lost.
+    assert page.one("#missing")["hx-sync"] == "this:drop"
+    assert after.one("#undo a.close")["href"] == "/missing"
+
+
+def test_pressing_ignore_twice_still_offers_undo(browser, track_all, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
+    page = track_all(band)
+
+    browser.submit(page, "Ignore One")
+    page = browser.submit(page, "Ignore One")
+
+    assert "One is ignored" in text(page.one("#undo"))
+
+
+def test_ignoring_nothing_leads_back_to_the_list(browser, track_all, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One"])
+    track_all(band)
+
+    page = browser.post("/missing/ignore")
+
+    assert (page.status, page.path, missing_songs(page)) == (200, "/missing", ["One"])
+
+
+def test_ignoring_needs_a_session_from_a_script_too(browser, track_all, setlistfm, band):
+    setlistfm.add_show(band, "2026-06-01", ["One"])
+    page = track_all(band)
+    form = page.form("Ignore One")
+    songs = form.select_one("[name=songs]")["value"]
+
+    browser.http.cookies.clear()
+    answer = browser.http.post(
+        f"{browser.app.url}/missing/ignore",
+        data={"songs": songs},
+        headers={"Origin": browser.app.url, "HX-Request": "true"},
+    )
+
+    assert "/sign-in" in answer.headers["HX-Redirect"]
+
+
 def test_ignoring_and_undo_need_no_rebuild(browser, track_all, plex, setlistfm, band):
     setlistfm.add_show(band, "2026-06-01", ["One", "Two"])
     before = entries(track_all(band))

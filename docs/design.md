@@ -83,6 +83,8 @@ Chosen by Stefano on 2026-12-30 from mockups. He wants it to look clean: little 
 - **A row for each song** has the same columns everywhere: song, album, share of the shows with a bar, and one button. A narrow screen has the album below the song. What doesn't fit ends in "…".
 - **Tapping a song** shows the rest: whose cover it is, details of the album or why none was found, the question who an unclear original artist is, Choose from my library, and Ignore.
 - **Ignore** is there for every song. **Undo** brings the song back at once. Neither changes a playlist, so nothing is rebuilt. Later, Settings, Your choices does.
+- **The message with Undo** is a small bar at the bottom, in the colours of the page. It can be closed, and goes away after 10 seconds, but not while it is pointed at or has the keyboard's focus. Chosen by Stefano on 2026-12-31.
+- **The page stays where it is** after Ignore and Undo, as only the list changes. The same goes for the list under Settings, Your choices.
 - **Add All and Ignore All** are at the top for the whole list, and next to each artist for theirs.
 - **A spinning icon** next to the artist's name says that Tourtape still checks what they miss.
 - **Adding albums** opens a pop-up, not another page. It lists the artist's albums that can be added, with a Select All. From a song, only its album is ticked. From Add All, all are. The explanation is only that Lidarr downloads whole albums.

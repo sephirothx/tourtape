@@ -1,0 +1,3 @@
+{# The list changes in place, so that the page stays where it is. An answer to an earlier request for
+   the list is outdated then. Without scripts, the page is loaded again. #}
+{% set in_place = 'hx-post="/missing/ignore" hx-select="#missing" hx-target="#missing" hx-swap="outerHTML" hx-select-oob="#undo:innerHTML" hx-sync="#missing:replace"'|safe %}

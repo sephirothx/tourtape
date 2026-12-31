@@ -8,6 +8,47 @@
   });
 })();
 
+// The message with Undo. It goes away by itself, but not while it is pointed at or has the focus.
+(() => {
+  const STAYS = 10_000;
+  const place = document.getElementById("undo");
+  if (!place) return; // The page to add albums has none.
+  let timer;
+  let byKeyboard = false;
+
+  const isPost = (event) => event.detail.requestConfig?.verb === "post";
+  // After a tap, a touchscreen keeps saying that it is pointed at.
+  const inUse = matchMedia("(hover: hover)").matches ? ":hover, :focus-within" : ":focus-within";
+  function start() {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (!place.matches(inUse)) place.replaceChildren(); }, STAYS);
+  }
+
+  for (const kind of ["pointerleave", "focusout"]) place.addEventListener(kind, start);
+  if (place.firstElementChild) start();
+
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    if (isPost(event)) byKeyboard = !!document.activeElement?.matches("main :focus-visible");
+  });
+  document.addEventListener("htmx:afterSwap", (event) => {
+    if (!isPost(event)) return;
+    start();
+    // The button that was pressed is gone.
+    if (byKeyboard) (place.querySelector("button") ?? document.getElementById("main")).focus({ preventScroll: true });
+    byKeyboard = false;
+  });
+
+  place.addEventListener("click", (event) => {
+    if (!event.target.closest(".close")) return;
+    event.preventDefault();
+    place.replaceChildren();
+    document.getElementById("main").focus({ preventScroll: true });
+  });
+
+  // It couldn't be done, so the page may be an old one.
+  document.addEventListener("htmx:responseError", (event) => { if (isPost(event)) location.reload(); });
+})();
+
 // The choice of albums to add: a pop-up on the Missing page, or a page of its own.
 (() => {
   const popUp = document.getElementById("pop-up");

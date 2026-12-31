@@ -216,14 +216,13 @@ def ignore(request: Request, form: FormData) -> Response:
                 entries.by_user(conn, now, message, mbid, artist, song)
                 done.append(mbid)
     except Refused:
-        return RedirectResponse("/sign-in", 303)
+        return lead_to(request, "/sign-in")
     artists = list(dict.fromkeys(done))
-    if not artists:
-        return RedirectResponse("/missing", 303)
-    services(request).checks.go_on()  # A song that came back can need an album.
+    if artists:
+        services(request).checks.go_on()  # A song that came back can need an album.
     # Back to the same artist, as the page can be long.
     place = f"#artist-{quote(artists[0], safe='')}" if len(artists) == 1 else ""
-    query = "" if back else f"?{urlencode({'ignored': form['songs']})}"
+    query = "" if back else f"?{urlencode({'ignored': form.get('songs', '')})}"
     return RedirectResponse(f"/missing{query}{place}", 303)
 
 

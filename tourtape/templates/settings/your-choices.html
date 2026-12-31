@@ -12,7 +12,7 @@
     </div>
     <div class="actions">
       {% if choice.picked %}<a class="button" href="{{ address }}">Change<span class="unseen"> {{ choice.song.title }}</span></a>{% endif %}
-      <form method="post" action="{{ address }}">
+      <form method="post" action="{{ address }}" hx-post="{{ address }}" hx-select="#choices" hx-target="#choices" hx-swap="outerHTML" hx-sync="#choices:replace">
         <input type="hidden" name="answer" value="reset">
         <button>{{ undo }}<span class="unseen">: {{ choice.song.title }}</span></button>
       </form>
@@ -23,6 +23,8 @@
 {% endmacro %}
 {% block tab %}
 <p id="setting-song-choices" class="dim">{{ settings["song-choices"].hint }}</p>
+{# Changes in place, so that the page stays where it is. #}
+<div id="choices" class="block" tabindex="-1">
 <section class="block" id="chosen">
   <h2>Chosen</h2>
   {% if chosen %}{{ choice_list(chosen, "Let Tourtape decide") }}{% else %}<p>You haven't chosen a track for any song yet. A missing song has a button for that.</p>{% endif %}
@@ -31,4 +33,5 @@
   <h2>Ignored</h2>
   {% if ignored %}{{ choice_list(ignored, "Stop ignoring") }}{% else %}<p>You don't ignore any song.</p>{% endif %}
 </section>
+</div>
 {% endblock %}

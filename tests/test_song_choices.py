@@ -698,6 +698,17 @@ def test_settings_list_what_was_chosen_and_ignored(browser, mine, plex, band):
     assert marks(built_page(browser, band)) == {"One": "In your library", "Tune": "Missing"}
 
 
+def test_your_choices_can_change_without_loading_the_page_again(browser, mine):
+    page = browser.open(CHOICES)
+
+    form = page.form("Let Tourtape decide : Tune")
+    after = browser.submit(page, "Let Tourtape decide : Tune")
+
+    assert form["hx-post"] == form["action"]
+    assert form["hx-select"] == form["hx-target"]
+    assert len(page.all(form["hx-target"])) == len(after.all(form["hx-target"])) == 1
+
+
 def test_a_choice_can_be_undone_after_the_artist_is_no_longer_tracked(browser, mine, band):
     browser.submit(browser.open(f"/artists/{band.mbid}"), "Stop tracking")
     page = browser.submit(browser.open(CHOICES), "Let Tourtape decide : Tune")

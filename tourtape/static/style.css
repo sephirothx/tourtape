@@ -40,7 +40,7 @@ h1 { font-size: clamp(28px, 4vw, 36px); font-weight: 800; line-height: 1.15; let
 h2 { font-size: 20px; font-weight: 700; line-height: 1.3; }
 a { color: var(--accent); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-main:focus, #found:focus { outline: none; } /* Not controls: they only take the focus in. */
+main:focus, #found:focus, #choices:focus { outline: none; } /* Not controls: they only take the focus in. */
 .dim { color: var(--dim); font-size: 14px; }
 .skip { position: absolute; top: 8px; left: 8px; z-index: 1; }
 .skip:not(:focus) { width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
@@ -243,7 +243,7 @@ legend { padding: 0 0 6px; font-weight: 600; }
 /* Missing songs: a card for each artist. Every row has the same columns, so that all buttons are in
    one. A narrow screen has the album below the song. */
 
-#missing, .undo { max-width: 860px; }
+#missing, #undo { max-width: 860px; }
 #missing { container-type: inline-size; }
 .missing-card { padding: 12px 16px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .missing-card header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
@@ -314,7 +314,13 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .add-albums button:disabled { opacity: 0.5; cursor: default; }
 .add-albums .notes { display: grid; gap: 4px; color: var(--dim); font-size: 14px; font-weight: 300; }
 .add-albums .select-all { justify-self: stretch; min-height: 44px; margin-bottom: -12px; font-weight: 600; }
-.undo { position: sticky; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 10px; background: var(--text); color: var(--page); }
+#undo { position: sticky; bottom: 12px; pointer-events: none; } /* Next to the bar, the list can be used. */
+.undo { display: flex; align-items: center; gap: 4px; width: max-content; max-width: 100%; margin: 0 auto; padding: 4px 4px 4px 16px; border: 1px solid var(--dim); border-radius: 10px; background: var(--card); pointer-events: auto; }
+.undo p { display: flex; gap: 0.3em; min-width: 0; margin-right: 8px; white-space: nowrap; }
+.undo p span { overflow: hidden; text-overflow: ellipsis; }
+.undo :is(button, .close) { flex: none; display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 0; background: none; }
+.undo button { color: var(--accent); text-decoration: underline; }
+.undo .close { color: var(--dim); font-size: 24px; line-height: 1; text-decoration: none; }
 
 /* A row with songs, shown while the box in the row above it is checked */
 
