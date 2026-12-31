@@ -220,6 +220,7 @@ def ignore(request: Request, form: FormData) -> Response:
     artists = list(dict.fromkeys(done))
     if not artists:
         return RedirectResponse("/missing", 303)
+    services(request).checks.go_on()  # A song that came back can need an album.
     # Back to the same artist, as the page can be long.
     place = f"#artist-{quote(artists[0], safe='')}" if len(artists) == 1 else ""
     query = "" if back else f"?{urlencode({'ignored': form['songs']})}"

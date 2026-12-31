@@ -848,11 +848,18 @@ def _due(conn: sqlite3.Connection, facts: _Facts) -> list[_Due]:
             if not known.lacks(holder, song.title):
                 break  # The original artist isn't needed, or not yet.
     answered = {
-        row["mbid"]: row["songs"]
-        for row in conn.execute("SELECT mbid, songs FROM lidarr_artists WHERE asking IS NULL")
+        row["mbid"]: set(json.loads(row["songs"]))
+        for row in conn.execute(
+            "SELECT mbid, songs FROM lidarr_artists WHERE asking IS NULL AND songs NOTNULL"
+        )
     }
     artists = [_Due(mbid, names[mbid], tuple(sorted(titles))) for mbid, titles in wanted.items()]
-    return [artist for artist in artists if answered.get(artist.mbid) != json.dumps(artist.songs)]
+    # The answer also covers fewer songs, such as after the user ignored one.
+    return [
+        artist
+        for artist in artists
+        if artist.mbid not in answered or not answered[artist.mbid].issuperset(artist.songs)
+    ]
 
 
 def _to_search(facts: _Facts) -> list[tuple[_Holder, str]]:

@@ -615,6 +615,20 @@ def test_the_pop_up_gets_only_its_own_part(browser, several, lidarr):
     assert gone.response.headers["HX-Redirect"] == "/missing"
 
 
+def test_after_ignore_and_undo_lidarr_is_not_asked_again(browser, several, lidarr):
+    before = albums(several)
+    lidarr.requests.clear()
+
+    page = browser.submit(several, "Ignore Two")
+    assert "is asking Lidarr" not in page.text
+    missing_page(browser)
+    page = browser.submit(page, "Undo")
+
+    assert "is asking Lidarr" not in page.text
+    assert albums(page) == before
+    assert lidarr.requests == []
+
+
 # Keeping the answers fresh
 
 
