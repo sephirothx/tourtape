@@ -21,9 +21,9 @@
   <nav class="sidebar" aria-label="Main">
     <div class="brand{% if installed.changes %} on-edge{% endif %}">
       <img src="/static/logo.svg" alt="" width="32" height="24"><span class="label">Tourtape</span>
+      {% if installed.changes %}<span class="edge">edge</span>{% endif %}
       <a class="version" href="/settings/about" title="About this version"><span class="unseen">Version </span>
-        {%- if installed.changes %}<span class="edge">edge</span> <span>{{ installed.number }}+{{ installed.changes }} ({{ installed.commit }})</span>
-        {%- else %}{{ installed.number }}{% endif %}</a>
+        {{- installed.number }}{% if installed.changes %}+{{ installed.changes }} ({{ installed.commit }}){% endif %}</a>
     </div>
     {% for entry in sidebar %}
     <a href="{{ entry.path }}" title="{{ entry.label }}"

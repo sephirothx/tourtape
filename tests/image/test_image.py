@@ -159,8 +159,9 @@ def test_it_knows_what_it_was_built_from(tourtape, browser, plex_tv, plex):
     connect_plex(browser, plex_tv)
     page = browser.open("/settings/about")
     assert (f"commit {commit[:7]}" if commit else "Tourtape") in page.one("#installed").get_text()
+    assert len(page.all(".sidebar .edge")) == (changes > 0)
     version = page.one(".sidebar .version").get_text()
-    assert ("edge" in version, f"+{changes} " in version) == (changes > 0, changes > 0)
+    assert (f"+{changes} " in version) == (changes > 0)
 
 
 def test_only_what_the_app_needs_is_in_the_image(tourtape):
