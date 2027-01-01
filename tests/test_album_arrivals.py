@@ -61,6 +61,7 @@ def until_there(browser, artist, title: str = "Missing Song", **step: float) -> 
         assert time.monotonic() < deadline, said
         browser.app.clock.advance(**(step or {"seconds": 5}))
         browser.app.clock.app_is_done(20)
+        time.sleep(0.1)  # After reading all artists, Plex gets a rest in real time.
 
 
 def test_a_song_is_matched_soon_after_its_arrival(browser, one_album, plex, band):

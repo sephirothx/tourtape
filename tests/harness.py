@@ -41,8 +41,8 @@ class Clock:
         self.set(self.moment + timedelta(**duration))
 
     def app_is_done(self, patience_seconds: float) -> bool:
-        """Waits until Tourtape has done in the background all that is due at this time. It never
-        is if it waits for a service that hangs."""
+        """Waits until the thread of the checks has done all that is due at this time. It never
+        has if it waits for a service that hangs."""
         deadline = time.monotonic() + patience_seconds
         done = self.path.with_suffix(".done")
         while not (done.exists() and done.read_text() == self.path.read_text()):

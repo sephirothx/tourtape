@@ -13,6 +13,7 @@ import socket
 import sys
 import time
 import traceback
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, current_thread
@@ -105,20 +106,22 @@ def start(options: dict) -> dict:
 
 def stop(pid: int) -> None:
     """Asks the app to end, and ends it if it doesn't."""
-    os.kill(pid, signal.SIGTERM)
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        if os.waitpid(pid, os.WNOHANG)[0]:
-            running.remove(pid)
-            return
-        time.sleep(0.005)
+    with suppress(ProcessLookupError, ChildProcessError):  # It may have crashed before.
+        os.kill(pid, signal.SIGTERM)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if os.waitpid(pid, os.WNOHANG)[0]:
+                running.discard(pid)
+                return
+            time.sleep(0.005)
     kill(pid)
 
 
 def kill(pid: int) -> None:
-    os.kill(pid, signal.SIGKILL)
-    os.waitpid(pid, 0)
-    running.remove(pid)
+    running.discard(pid)
+    with suppress(ProcessLookupError, ChildProcessError):  # It may have crashed before.
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
 
 
 def freeze(pid: int) -> None:
@@ -133,11 +136,13 @@ def main() -> None:
     for name in pages._templates.env.list_templates(extensions=["html"]):
         pages._templates.env.get_template(name)
     do = {"start": start, "stop": stop, "kill": kill, "freeze": freeze}
-    for line in sys.stdin:
-        name, *arguments = json.loads(line)
-        print(json.dumps(do[name](*arguments)), flush=True)
-    for pid in list(running):  # The tests were cut off.
-        kill(pid)
+    try:
+        for line in sys.stdin:
+            name, *arguments = json.loads(line)
+            print(json.dumps(do[name](*arguments)), flush=True)
+    finally:
+        for pid in list(running):  # The tests were cut off.
+            kill(pid)
 
 
 if __name__ == "__main__":
