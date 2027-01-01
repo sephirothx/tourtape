@@ -453,7 +453,7 @@ def test_a_stop_during_a_request_does_not_block_the_next_one(browser, tourtape, 
     while len(lidarr.requests) == before:
         assert time.monotonic() < deadline
         time.sleep(0.01)
-    tourtape.process.kill()
+    tourtape.kill()
     lidarr.gate.set()
     click.join(8)
     tourtape.restart()
@@ -470,7 +470,7 @@ def test_a_stop_after_the_album_was_set_is_noticed(browser, tourtape, one_album,
     def stop_after_monitoring(request):
         response = answer(request)
         if request.method == "PUT":
-            tourtape.process.kill()
+            tourtape.kill()
         return response
 
     lidarr.handle = stop_after_monitoring

@@ -29,6 +29,9 @@ class RealTime:
     def advance(self, **duration: float) -> None:
         pass
 
+    def app_is_done(self, patience_seconds: float) -> bool:
+        return True
+
 
 @pytest.fixture
 def clock():

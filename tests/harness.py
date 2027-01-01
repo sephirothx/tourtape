@@ -9,7 +9,10 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import cache, cached_property
 from pathlib import Path
+from threading import Lock
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx2
@@ -37,6 +40,47 @@ class Clock:
     def advance(self, **duration: float) -> None:
         self.set(self.moment + timedelta(**duration))
 
+    def app_is_done(self, patience_seconds: float) -> bool:
+        """Waits until the thread of the checks has done all that is due at this time. It never
+        has if it waits for a service that hangs."""
+        deadline = time.monotonic() + patience_seconds
+        done = self.path.with_suffix(".done")
+        while not (done.exists() and done.read_text() == self.path.read_text()):
+            if time.monotonic() > deadline:
+                return False
+            time.sleep(0.002)
+        return True
+
+
+@cache
+def _starter() -> subprocess.Popen:
+    """Starts and stops the apps, see serve.py. It ends with this process, whose pipe it reads."""
+    return subprocess.Popen(
+        [sys.executable, "-m", "tests.serve"],
+        cwd=ROOT,
+        # Reading the certificates of all authorities takes longer than the rest of a start, and
+        # no fake has one, so tests trust none. And macOS can't be asked for its proxies in a
+        # copy of a process.
+        env={"PATH": os.environ["PATH"], "SSL_CERT_DIR": str(ROOT), "NO_PROXY": "*"},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,  # Ctrl+C is for this process, which then stops the apps.
+    )
+
+
+_asking = Lock()  # Fakes answer in threads of their own, and a test may stop the app from one.
+
+
+def _ask(*request: Any) -> Any:
+    with _asking:
+        starter = _starter()
+        starter.stdin.write(json.dumps(request) + "\n")
+        starter.stdin.flush()
+        answer = starter.stdout.readline()
+    assert answer, "What starts the apps has ended"
+    return json.loads(answer)
+
 
 class Tourtape:
     """The app in its own process, on its own port, with its own data folder."""
@@ -54,11 +98,13 @@ class Tourtape:
         self.commit = ""
         self.changes = 0
         self.time_zone = "UTC"
-        self.process: subprocess.Popen | None = None
+        self.pid: int | None = None
         self.url = ""
 
     def start(self) -> None:
         options = {
+            "log_file": str(self.log_file),
+            "time_zone": self.time_zone,
             "data_dir": str(self.data_dir),
             "clock": str(self.clock.path),
             "service_urls": self.service_urls,
@@ -70,29 +116,24 @@ class Tourtape:
             "changes": self.changes,
             "migrations_dir": str(self.migrations_dir) if self.migrations_dir else None,
         }
-        with self.log_file.open("a") as log:
-            self.process = subprocess.Popen(
-                [sys.executable, "-m", "tests.serve", json.dumps(options)],
-                cwd=ROOT,
-                env={"PATH": os.environ["PATH"], "TZ": self.time_zone},
-                stdout=subprocess.PIPE,
-                stderr=log,
-                text=True,
-            )
-        port = self.process.stdout.readline().strip()
-        assert port, f"Tourtape did not start:\n{self.log}"
-        self.url = f"http://127.0.0.1:{port}"
+        self.clock.path.with_suffix(".done").unlink(missing_ok=True)  # That was the last one.
+        started = _ask("start", options)
+        assert started["port"], f"Tourtape did not start:\n{self.log}"
+        self.pid = started["pid"]
+        self.url = f"http://127.0.0.1:{started['port']}"
 
     def stop(self) -> None:
-        if self.process:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
-            self.process.stdout.close()
-            self.process = None
+        self._end("stop")
+
+    def kill(self) -> None:
+        """Ends it at once, as when the power fails."""
+        self._end("kill")
+
+    def _end(self, how: str) -> None:
+        # Forgotten first, as a test may restart the app while a fake's thread still ends it.
+        pid, self.pid = self.pid, None
+        if pid:
+            _ask(how, pid)
 
     def restart(self) -> None:
         self.stop()
@@ -109,14 +150,12 @@ class Tourtape:
     def stored(self) -> bytes:
         """All that is in the data folder now. The app is frozen meanwhile, as the files next to
         the database come and go."""
-        pid = self.process.pid
-        os.kill(pid, signal.SIGSTOP)
+        _ask("freeze", self.pid)
         try:
-            os.waitpid(pid, os.WUNTRACED)  # Until it really stands still.
             files = [path for path in self.data_dir.rglob("*") if path.is_file()]
             return b"".join(path.read_bytes() for path in files)
         finally:
-            os.kill(pid, signal.SIGCONT)
+            os.kill(self.pid, signal.SIGCONT)
 
     @property
     def log(self) -> str:
@@ -129,7 +168,11 @@ class Page:
         self.status = response.status_code
         self.url = str(response.url)
         self.path = urlsplit(self.url).path
-        self.html = BeautifulSoup(response.text, "html.parser")
+
+    @cached_property
+    def html(self) -> BeautifulSoup:
+        """Only read when a test looks at it, as that takes longer than getting the page."""
+        return BeautifulSoup(self.response.text, "html.parser")
 
     @property
     def text(self) -> str:
