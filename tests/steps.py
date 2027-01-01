@@ -103,6 +103,7 @@ def let_time_pass(
         if until(page):
             return True
         browser.app.clock.advance(seconds=seconds)
+        browser.app.clock.app_is_done(0.1)
         return False
 
     return browser.wait_for(path, done)

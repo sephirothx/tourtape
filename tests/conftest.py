@@ -55,7 +55,7 @@ def tourtape(request, tmp_path, clock, service_urls):
         app.timeout_seconds = 2.0  # The test has to sit it out.
     app.start()
     yield app
-    app.stop()
+    app.kill()  # Nothing is left to see, and ending in good order takes longer than many tests.
 
 
 @pytest.fixture

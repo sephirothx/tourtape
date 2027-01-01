@@ -66,6 +66,7 @@ class FakeService:
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            disable_nagle_algorithm = True  # Else each answer takes 40 ms on Linux.
 
             def answer(self):
                 url = urlsplit(self.path)

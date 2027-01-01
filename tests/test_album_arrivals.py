@@ -42,7 +42,7 @@ def looks_again(browser, plex, times: int = 3) -> None:
     before, start = plex_looks(plex), browser.app.clock.moment
     while plex_looks(plex) < before + times:
         browser.app.clock.advance(seconds=20)
-        time.sleep(0.1)
+        assert browser.app.clock.app_is_done(20)
         assert (browser.app.clock.moment - start).total_seconds() <= 30 * 60
 
 
@@ -60,7 +60,7 @@ def until_there(browser, artist, title: str = "Missing Song", **step: float) -> 
     while THERE not in (said := mark_of(browser, artist, title)):
         assert time.monotonic() < deadline, said
         browser.app.clock.advance(**(step or {"seconds": 5}))
-        time.sleep(0.1)  # Some tests look at the clock afterwards, so slow computers need time.
+        browser.app.clock.app_is_done(20)
 
 
 def test_a_song_is_matched_soon_after_its_arrival(browser, one_album, plex, band):
@@ -141,7 +141,6 @@ def test_looking_gets_rarer_and_ends(browser, one_album, plex, band):
         before = plex_looks(plex)
         for _ in range(times):
             settle(browser, 1, **step)
-            time.sleep(0.05)
         return plex_looks(plex) - before
 
     # A slow computer misses some, as the clock runs on.
