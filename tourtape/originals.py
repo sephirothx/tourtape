@@ -74,6 +74,14 @@ def is_nobody(name: str) -> bool:
     return _loosely(name) in NOT_AN_ARTIST
 
 
+def nobodies(conn: sqlite3.Connection) -> set[str]:
+    """The keys of the library artists that stand for several artists, or for none."""
+    rows = conn.execute(
+        "SELECT ifnull(mbid, 'media:' || media_id) AS key, name FROM library_artists"
+    ).fetchall()
+    return {row["key"] for row in rows if is_nobody(row["name"])}
+
+
 class Names:
     """The names of the library artists and of the artists that setlist.fm has an ID for. Reading
     them takes a moment, so use one for several names."""
