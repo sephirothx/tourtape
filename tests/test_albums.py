@@ -545,6 +545,18 @@ def test_add_all_ticks_everything_that_can_be_added(browser, several, band, lida
     assert lidarr.sent == []
 
 
+def test_an_album_that_lidarr_has_in_part_can_be_added(browser, track_all, lidarr, band):
+    known = lidarr.add_artist(band)
+    lidarr.add_album(known, "Half Album", ["Lacking", "Present"]).files = {"Present"}
+    lidarr.add_album(known, "Whole Album", ["Other Song"])
+    track_all((band, ["Lacking", "Present", "Other Song"]))
+    page = browser.open("/missing/add")
+
+    submit_ticked(browser, page, *[box["value"] for box in page.all("[name=album]")])
+
+    wait_for_searches(lidarr, [["Half Album"], ["Whole Album"]])
+
+
 def test_what_goes_wrong_with_one_of_several_stays_with_it(browser, several, lidarr):
     page = browser.open("/missing/add")
     first, second, _, third = lidarr.albums

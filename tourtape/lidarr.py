@@ -377,7 +377,8 @@ class Lidarr:
             response = self._http.request(
                 method, f"{address}/api/v1{path}", headers={"X-Api-Key": connection.key}, **options
             )
-        except (httpx2.HTTPError, httpx2.InvalidURL) as error:
+        except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
+            # A ValueError is about a name that can't exist, such as one with two dots in a row.
             if _is_about_certificate(error):
                 raise Unreachable(
                     f"Tourtape doesn't trust the certificate of {address}. A self-signed one "
