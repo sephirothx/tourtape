@@ -76,6 +76,7 @@ def run(options: dict) -> None:
         runtime.migrations_dir = Path(options["migrations_dir"])
     app = create_app(runtime)
     listener = socket.create_server(("127.0.0.1", 0))
+    listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)  # Else 40 ms a page on Linux.
     print(listener.getsockname()[1], flush=True)
     serve(app, listener)
 

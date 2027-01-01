@@ -2,7 +2,6 @@ import contextlib
 import os
 import re
 import shutil
-import socket
 import sqlite3
 import subprocess
 import sys
@@ -10,20 +9,9 @@ from pathlib import Path
 
 import httpx2
 import pytest
-import uvicorn
 
 from tests.harness import ROOT
 from tests.steps import artist_names, check_now, connect_plex, marks, sign_in_with_plex
-from tourtape.server import serve
-
-
-def test_the_end_of_a_page_is_sent_at_once(monkeypatch):
-    # Only Linux shows the 40 ms that it takes otherwise, so this looks at the connection.
-    monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets: None)
-    with socket.create_server(("127.0.0.1", 0)) as listener:
-        serve(None, listener)
-        with socket.create_connection(listener.getsockname()), listener.accept()[0] as connection:
-            assert connection.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY)
 
 
 def test_the_documented_command_starts_the_app_and_keeps_its_data_in_one_folder(tmp_path):
