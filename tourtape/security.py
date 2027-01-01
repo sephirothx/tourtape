@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -18,6 +18,8 @@ SESSION_COOKIE = "tourtape_session"
 SIGN_IN = "/sign-in"
 WELCOME = "/setup"
 SETUP = "/setup/media-server"
+
+LONGEST_FORM = 1_000_000  # Bytes. Enough to ignore thousands of songs at once.
 
 # Exact paths, so that something new needs a session unless someone adds it here.
 OPEN = {
@@ -62,6 +64,38 @@ def lead_to(request: Request, address: str) -> Response:
     return RedirectResponse(address, 303)
 
 
+def _origin(request: Request) -> str:
+    try:
+        return urlsplit(request.headers.get("origin", "")).netloc.lower()
+    except ValueError:
+        return ""  # No browser sends this.
+
+
+async def _read(receive: Receive) -> bytes | None:
+    """The form that a request brings. None if it is too long: then the rest is read too, as the
+    browser shows no answer before it has sent everything, but not kept."""
+    form = bytearray()
+    more = True
+    while more:
+        message = await receive()
+        if message["type"] != "http.request":
+            raise ClientDisconnect
+        if len(form) <= LONGEST_FORM:
+            form += message.get("body", b"")
+        more = message.get("more_body", False)
+    return bytes(form) if len(form) <= LONGEST_FORM else None
+
+
+def _again(form: bytes, receive: Receive) -> Receive:
+    """Hands out what was read already, and then whatever comes after it."""
+    messages: list[Message] = [{"type": "http.request", "body": form, "more_body": False}]
+
+    async def first_the_form() -> Message:
+        return messages.pop() if messages else await receive()
+
+    return first_the_form
+
+
 class Protection:
     """Refuses unknown host names, changes that another site asks for, and visitors without a
     session. Also adds the security headers.
@@ -99,6 +133,16 @@ class Protection:
         answer = self._refuse_other_sites(request) or await run_in_threadpool(
             self._ask_to_sign_in, request
         )
+        if not answer and request.method not in ("GET", "HEAD"):
+            # Starlette would take any length, also from someone who is signed out.
+            try:
+                form = await _read(receive)
+            except ClientDisconnect:
+                return  # Half a form must not count as a whole one.
+            if form is None:
+                answer = PlainTextResponse("This form is too long.", 413)
+            else:
+                receive = _again(form, receive)
         await (answer or self.app)(scope, receive, send_with_headers)
 
     def _refuse_other_sites(self, request: Request) -> Response | None:
@@ -111,8 +155,7 @@ class Protection:
                 421,
             )
         # Only the host is compared: behind a proxy, Tourtape doesn't see whether https was used.
-        origin = urlsplit(request.headers.get("origin", "")).netloc.lower()
-        if request.method not in ("GET", "HEAD") and origin != host:
+        if request.method not in ("GET", "HEAD") and _origin(request) != host:
             return PlainTextResponse("This request did not come from Tourtape's own pages.", 403)
         return None
 

@@ -289,7 +289,7 @@ class Attempts:
     def check(self, address: str) -> None:
         now = self._clock.now()
         self._wrong = {
-            place: (count, last)
+            place: (count, min(last, now))  # The clock can have been set back since.
             for place, (count, last) in self._wrong.items()
             if now - last < FORGET_ATTEMPTS_AFTER
         }
