@@ -26,6 +26,13 @@ def test_an_artist_that_plex_lists_twice_is_shown_once(browser, plex_tv, plex):
     assert artist_names(page) == ["Band A", "Band B", "Band C", "Band D"]
 
 
+def test_an_artist_without_a_name_does_not_break_the_page(browser, plex_tv, plex):
+    plex.add_artist("Sample Band")
+    plex.add_artist("")
+
+    assert len(connect_plex(browser, plex_tv).all(".card")) == 2
+
+
 def test_an_artist_without_a_musicbrainz_id_is_shown_but_cannot_be_tracked(browser, plex_tv, plex):
     plex.add_artist("Known Band")
     plex.add_artist("Unknown Band", mbid=None)

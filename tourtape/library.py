@@ -66,7 +66,7 @@ class Artist:
     @property
     def initials(self) -> str:
         words = [word for word in self.name.split() if word[0].isalnum()] or [self.name]
-        return "".join(word[0] for word in words[:2]).upper()
+        return "".join(word[:1] for word in words[:2]).upper()  # A name can be empty.
 
 
 @dataclass(frozen=True)
@@ -233,13 +233,17 @@ class Library:
             return chosen
         return replace(chosen, connection=self._media_server.reconnect(chosen.connection))
 
+    def require(self, conn: sqlite3.Connection, chosen: Chosen) -> None:
+        """Raises Unreachable if the user chose another library meanwhile."""
+        now = _chosen(conn)
+        if not now or now.place != chosen.place or not settings.get(conn, "library_read_at"):
+            raise Unreachable("Another music library was chosen just now.")
+
     def tracks(self, chosen: Chosen, artist: str) -> list[Track]:
         """An artist's tracks, as they are now. `artist` is their MusicBrainz ID or, if they have
         none, "media:" and their ID in the media server. `chosen` comes from `reach`."""
         with self._database.read() as conn:
-            now = _chosen(conn)
-            if not now or now.place != chosen.place or not settings.get(conn, "library_read_at"):
-                raise Unreachable("Another music library was chosen just now.")
+            self.require(conn, chosen)
             rows = conn.execute(
                 "SELECT media_id FROM library_artists"
                 # Also an artist who got a MusicBrainz ID since their key was saved.

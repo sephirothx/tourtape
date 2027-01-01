@@ -37,6 +37,7 @@ from tourtape.spelling import simple
 log = logging.getLogger(__name__)
 
 PAGE_SIZE = 200
+MOST_TRIES = 5  # For a listing that gets shorter while it is read.
 DETAILS_AT_ONCE = 50
 WAIT_FOR_BETTER = 1  # Seconds, once the server answered at one address.
 TRACKS_AT_ONCE = 100  # The IDs go into the address, which must not get too long.
@@ -460,6 +461,7 @@ class Plex:
     ) -> list[dict]:
         """All rows of a listing, or at least `most`. The server hands them out in parts."""
         rows: list[dict] = []
+        before, tries = 0, 1
         while True:
             paging = {
                 "X-Plex-Container-Start": str(len(rows)),
@@ -469,6 +471,14 @@ class Plex:
             part = answer.get("Metadata", [])
             rows += part
             total = int(answer.get("totalSize", len(rows)))
+            if total < before:
+                # Something was removed between two parts. The rest moved up, so a row that is
+                # still there may be in neither of them.
+                if tries == MOST_TRIES:
+                    raise Unreachable("The Plex library is changing a lot right now.")
+                rows, before, tries = [], 0, tries + 1
+                continue
+            before = total
             if len(rows) >= (total if most is None else min(most, total)):
                 # A row comes twice if the library changes between two parts.
                 return list({str(row[id_of]): row for row in rows}.values())

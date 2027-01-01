@@ -388,6 +388,24 @@ def test_a_song_that_left_the_library_is_missing_again(browser, built, plex, ban
     assert marks(page)["One"] == "Missing"
 
 
+def test_a_song_stays_while_another_one_is_removed_from_a_long_list(browser, built, plex, band):
+    for title in ("Never Played", "Three"):  # Three comes first in the second part.
+        plex.add_track(band, title)
+    handle = plex.handle
+
+    def remove_after_the_first_part(request):
+        answer = handle(request)
+        if request.query.get("type") == "10":
+            plex.handle = handle
+            plex.remove_track(built.items[0][1])
+        return answer
+
+    plex.handle = remove_after_the_first_part
+    rebuild(browser, band)
+
+    assert built.songs == ["Two", "Three"]
+
+
 def test_rebuild_now_returns_at_once_and_two_never_overlap(browser, built, plex, band):
     plex.add_track(band, "Three")
     path = f"/artists/{band.mbid}"
@@ -547,6 +565,32 @@ def test_another_library_changes_the_same_playlist(browser, plex_tv, built, plex
     assert plex.playlists == [built]
     assert built.songs == ["Three"]
     assert not built.was_empty
+
+
+def test_a_library_chosen_during_a_rebuild_makes_no_song_come_or_go(
+    browser, plex_tv, built, plex, band
+):
+    plex.add_library("3", "More music")
+    same_band = plex.add_artist("Sample Band", band.mbid, library="3")
+    plex.add_track(same_band, "Three", library="3")
+    handle = plex.handle
+
+    def choose_meanwhile(request):
+        answer = handle(request)
+        # The last thing that a rebuild reads before it saves what it found.
+        if request.path.startswith("/library/metadata/"):
+            plex.handle = handle
+            connect_plex(browser, plex_tv, library="3")
+        return answer
+
+    plex.handle = choose_meanwhile
+    browser.post(f"/artists/{band.mbid}/rebuild")
+    browser.wait_for(f"/artists/{band.mbid}", lambda _: built.songs == ["Three"])
+    built_page(browser, band)
+
+    said = browser.open("/activity").text
+    assert "Now in your library" not in said
+    assert "No longer in your library" not in said
 
 
 def test_what_another_library_held_is_not_shown_for_the_new_one(
