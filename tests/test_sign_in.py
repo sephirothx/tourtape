@@ -596,6 +596,22 @@ def test_repeated_wrong_passwords_are_slowed_down(browser, new_browser, plex_tv,
     assert sign_in_with_password(guesser, PASSWORD).path == "/artists"
 
 
+def test_a_clock_that_is_set_back_makes_the_wait_no_longer(
+    browser, new_browser, plex_tv, plex, clock
+):
+    connect_plex(browser, plex_tv)
+    finish_setup(browser, "password", PASSWORD)
+    guesser = new_browser()
+    for _ in range(5):
+        sign_in_with_password(guesser, "a wrong guess")
+
+    clock.advance(hours=-1)
+
+    assert "Try again in 30 seconds" in sign_in_with_password(guesser, PASSWORD).text
+    clock.advance(seconds=31)
+    assert sign_in_with_password(guesser, PASSWORD).path == "/artists"
+
+
 # Resetting
 
 

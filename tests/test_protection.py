@@ -1,6 +1,8 @@
+import socket
+
 import pytest
 
-from tests.steps import SETUP, connect_plex
+from tests.steps import SETUP, connect_plex, finish_setup, sign_in_with_password
 
 
 @pytest.mark.parametrize(
@@ -60,3 +62,48 @@ def test_only_names_of_a_home_network_or_from_the_start_are_answered(
     assert page.status_code == status
     assert action.status_code == (303 if status == 200 else 421)
     assert len(plex_tv.requests) == (1 if status == 200 else 0)
+
+
+def test_an_origin_that_cannot_be_read_is_another_site(browser, tourtape, plex_tv):
+    page = browser.http.get(f"{tourtape.url}{SETUP}", headers={"Origin": "http://["})
+    action = browser.http.post(f"{tourtape.url}{SETUP}/sign-in", headers={"Origin": "http://["})
+
+    assert page.status_code == 200
+    assert action.status_code == 403
+    assert plex_tv.requests == []
+
+
+@pytest.mark.parametrize("length_known", [True, False])
+def test_a_form_that_is_far_too_long_is_refused(browser, tourtape, plex_tv, plex, length_known):
+    """The sign-in page is open to everyone, and a form is kept in memory."""
+    part = b"password=" + b"x" * 100_000 + b"&"
+    headers = {"Origin": tourtape.url, "Content-Type": "application/x-www-form-urlencoded"}
+
+    def send(parts: int) -> int:
+        content = part * parts if length_known else (part for _ in range(parts))
+        url = f"{tourtape.url}/sign-in"
+        return browser.http.post(url, content=content, headers=headers).status_code
+
+    connect_plex(browser, plex_tv)
+    assert send(5) != 413  # Such as to ignore thousands of songs at once.
+    assert send(30) == 413
+
+
+def test_a_form_that_arrives_only_in_part_does_nothing(
+    browser, new_browser, tourtape, plex_tv, plex
+):
+    connect_plex(browser, plex_tv)
+    finish_setup(browser, "password", "a made-up password")
+    host = tourtape.url.removeprefix("http://")
+    head = (
+        f"POST /sign-in HTTP/1.1\r\nHost: {host}\r\nOrigin: {tourtape.url}\r\n"
+        "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 90\r\n\r\n"
+    )
+
+    for _ in range(6):  # As many wrong passwords would mean a wait.
+        with socket.create_connection(host.split(":")) as connection:
+            connection.sendall(f"{head}password=a made".encode())
+            connection.shutdown(socket.SHUT_WR)
+            assert connection.recv(1000) == b""
+
+    assert sign_in_with_password(new_browser(), "a made-up password").path == "/artists"
