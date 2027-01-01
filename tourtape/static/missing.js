@@ -1,9 +1,15 @@
 // Keeps the Missing page where it is while its list is replaced. A browser scrolls to the song that
-// was tapped last when htmx puts its checkbox into the new list.
+// was tapped last when htmx puts its checkbox into the new list. One without moveBefore, such as
+// Safari, also takes the keyboard's focus away from that checkbox.
 (() => {
   let top = 0;
-  document.addEventListener("htmx:beforeSwap", () => { top = scrollY; });
+  let focused = "";
+  document.addEventListener("htmx:beforeSwap", () => {
+    top = scrollY;
+    focused = document.activeElement?.id;
+  });
   document.addEventListener("htmx:afterSwap", () => {
+    if (focused && document.activeElement === document.body) document.getElementById(focused)?.focus({ preventScroll: true });
     if (scrollY !== top) scrollTo({ top, behavior: "instant" }); // It would stop a smooth scroll.
   });
 })();
