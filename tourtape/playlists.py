@@ -275,6 +275,7 @@ class Playlists:
         chosen_originals = {name: found.choice for name, found in by_name.items()}
         made_with = json.dumps({**choices, "originals": chosen_originals})
         with self._database.write() as conn:
+            self._library.require(conn, chosen)  # What was found says nothing about another one.
             for name, found in candidates.items():
                 originals.remember(conn, name, found)
             if not left_behind:

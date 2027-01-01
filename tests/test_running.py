@@ -6,7 +6,9 @@ import socket
 import sqlite3
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Event
 
 import httpx2
 import pytest
@@ -14,6 +16,7 @@ import uvicorn
 
 from tests.harness import ROOT
 from tests.steps import artist_names, check_now, connect_plex, marks, sign_in_with_plex
+from tourtape.runtime import SystemClock
 from tourtape.server import serve
 
 
@@ -24,6 +27,26 @@ def test_the_end_of_a_page_is_sent_at_once(monkeypatch):
         serve(None, listener)
         with socket.create_connection(listener.getsockname()), listener.accept()[0] as connection:
             assert connection.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY)
+
+
+def test_a_long_wait_ends_when_the_clock_is_set_back():
+    class SetBack(SystemClock):
+        days = 5
+
+        def now(self):
+            return datetime(2026, 7, 1, tzinfo=UTC) + timedelta(days=self.days)
+
+    clock, looks = SetBack(), []
+
+    class Wake(Event):
+        def wait(self, timeout=None):
+            looks.append(timeout)
+            clock.days = 0
+            return len(looks) > 1  # Or this would never end.
+
+    clock.wait_until(clock.now() + timedelta(hours=1), Wake())
+
+    assert len(looks) == 1
 
 
 def test_the_documented_command_starts_the_app_and_keeps_its_data_in_one_folder(tmp_path):

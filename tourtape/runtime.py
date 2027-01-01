@@ -2,19 +2,22 @@
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event
 from typing import Protocol
 
 from tourtape import __version__
 
+SET_BACK = timedelta(minutes=1)  # Less is a small correction, as every computer makes.
+
 
 class Clock(Protocol):
     def now(self) -> datetime: ...
 
     def wait_until(self, moment: datetime, wake: Event | None = None) -> None:
-        """Waits until this clock shows the moment, or until `wake` is set."""
+        """Waits until this clock shows the moment, until `wake` is set, or until the clock is set
+        back."""
 
 
 class SystemClock:
@@ -23,7 +26,11 @@ class SystemClock:
 
     def wait_until(self, moment: datetime, wake: Event | None = None) -> None:
         wake = wake or Event()
-        while (left := (moment - self.now()).total_seconds()) > 0:
+        last = self.now()
+        while (left := (moment - (now := self.now())).total_seconds()) > 0:
+            if now < last - SET_BACK:
+                return  # The moment may be from a clock that was days ahead.
+            last = now
             # Look again every minute, in case the computer slept or its clock was set.
             if wake.wait(min(left, 60)):
                 return
