@@ -10,7 +10,7 @@ from contextlib import closing
 import pytest
 
 from tests.fakes.lidarr import FAILED
-from tests.steps import LIDARR_MODE
+from tests.steps import LIDARR_MODE, check_now
 from tests.test_albums import (  # noqa: F401
     ADD_ONE,
     add,
@@ -192,6 +192,19 @@ def test_a_search_without_indexers_is_tried_twice_and_then_shown(browser, one_al
     browser.submit(confirmation(browser), ADD_ONE)
     activity_says(browser, SEARCHED)
     assert lidarr.searches == [["Sample Album"]]
+
+
+def test_a_failed_search_is_forgotten_once_lidarr_has_the_song(browser, one_album, lidarr):
+    lidarr.indexers = 0
+    add(browser)
+    activity_says(browser, "Failed")
+
+    one_album.files = {"Missing Song"}  # Such as from a feed.
+    check_now(browser)
+
+    said = albums(missing_page(browser))["Missing Song"]
+    assert "Lidarr already has this song" in said
+    assert NO_SEARCH not in said
 
 
 def test_a_slow_search_is_not_started_again(browser, one_album, lidarr):

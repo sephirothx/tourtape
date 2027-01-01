@@ -1086,6 +1086,7 @@ def _offers(
             continue
         row = known[holder.mbid, song.title]
         request = newest.get(row["album_mbid"])
+        state = _state(row, request["state"] if request else None)
         offers[song.id] = Offer(
             album_id=row["album_id"],
             album_mbid=row["album_mbid"],
@@ -1095,8 +1096,8 @@ def _offers(
             artist_mbid=holder.mbid,
             artist=holder.name,
             artist_monitored=_flag(row["artist_monitored"]),
-            state=_state(row, request["state"] if request else None),
-            problem=request["problem"] if request else None,
+            state=state,
+            problem=request["problem"] if request and state != State.HAS_SONG else None,
         )
     return offers
 

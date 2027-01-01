@@ -91,6 +91,13 @@ def test_a_connection_that_does_not_work_is_not_saved(browser, lidarr, trouble, 
     assert "Connected" not in lidarr_part(browser.open(CONNECTIONS))
 
 
+def test_a_mistyped_name_gets_an_answer(browser):
+    page = connect_lidarr(browser, None, address="http://tower..lan:8686")
+
+    assert page.status == 422
+    assert "can't reach Lidarr" in lidarr_part(page)
+
+
 def test_a_redirect_is_not_followed(browser, lidarr, other_lidarr):
     lidarr.base = "/lidarr"
     lidarr.redirects_to = other_lidarr.url

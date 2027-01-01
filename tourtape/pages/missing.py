@@ -300,7 +300,9 @@ def _choice(request: Request) -> Choice | None:
     return Choice(
         albums=list(albums.values()),
         ticked={first.album_mbid} if first else set(albums),
-        offers={offer.album_mbid: offer for offer in offers.values()},
+        # Lidarr can have only some songs of an album. It can be asked for because of the others.
+        offers={offer.album_mbid: offer for offer in offers.values()}
+        | {mbid: to_add.offer for mbid, to_add in albums.items()},
         query=urlencode({"artist": mbid} if mbid else {}),
         song=chosen_from,
     )
