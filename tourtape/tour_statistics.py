@@ -11,6 +11,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from hashlib import sha256
 
+from tourtape import originals
 from tourtape.albums import Offer
 from tourtape.matching import earliest, earliest_solo, is_about
 from tourtape.media_server import Track
@@ -164,15 +165,25 @@ def look_up(
     artist_mbid: str,
     own_tracks: list[Track],
     picks: Mapping[SongId, Picked],
+    nobodies: Collection[str],
 ) -> dict[SongId, Album]:
     """The album of each song that the artist on tour recorded. Their own choice of a track counts
-    only if it says that the song has another title in the library, or is by someone else."""
+    only if it says that the song has another title in the library, or is by someone else.
+    `nobodies` are from originals.py."""
+    names = {originals.comparable(track.album_artist or "") for track in own_tracks}
+
+    def is_own(picked: Picked) -> bool:
+        if picked.artist_key in nobodies and picked.artist_key != artist_mbid:
+            # On a compilation, the name tells who it is.
+            return originals.comparable(picked.artist or "") in names - {""}
+        return picked.artist_key == artist_mbid
+
     titles: dict[SongId, list[str]] = {}  # What to look for, the best first.
     for song in songs:
         picked = picks.get(song)
         if not picked or not picked.artist_key:
             titles[song] = [song.title]
-        elif picked.artist_key != artist_mbid:
+        elif not is_own(picked):
             titles[song] = []
         elif is_about(song.title, picked.title):
             # The song's own title can also fit several songs, of which the user chose one.

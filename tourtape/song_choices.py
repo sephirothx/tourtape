@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from tourtape import playlist_choices
 from tourtape.media_server import Track
 from tourtape.originals import WITHOUT_ID
 from tourtape.spelling import by_sound, simple
@@ -184,14 +185,19 @@ def let_tourtape_decide(conn: sqlite3.Connection, mbid: str, song: SongId) -> No
 
 
 def stop_ignoring(conn: sqlite3.Connection, mbid: str, song: SongId) -> None:
-    """Forgets that the user ignored it, and lists it as missing again. This needs no rebuild: the
-    next check looks whether it still is, or album_arrivals.py if its album is on its way."""
+    """Forgets that the user ignored it, and lists it as missing again, unless songs like it are
+    left out. This needs no rebuild: the next check looks whether it still is missing, or
+    album_arrivals.py if its album is on its way."""
     let_tourtape_decide(conn, mbid, song)
     conn.execute(
         "INSERT INTO matches (tour_id, title, original_artist, original_artist_mbid)"
-        " SELECT id, ?, ?, ? FROM tours WHERE artist_mbid = ? AND latest = 1"
+        " SELECT tour_id, title, ifnull(original_artist, ''), ifnull(original_artist_mbid, '')"
+        " FROM tour_songs JOIN tours ON tours.id = tour_id"
+        " WHERE artist_mbid = ? AND latest = 1 AND title = ?"
+        " AND ifnull(original_artist, '') = ? AND ifnull(original_artist_mbid, '') = ?"
+        " AND (typical OR ?)"
         " ON CONFLICT DO NOTHING",
-        [*song, mbid],
+        [mbid, *song, playlist_choices.chosen(conn)["other-songs"] != "leave_out"],
     )
     # Its album can have arrived meanwhile, and the rebuild for that left the song out.
     conn.execute(

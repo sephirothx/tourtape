@@ -207,6 +207,20 @@ def test_a_chosen_track_by_someone_else_is_on_no_album_of_the_artist(browser, bu
     assert by_album(use(browser, band, "One", theirs)) == {"Other": ["One"]}
 
 
+def test_the_artists_own_track_on_a_compilation_does_not_change_the_album(
+    browser, build, plex, band
+):
+    several = plex.add_artist("Various Artists")
+    plex.add_track(band, "One", album="Studio Album")
+    own = plex.add_track(several, "One", album="Compilation")
+    theirs = plex.add_track(several, "One", album="Another Compilation")
+    own.performer, theirs.performer = band.name, "Somebody Else"
+    build(["One"])
+
+    assert by_album(use(browser, band, "One", own)) == {"Studio Album": ["One"]}
+    assert by_album(use(browser, band, "One", theirs)) == {"Other": ["One"]}
+
+
 def test_a_cover_counts_for_an_album_only_if_the_artist_recorded_it(build, plex, band):
     original = plex.add_artist("The Original", TUNE["cover"]["mbid"])
     plex.add_track(original, "Tune", album="Their Album")

@@ -214,6 +214,7 @@ class Playlists:
         with self._database.read() as conn:
             choices = playlist_choices.chosen(conn)
             decided = song_choices.of(conn, tour["artist_mbid"])
+            nobodies = originals.nobodies(conn)
             rows = conn.execute(
                 "SELECT * FROM tour_songs WHERE tour_id = ? ORDER BY number", [tour["id"]]
             ).fetchall()
@@ -242,7 +243,7 @@ class Playlists:
         songs = [song for song in songs if song.title in titles or not song.is_solo]
         songs = [song for song in songs if song not in decided or not decided[song].ignored]
         picks = {song: choice.picked for song, choice in decided.items() if choice.picked}
-        albums = tour_statistics.look_up(played, mbid, own_tracks, picks)
+        albums = tour_statistics.look_up(played, mbid, own_tracks, picks, nobodies)
         matches = match(
             songs,
             own_tracks,
@@ -296,7 +297,7 @@ class Playlists:
                 song: choice.picked for song, choice in decided_now.items() if choice.picked
             }
             if picks_now != picks:  # Such as after a better match was used.
-                albums = tour_statistics.look_up(played, mbid, own_tracks, picks_now)
+                albums = tour_statistics.look_up(played, mbid, own_tracks, picks_now, nobodies)
             by_choice |= _chosen_before(conn, tour["id"]) - decided_now.keys()
             # Chosen meanwhile, so another rebuild follows. Until then nothing was found for it.
             by_choice |= {

@@ -334,6 +334,28 @@ def test_a_choice_can_be_taken_back(browser, mine, plex, band):
     assert plex.playlists[0].songs == ["One"]
 
 
+def test_taking_ignore_back_during_a_rebuild_is_no_news_of_the_library(browser, play, plex, band):
+    for title in ("One", "Two"):
+        plex.add_track(band, title)
+    browser.submit(song_page(browser, play("One", "Two"), "Two", fixing=True), "Ignore this song")
+    path = song_page(browser, built_page(browser, band), "Two", fixing=True).path
+    handle = plex.handle
+
+    def take_back_meanwhile(request):
+        if request.query.get("type") == "10":
+            plex.handle = handle
+            browser.post(path, answer="reset")
+        return handle(request)
+
+    plex.handle = take_back_meanwhile
+    browser.submit(browser.open(f"/artists/{band.mbid}"), "Rebuild")
+    page = built_page(browser, band)
+
+    assert plex.handle == handle
+    assert marks(page)["Two"] == "In your library"
+    assert "Now in your library" not in browser.open("/activity").text
+
+
 def test_activity_does_not_blame_the_library_for_a_choice(browser, mine, plex, band):
     page = song_page(browser, browser.open(f"/artists/{band.mbid}"), "Tune", fixing=True)
     plex.outage = "down"

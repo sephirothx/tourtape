@@ -335,6 +335,48 @@ def test_ignoring_and_undo_need_no_rebuild(browser, track_all, plex, setlistfm, 
     assert plex.requests == []
 
 
+def test_undo_lists_no_song_that_is_left_out(browser, track_all, setlistfm, band):
+    for day, second in enumerate(["Two", "Two", "Two", "Rare"], start=1):
+        setlistfm.add_show(band, f"2026-06-{day:02}", ["One", second])
+    track_all(band)
+    undo = ignore_of(browser, band, "Rare").form("Undo")
+    fields = {field["name"]: field["value"] for field in undo.select("input")}
+    browser.submit(browser.open("/settings/playlists"), "Save", **{"other-songs": "leave_out"})
+    built_page(browser, band)
+
+    browser.post("/missing/ignore", **fields, answer="undo")  # On a page that was still open.
+
+    assert missing_songs(browser.open("/missing")) == ["One", "Two"]
+
+
+@pytest.mark.parametrize(("new", "left"), [("leave_out", []), ("include", ["Rare"])])
+def test_undo_during_a_rebuild_fits_the_new_setting(
+    browser, track_all, plex, setlistfm, band, new, left
+):
+    for day, second in enumerate(["Two", "Two", "Two", "Rare"], start=1):
+        setlistfm.add_show(band, f"2026-06-{day:02}", ["One", second])
+    track_all(band)
+    undo = ignore_of(browser, band, "Rare").form("Undo")
+    fields = {field["name"]: field["value"] for field in undo.select("input")}
+    if new == "include":
+        browser.submit(browser.open("/settings/playlists"), "Save", **{"other-songs": "leave_out"})
+        built_page(browser, band)
+    handle = plex.handle
+
+    def undo_meanwhile(request):
+        if request.query.get("type") == "10":
+            plex.handle = handle
+            browser.post("/missing/ignore", **fields, answer="undo")
+        return handle(request)
+
+    plex.handle = undo_meanwhile
+    browser.submit(browser.open("/settings/playlists"), "Save", **{"other-songs": new})
+    built_page(browser, band)
+
+    assert plex.handle == handle
+    assert missing_songs(browser.open("/missing")) == ["One", "Two", *left]
+
+
 @pytest.mark.parametrize("answer", ["ignore", "undo"])
 def test_an_answer_during_a_rebuild_stays(browser, track_all, plex, setlistfm, band, answer):
     setlistfm.add_show(band, "2026-06-01", ["One", "Two", "Three"])
